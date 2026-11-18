@@ -8,6 +8,8 @@ import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
 import { AdminDashboardPage } from '@/features/admin-dashboard/pages/AdminDashboardPage'
 import { CreateUserPage } from '@/features/admin-users/pages/CreateUserPage'
 import { UserAccountsPage } from '@/features/admin-users/pages/UserAccountsPage'
+import { ApplicationReviewPage } from '@/features/applications/pages/ApplicationReviewPage'
+import { ApplicationsPage } from '@/features/applications/pages/ApplicationsPage'
 import { AvailabilityPage } from '@/features/availability/pages/AvailabilityPage'
 import { ChatPage } from '@/features/chat/pages/ChatPage'
 import { CoordinatorDashboardPage } from '@/features/coordinator-dashboard/pages/CoordinatorDashboardPage'
@@ -134,6 +136,8 @@ export const router = createBrowserRouter([
           { path: 'users/new', element: <CreateUserPage /> },
           // Email delivery log (KAN-356).
           { path: 'emails', element: <EmailManagementPage /> },
+          { path: 'applications', element: <ApplicationsPage /> },
+          { path: 'applications/:applicationId', element: <ApplicationReviewPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
