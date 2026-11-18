@@ -5,6 +5,9 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { SetNewPasswordPage } from '@/features/auth/pages/SetNewPasswordPage'
 import { StaffApplicationPage } from '@/features/auth/pages/StaffApplicationPage'
 import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
+import { AdminDashboardPage } from '@/features/admin-dashboard/pages/AdminDashboardPage'
+import { CreateUserPage } from '@/features/admin-users/pages/CreateUserPage'
+import { UserAccountsPage } from '@/features/admin-users/pages/UserAccountsPage'
 import { AvailabilityPage } from '@/features/availability/pages/AvailabilityPage'
 import { ChatPage } from '@/features/chat/pages/ChatPage'
 import { CoordinatorDashboardPage } from '@/features/coordinator-dashboard/pages/CoordinatorDashboardPage'
@@ -30,6 +33,7 @@ import { TripsPage } from '@/features/trips/pages/TripsPage'
 import { HomeRedirect } from './HomeRedirect'
 import { NotFoundPage } from './NotFoundPage'
 import { RedirectTo } from './RedirectTo'
+import { AdminLayout } from './layouts/AdminLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 import { CoordinatorLayout } from './layouts/CoordinatorLayout'
 import { CustomerLayout } from './layouts/CustomerLayout'
@@ -109,6 +113,17 @@ export const router = createBrowserRouter([
           { path: '*', element: <NotFoundPage /> },
         ],
       },
+    ],
+  },
+  {
+    path: '/admin',
+    element: <AdminLayout />,
+    children: [
+      { index: true, element: <AdminDashboardPage /> },
+      // Tabs (?tab=drivers) and the open profile (?user=USR-0142) are query values on one route.
+      { path: 'users', element: <UserAccountsPage /> },
+      { path: 'users/new', element: <CreateUserPage /> },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
   // Short links used in emails (verify / reset) and old bookmarks.
