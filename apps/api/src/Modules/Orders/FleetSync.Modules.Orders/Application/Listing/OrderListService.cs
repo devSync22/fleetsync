@@ -70,6 +70,7 @@ internal sealed class OrderListService(OrdersDbContext db)
         return new OrderListResponse(items, page, pageSize, tabCounts[tab], tabCounts);
     }
 
+    /// <summary>The filters that also shape the tab counts: search, payment status and pickup date.</summary>
     private static IQueryable<TransportOrder> ApplySearchAndDate(IQueryable<TransportOrder> orders, OrderListQuery query)
     {
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -80,6 +81,11 @@ internal sealed class OrderListService(OrdersDbContext db)
                 || EF.Functions.ILike(o.Customer.CompanyName, pattern, "\\")
                 || EF.Functions.ILike(o.Pickup.City, pattern, "\\")
                 || EF.Functions.ILike(o.Destination.City, pattern, "\\"));
+        }
+
+        if (query.PaymentFilter is { } payment)
+        {
+            orders = orders.Where(o => o.PaymentStatus == payment);
         }
 
         if (query.PickupDate is { } day)

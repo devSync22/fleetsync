@@ -65,8 +65,23 @@ public sealed class OrdersApiTests(AuthApiFactory factory)
         Assert.Equal(newest, body.GetProperty("items")[0].GetProperty("orderNumber").GetString());
     }
 
+    [Fact]
+    public async Task List_FiltersByPaymentStatus()
+    {
+        var company = UniqueCompany();
+        await CreateAsync(company, quoted: false);
+        var quoted = await CreateAsync(company, quoted: true);
+
+        var body = await GetJsonAsync($"/api/orders?search={company}&payment=awaiting-payment");
+
+        var item = Assert.Single(body.GetProperty("items").EnumerateArray());
+        Assert.Equal(quoted, item.GetProperty("orderNumber").GetString());
+        Assert.Equal(1, body.GetProperty("tabCounts").GetProperty("all-open").GetInt32());
+    }
+
     [Theory]
     [InlineData("tab=everything")]
+    [InlineData("payment=free")]
     [InlineData("pageSize=500")]
     [InlineData("page=0")]
     public async Task List_RejectsBadQueries(string query)
