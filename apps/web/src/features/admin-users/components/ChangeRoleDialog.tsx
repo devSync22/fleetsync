@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Textarea } from '@/components/ui/textarea'
 import { useAction } from '@/hooks/useAction'
 import { roleInfo, roleOrder } from '../roles'
-import { changeUserRole } from '../services/adminUsersApi'
+import { changeUserRole } from '../services/adminUsersMockApi'
 import type { UserAccount, UserRole } from '../types'
 import { UserAvatar } from './UserAvatar'
 

@@ -1,4 +1,4 @@
-import { Activity, Plus, TrendingUp, Truck, Wrench } from 'lucide-react'
+import { Activity, TrendingUp, Truck, Wrench } from 'lucide-react'
 import { Link } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { KpiCard } from '@/components/shared/KpiCard'
@@ -57,11 +57,9 @@ export function AdminDashboardPage() {
             <Button asChild variant="outline">
               <Link to="/admin/audit-log?export=1">Export audit log</Link>
             </Button>
+            {/* "Create user" is hidden until the API can create accounts; approvals create them for now. */}
             <Button asChild>
-              <Link to="/admin/users/new">
-                <Plus aria-hidden />
-                Create user
-              </Link>
+              <Link to="/admin/applications">Review applications</Link>
             </Button>
           </>
         }

@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAction } from '@/hooks/useAction'
 import { useCreateUserOptions } from '../hooks/useCreateUserOptions'
 import { createRoleDescriptions, roleInfo } from '../roles'
-import { createUser } from '../services/adminUsersApi'
+import { createUser } from '../services/adminUsersMockApi'
 import type { CreateUserInput, StaffRole } from '../types'
 
 const staffRoles: StaffRole[] = ['driver', 'mechanic', 'coordinator', 'fleet-administrator', 'owner']

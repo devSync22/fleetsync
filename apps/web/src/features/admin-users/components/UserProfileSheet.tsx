@@ -5,11 +5,9 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { StatusTabs } from '@/components/shared/StatusTabs'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAction } from '@/hooks/useAction'
 import { formatDate, initialsOf } from '@/lib/utils'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { roleInfo } from '../roles'
-import { sendPasswordReset } from '../services/adminUsersApi'
 import type { LicenceStatus, UserAccount } from '../types'
 import { ActivityList } from './ActivityList'
 import { ProfileField } from './ProfileField'
@@ -18,8 +16,9 @@ import { ProfileSection } from './ProfileSection'
 type UserProfileSheetProps = {
   userId: string
   onClose: () => void
-  onChangeRole: (user: UserAccount) => void
-  onDeactivate: (user: UserAccount) => void
+  onDeactivate?: (user: UserAccount) => void
+  /** Fleet Owner view: details only, no deactivate action. */
+  readOnly?: boolean
 }
 
 const licenceBadge: Record<LicenceStatus, { tone: 'success' | 'pending' | 'danger'; label: string }> = {
@@ -28,19 +27,15 @@ const licenceBadge: Record<LicenceStatus, { tone: 'success' | 'pending' | 'dange
   expired: { tone: 'danger', label: 'Expired' },
 }
 
-/** "User accounts / View profile" (83:1486): details, account facts and recent activity of one user. */
-export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }: UserProfileSheetProps) {
+/**
+ * "User accounts / View profile" (83:1486): details, account facts and recent activity (from the
+ * audit log) of one user. The frame's Change role, Reset password and Edit details buttons are hidden
+ * until the API supports them; driver details, employee ID and address aren't in the API yet either.
+ */
+export function UserProfileSheet({ userId, onClose, onDeactivate, readOnly = false }: UserProfileSheetProps) {
   const { state, retry } = useUserProfile(userId)
   const [tab, setTab] = useState<'overview' | 'activity'>('overview')
-  const reset = useAction(sendPasswordReset)
-  const [resetSentTo, setResetSentTo] = useState<string | null>(null)
   const user = state.status === 'success' ? state.data : null
-
-  async function resetPassword() {
-    if (!user) return
-    const result = await reset.run(user.userId)
-    if (result) setResetSentTo(result.email)
-  }
 
   return (
     <SideSheet
@@ -48,15 +43,9 @@ export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }
       onClose={onClose}
       heading="User profile"
       footer={
-        <>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          {/* TODO: no "Edit details" frame yet; users request changes through Change approvals. */}
-          <Button type="button" disabled title="Editing details is not designed yet">
-            Edit details
-          </Button>
-        </>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
       }
     >
       {state.status === 'loading' && (
@@ -102,23 +91,13 @@ export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => onChangeRole(user)}>
-                Change role
-              </Button>
-              <Button type="button" variant="outline" onClick={resetPassword} disabled={reset.pending || user.status !== 'active'}>
-                {reset.pending ? 'Sending…' : 'Reset password'}
-              </Button>
-              {user.status === 'active' && (
-                <Button type="button" variant="destructive" onClick={() => onDeactivate(user)}>
+            {!readOnly && user.status === 'active' && (
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="destructive" onClick={() => onDeactivate?.(user)}>
                   Deactivate
                 </Button>
-              )}
-            </div>
-            {resetSentTo && (
-              <Banner tone="success" title="Reset link sent" message={`A password reset link was emailed to ${resetSentTo}.`} />
+              </div>
             )}
-            {reset.error && <Banner tone="danger" title="Couldn’t send the reset link" message={reset.error.message} />}
 
             <StatusTabs
               label="Profile sections"
@@ -139,9 +118,11 @@ export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }
                   <ProfileField label="Phone" mono>
                     {user.phone}
                   </ProfileField>
-                  <div className="col-span-2">
-                    <ProfileField label="Address">{user.address}</ProfileField>
-                  </div>
+                  {user.address && (
+                    <div className="col-span-2">
+                      <ProfileField label="Address">{user.address}</ProfileField>
+                    </div>
+                  )}
                 </dl>
               </ProfileSection>
 

@@ -1,50 +1,56 @@
-import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderRoute } from '@/test/renderRoute'
+import { kasun, stubUserApi } from './userApiStub'
 import { UserAccountsPage } from './UserAccountsPage'
 
-function renderPage(path = '/admin/users') {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/admin/users" element={<UserAccountsPage />} />
-      </Routes>
-    </MemoryRouter>,
-  )
-}
+const renderPage = (url = '/admin/users') => renderRoute(<UserAccountsPage />, { path: '/admin/users', url })
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('UserAccountsPage', () => {
-  it('lists users with their role and status', async () => {
-    renderPage()
-    const row = (await screen.findByText('Dinesh Kumara')).closest('tr')!
-    expect(within(row).getByText('Mechanic')).toBeInTheDocument()
-    expect(within(row).getByText('Deactivated')).toBeInTheDocument()
-    // A deactivated account offers Activate instead of View profile.
-    expect(within(row).getByRole('button', { name: 'Activate' })).toBeInTheDocument()
+  it('lists users from the API with their role and status', async () => {
+    const { get } = stubUserApi()
+    renderPage('/admin/users?role=driver&status=active')
+
+    const row = (await screen.findByText('Kasun Perera')).closest('tr')!
+    expect(within(row).getByText('Driver')).toBeInTheDocument()
+    expect(within(row).getByText('Active')).toBeInTheDocument()
+    expect(get).toHaveBeenCalledWith('/auth/users', { params: { search: undefined, role: 'driver', isActive: true, page: 1, pageSize: 8 } })
   })
 
-  it('shows the licence warning on the Drivers tab', async () => {
-    renderPage('/admin/users?tab=drivers')
-    expect(await screen.findByText('2 driver licences need attention')).toBeInTheDocument()
-    expect(screen.getByText('Licence expired')).toBeInTheDocument()
+  it('hides the screens the API can’t serve yet', async () => {
+    stubUserApi()
+    const user = renderPage()
+    expect(screen.queryByRole('tab', { name: /Drivers/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Create user/ })).not.toBeInTheDocument()
+
+    const row = (await screen.findByText('Kasun Perera')).closest('tr')!
+    await user.click(within(row).getByRole('button', { name: 'More actions for Kasun Perera' }))
+    expect(screen.queryByText('Change role')).not.toBeInTheDocument()
   })
 
-  it('changes a role from the profile sheet and reports it', async () => {
-    const user = userEvent.setup()
-    renderPage('/admin/users?user=USR-0118')
+  it('deactivates an account through the API', async () => {
+    const { put } = stubUserApi()
+    const user = renderPage()
+
+    const row = (await screen.findByText('Kasun Perera')).closest('tr')!
+    await user.click(within(row).getByRole('button', { name: 'More actions for Kasun Perera' }))
+    await user.click(await screen.findByText('Deactivate account'))
+    const dialog = await screen.findByRole('dialog', { name: /Deactivate Kasun Perera/ })
+    await user.click(within(dialog).getByRole('button', { name: /Deactivate/ }))
+
+    expect(put).toHaveBeenCalledWith(`/auth/users/${kasun.id}/status`, { isActive: false })
+    expect(await screen.findByText(/Kasun Perera’s account was deactivated/)).toBeInTheDocument()
+  })
+
+  it('shows recent activity from the audit log on the profile', async () => {
+    stubUserApi()
+    renderPage(`/admin/users?user=${kasun.id}`)
 
     const sheet = await screen.findByRole('dialog', { name: 'User profile' })
-    await within(sheet).findByText('Sanduni Fernando')
-    await user.click(within(sheet).getByRole('button', { name: 'Change role' }))
-
-    const dialog = await screen.findByRole('dialog', { name: 'Change role' })
-    const submit = within(dialog).getByRole('button', { name: 'Change role' })
-    // Nothing to save until a different role is picked.
-    expect(submit).toBeDisabled()
-    await user.click(within(dialog).getByRole('radio', { name: /Operational Coordinator/ }))
-    await user.click(submit)
-
-    expect(await screen.findByText(/Sanduni Fernando now has the Operational Coordinator role/)).toBeInTheDocument()
+    expect(await within(sheet).findByRole('heading', { name: 'Kasun Perera' })).toBeInTheDocument()
+    expect(within(sheet).getAllByText('Login').length).toBeGreaterThan(0)
+    expect(within(sheet).getByRole('button', { name: 'Deactivate' })).toBeInTheDocument()
   })
 })

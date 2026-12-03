@@ -1,19 +1,12 @@
-import { useState } from 'react'
-import { Ban, Bell, Lock, RotateCw } from 'lucide-react'
+import { Ban, Lock, RotateCw } from 'lucide-react'
 import { Banner } from '@/components/shared/Banner'
 import { InfoNote } from '@/components/shared/InfoNote'
-import { SelectField } from '@/components/shared/SelectField'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { useAction } from '@/hooks/useAction'
 import { roleInfo } from '../roles'
 import { setUserActive } from '../services/adminUsersApi'
 import type { UserAccount } from '../types'
-
-const reasons = ['Left the company', 'On long-term leave', 'Account compromised', 'Duplicate account', 'Other'].map((r) => ({
-  value: r,
-  label: r,
-}))
 
 type DeactivateUserDialogProps = {
   user: UserAccount
@@ -23,16 +16,16 @@ type DeactivateUserDialogProps = {
 
 /**
  * "Deactivate account" confirmation (106:3155). Deactivating ends the user's sessions and stops sign-in,
- * but keeps their history; the account can be reactivated later.
+ * but keeps their history; the account can be reactivated later. The frame's reason picker and
+ * "told by email" line are left out: the API takes no reason and sends no email for this.
  */
 export function DeactivateUserDialog({ user, onClose, onDeactivated }: DeactivateUserDialogProps) {
-  const [reason, setReason] = useState(reasons[0].value)
   const { run, pending, error } = useAction(setUserActive)
   // The frames use "He / His"; we don't know pronouns, so the copy uses the name / "their".
   const firstName = user.isCompany ? user.name : user.name.split(' ')[0]
 
   async function confirm() {
-    const updated = await run(user.userId, false, reason)
+    const updated = await run(user.userId, false)
     if (updated) onDeactivated(updated)
   }
 
@@ -58,14 +51,9 @@ export function DeactivateUserDialog({ user, onClose, onDeactivated }: Deactivat
             <RotateCw className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             Their history, trips and records are kept. You can reactivate the account later.
           </li>
-          <li className="flex gap-2.5">
-            <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {firstName} will be told by email that the account was deactivated.
-          </li>
         </ul>
 
         <div className="flex flex-col gap-3 px-6 pt-5 pb-5">
-          <SelectField label="Reason" options={reasons} value={reason} onChange={(event) => setReason(event.target.value)} />
           <InfoNote>Recorded in the audit log.</InfoNote>
           {error && <Banner tone="danger" title="Couldn’t deactivate the account" message={error.message} />}
         </div>

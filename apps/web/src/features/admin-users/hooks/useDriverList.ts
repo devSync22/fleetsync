@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useAsyncData } from '@/hooks/useAsyncData'
 import { parsePage, useUrlQuery } from '@/hooks/useUrlQuery'
-import { getDrivers } from '../services/adminUsersApi'
+import { getDrivers } from '../services/adminUsersMockApi'
 import type { DriverAvailability } from '../types'
 
 /** "Drivers" tab: search, licence class and status filters and the page live in the URL. */
