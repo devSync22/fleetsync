@@ -24,6 +24,12 @@ internal static class AuthPolicies
     /// </summary>
     public const string AuditTrailReader = "RequireAuditTrailReader";
 
+    /// <summary>
+    /// Reading the user directory (names, roles, active state): Fleet Administrators,
+    /// plus the read-only Fleet Owner. Only ever used on GET endpoints.
+    /// </summary>
+    public const string UserDirectoryReader = "RequireUserDirectoryReader";
+
     /// <summary>Per-IP limit for anonymous endpoints (sign-in, registration, emails).</summary>
     public const string PublicRateLimit = "auth:public";
 }

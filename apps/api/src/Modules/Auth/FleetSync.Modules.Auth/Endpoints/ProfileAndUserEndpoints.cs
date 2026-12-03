@@ -4,6 +4,7 @@ using FleetSync.Modules.Auth.Application.Applications;
 using FleetSync.Modules.Auth.Application.Common;
 using FleetSync.Modules.Auth.Application.ProfileChanges;
 using FleetSync.Modules.Auth.Application.Users;
+using FleetSync.Modules.Auth.Domain.Auditing;
 using FleetSync.Modules.Auth.Domain.ProfileChanges;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -14,7 +15,7 @@ namespace FleetSync.Modules.Auth.Endpoints;
 
 /// <summary>
 /// PROFILE_CHANGE_REQUEST (signed-in users ask, Fleet Administrators review),
-/// account activation status (is_active) and the audit log.
+/// the user directory, account activation status (is_active) and the audit log.
 /// </summary>
 internal static class ProfileAndUserEndpoints
 {
@@ -49,6 +50,17 @@ internal static class ProfileAndUserEndpoints
             .WithValidation<RejectProfileChangeRequest>()
             .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
 
+        group.MapGet("/users", ListUsersAsync)
+            .WithName("ListUsers")
+            .WithSummary("Accounts sorted by name (filter by search text, role and isActive)")
+            // GET only, so the read-only Fleet Owner may use it too.
+            .RequireAuthorization(AuthPolicies.UserDirectoryReader);
+
+        group.MapGet("/users/{id:guid}", GetUserAsync)
+            .WithName("GetUser")
+            .WithSummary("One account with its role and active state")
+            .RequireAuthorization(AuthPolicies.UserDirectoryReader);
+
         group.MapPut("/users/{id:guid}/status", SetStatusAsync)
             .WithName("SetUserStatus")
             .WithSummary("Deactivate or reactivate an account (deactivating ends its sessions)")
@@ -56,8 +68,13 @@ internal static class ProfileAndUserEndpoints
 
         group.MapGet("/audit-log", ListAuditLogAsync)
             .WithName("ListAuditLog")
-            .WithSummary("Security events, newest first (filter by userId and action)")
+            .WithSummary("Security events, newest first (filter by userId, action, category, result, from/to and search)")
             // GET only, so the read-only Fleet Owner may use it too.
+            .RequireAuthorization(AuthPolicies.AuditTrailReader);
+
+        group.MapGet("/audit-log/{id:guid}", GetAuditEntryAsync)
+            .WithName("GetAuditEntry")
+            .WithSummary("One audit event with the names of the people involved")
             .RequireAuthorization(AuthPolicies.AuditTrailReader);
     }
 
@@ -133,12 +150,69 @@ internal static class ProfileAndUserEndpoints
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error.ToProblem();
     }
 
-    private static async Task<Ok<PagedResponse<AuditLogEntryResponse>>> ListAuditLogAsync(
+    private static async Task<Ok<PagedResponse<UserSummaryResponse>>> ListUsersAsync(
+        UserAdministrationService users,
+        CancellationToken cancellationToken,
+        string? search = null,
+        string? role = null,
+        bool? isActive = null,
+        int page = 1,
+        int pageSize = 20) =>
+        TypedResults.Ok(await users.ListUsersAsync(new UserListQuery(search, role, isActive, page, pageSize), cancellationToken));
+
+    private static async Task<Results<Ok<UserSummaryResponse>, ProblemHttpResult>> GetUserAsync(
+        Guid id,
+        UserAdministrationService users,
+        CancellationToken cancellationToken)
+    {
+        var result = await users.GetUserAsync(id, cancellationToken);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error.ToProblem();
+    }
+
+    private static async Task<Results<Ok<PagedResponse<AuditLogEntryResponse>>, ValidationProblem>> ListAuditLogAsync(
         UserAdministrationService users,
         CancellationToken cancellationToken,
         Guid? userId = null,
         string? action = null,
+        string? category = null,
+        string? result = null,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null,
+        string? search = null,
         int page = 1,
-        int pageSize = 20) =>
-        TypedResults.Ok(await users.ListAuditLogAsync(userId, action, page, pageSize, cancellationToken));
+        int pageSize = 20)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (category is not null && !AuditCategories.All.Contains(category.Trim().ToLowerInvariant()))
+        {
+            errors["category"] = [$"Use one of: {string.Join(", ", AuditCategories.All)}."];
+        }
+
+        if (result is not null && result.Trim().ToLowerInvariant() is not ("success" or "failed"))
+        {
+            errors["result"] = ["Use one of: success, failed."];
+        }
+
+        if (from is not null && to is not null && from > to)
+        {
+            errors["from"] = ["\"from\" must be on or before \"to\"."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return TypedResults.ValidationProblem(errors);
+        }
+
+        var filter = new AuditLogQuery(userId, action, category, result, from, to, search, page, pageSize);
+        return TypedResults.Ok(await users.ListAuditLogAsync(filter, cancellationToken));
+    }
+
+    private static async Task<Results<Ok<AuditLogEntryResponse>, ProblemHttpResult>> GetAuditEntryAsync(
+        Guid id,
+        UserAdministrationService users,
+        CancellationToken cancellationToken)
+    {
+        var entry = await users.GetAuditEntryAsync(id, cancellationToken);
+        return entry.IsSuccess ? TypedResults.Ok(entry.Value) : entry.Error.ToProblem();
+    }
 }

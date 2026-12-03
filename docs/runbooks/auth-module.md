@@ -141,14 +141,23 @@ All routes are under `/api/auth`. In Development, browse and try them at
 | GET    | `/profile-change-requests?status=&page=&pageSize=` | admin | Review list, oldest first          |
 | POST   | `/profile-change-requests/{id}/approve`   | admin      | Applies the change (not for your own account) |
 | POST   | `/profile-change-requests/{id}/reject`    | admin      | `{ reason }`                              |
+| GET    | `/users?search=&role=&isActive=&page=&pageSize=` | admin, owner | Accounts by name, with role and active state |
+| GET    | `/users/{id}`                             | admin, owner | One account                             |
 | PUT    | `/users/{id}/status`                      | admin      | `{ isActive }`; deactivating ends all sessions |
-| GET    | `/audit-log?userId=&action=&page=&pageSize=` | admin   | Security events, newest first             |
+| GET    | `/audit-log?userId=&action=&category=&result=&from=&to=&search=&page=&pageSize=` | admin, owner | Security events, newest first, with the names and roles of the people involved |
+| GET    | `/audit-log/{id}`                         | admin, owner | One audit event                         |
+
+Audit `category` is `sign-in`, `applications`, `accounts` or `profile-changes`, and
+`result` is `success` or `failed` (`LOGIN_FAILED`, `LOCKED_OUT` and
+`REFRESH_TOKEN_REUSE` are failures). Both are worked out from the action
+(`AuditCategories`), so nothing extra is stored.
 
 "Admin" means the `fleet-administrator` role only (policy
 `RequireFleetAdministrator`): account management is Fleet Administrator only
 (DI-01, DI-02), and the EER's `reviewed_by` and `approved_by` columns reference
 FLEET_ADMINISTRATOR. The read-only **Fleet Owner** may also call
-`GET /audit-log` (policy `RequireAuditTrailReader`).
+`GET /audit-log` (policy `RequireAuditTrailReader`) and `GET /users`
+(policy `RequireUserDirectoryReader`).
 
 **Deny by default.** The host sets a fallback policy: every endpoint requires a
 signed-in user unless it is marked `AllowAnonymous()`. The "anyone" rows above

@@ -323,7 +323,7 @@ Driver, mechanic, coordinator and owner applications. On activation each account
 
 ## B5. Audit log
 
-`AUDIT_LOG` records sign-ins, failures, sign-outs, application and profile decisions, activation and deactivation. `GET /audit-log` is admin-only.
+`AUDIT_LOG` records sign-ins, failures, sign-outs, application and profile decisions, activation and deactivation. `GET /audit-log` is for the Fleet Administrator and the read-only Fleet Owner; each entry carries the names and roles of the people involved, a category and a success/failed result. `GET /users` lists accounts with their role for the same two roles.
 
 | ID | Test case | Expected result | Result |
 | --- | --- | --- | --- |

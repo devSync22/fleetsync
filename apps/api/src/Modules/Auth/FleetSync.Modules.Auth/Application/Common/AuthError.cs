@@ -142,6 +142,12 @@ internal static class AuthErrors
         "User not found",
         "The account does not exist.");
 
+    public static readonly AuthError AuditEntryNotFound = new(
+        "audit.not_found",
+        StatusCodes.Status404NotFound,
+        "Audit event not found",
+        "The audit event does not exist.");
+
     /// <summary>An administrator tried to deactivate their own account (they would lock themselves out).</summary>
     public static readonly AuthError CannotDeactivateSelf = new(
         "user.cannot_deactivate_self",

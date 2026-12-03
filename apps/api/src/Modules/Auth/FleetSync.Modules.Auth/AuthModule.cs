@@ -67,6 +67,8 @@ public static class AuthModule
         // (FleetSync.Api/Security/SharedPolicies.cs). Only the module's own policy is registered here.
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthPolicies.AuditTrailReader, policy =>
+                policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator, AuthRoles.Owner))
+            .AddPolicy(AuthPolicies.UserDirectoryReader, policy =>
                 policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator, AuthRoles.Owner));
 
         // Readiness probe: /health/ready reports unhealthy if the auth tables can't be reached.
