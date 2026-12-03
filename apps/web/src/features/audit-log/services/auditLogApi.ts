@@ -1,22 +1,67 @@
 import { downloadCsv } from '@/lib/csv'
-import { paginate, textMatches } from '@/lib/paging'
-import { ApiError } from '@/services/apiClient'
-import { mockRequest } from '@/services/mockRequest'
-import { buildAuditEvents } from '../mocks/auditLogMock'
-import type { AuditEvent, AuditPage, AuditPeriod, AuditQuery, ExportRequest } from '../types'
+import { apiClient } from '@/services/apiClient'
+import { actionLabels, categoryLabels, roleLabels } from '../labels'
+import type { AuditCategory, AuditEvent, AuditPage, AuditPeriod, AuditQuery, AuditUserOption, ExportRequest } from '../types'
 
 /*
- * Mocked until wired to the Auth module's audit endpoint (see docs/runbooks/auth-module.md):
- *   getAuditLog   → apiClient.get('/audit-log', { params: { userId, action, page, pageSize } })
- *   getAuditEvent → apiClient.get(`/audit-log/${eventId}`)
- *   exportAudit   → apiClient.post('/audit-log/export', request, { responseType: 'blob' })   (not built yet)
- * Records are read-only. In dev, `?mock=error` / `?mock=empty` preview those states.
+ * Audit log, from the Auth module (Fleet Administrator and read-only Fleet Owner):
+ *   GET /auth/audit-log?userId&category&result&from&to&search&page&pageSize   newest first
+ *   GET /auth/audit-log/{id}                                                   one event
+ *   GET /auth/users?pageSize=100                                               names for the User filter
+ * The log is read-only. The export is a CSV built in the browser from the same filters; the API
+ * has no server-side export (PDF / Excel) yet.
  */
 
 /** The log shows 10 events per page ("Showing 1–10 of 1,284 events today"). */
 export const AUDIT_PAGE_SIZE = 10
+/** The API's largest page size, used when the export collects every matching event. */
+const API_PAGE_SIZE = 100
 
-const events = buildAuditEvents()
+// ---- API shapes -----------------------------------------------------------------
+
+export type ApiAuditEntry = {
+  id: string
+  occurredAt: string
+  action: string
+  category: AuditCategory
+  succeeded: boolean
+  entityType: string
+  entityId: string | null
+  userId: string | null
+  userFullName: string | null
+  userEmail: string | null
+  userRole: string | null
+  subjectUserId: string | null
+  subjectName: string | null
+  details: string | null
+  ipAddress: string | null
+}
+
+type ApiPaged<T> = { items: T[]; page: number; pageSize: number; totalCount: number }
+
+type ApiUser = { id: string; fullName: string }
+
+// ---- Mapping --------------------------------------------------------------------
+
+export function toAuditEvent(e: ApiAuditEntry): AuditEvent {
+  return {
+    eventId: e.id,
+    at: e.occurredAt,
+    // Nobody is signed in for e.g. a failed sign-in with an unknown email.
+    userName: e.userFullName ?? (e.userId ? 'Deleted user' : 'System'),
+    userRole: e.userRole ? (roleLabels[e.userRole] ?? e.userRole) : 'Not signed in',
+    userId: e.userId,
+    action: actionLabels[e.action] ?? e.action,
+    actionCode: e.action,
+    category: e.category,
+    record: e.entityId ?? e.entityType,
+    recordLabel: e.subjectName,
+    recordUserId: e.subjectUserId,
+    result: e.succeeded ? 'success' : 'failed',
+    details: e.details,
+    ipAddress: e.ipAddress,
+  }
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -31,78 +76,101 @@ function periodStart(period: AuditPeriod, now = new Date()): Date {
   return new Date(now.getTime() - days * DAY_MS)
 }
 
-function matchesFilters(e: AuditEvent, q: Omit<AuditQuery, 'page' | 'period'>) {
-  return (
-    (q.user === 'all' || e.userName === q.user) &&
-    (q.module === 'all' || e.module === q.module) &&
-    (q.result === 'all' || e.result === q.result) &&
-    [e.userName, e.action, e.record, e.eventId].some((text) => textMatches(text, q.search))
-  )
+/** The page filters as API query parameters ('all' means no filter). */
+function filterParams(filters: Pick<AuditQuery, 'user' | 'module' | 'result'>) {
+  return {
+    userId: filters.user === 'all' ? undefined : filters.user,
+    category: filters.module === 'all' ? undefined : filters.module,
+    result: filters.result === 'all' ? undefined : filters.result,
+  }
+}
+
+// ---- Calls ----------------------------------------------------------------------
+
+/** Accounts for the "User" filter (the first 100 by name). */
+async function getUserOptions(): Promise<AuditUserOption[]> {
+  const { data } = await apiClient.get<ApiPaged<ApiUser>>('/auth/users', { params: { page: 1, pageSize: API_PAGE_SIZE } })
+  return data.items.map((u) => ({ id: u.id, name: u.fullName }))
 }
 
 export async function getAuditLog(query: AuditQuery): Promise<AuditPage> {
-  const scenario = await mockRequest()
-  const source = scenario === 'empty' ? [] : events
-  const since = periodStart(query.period).toISOString()
-  const rows = source.filter((e) => e.at >= since && matchesFilters(e, query))
-  return { ...paginate(rows, query.page, AUDIT_PAGE_SIZE), users: [...new Set(events.map((e) => e.userName))].sort() }
+  const [{ data }, users] = await Promise.all([
+    apiClient.get<ApiPaged<ApiAuditEntry>>('/auth/audit-log', {
+      params: {
+        ...filterParams(query),
+        from: periodStart(query.period).toISOString(),
+        search: query.search.trim() || undefined,
+        page: query.page,
+        pageSize: AUDIT_PAGE_SIZE,
+      },
+    }),
+    getUserOptions(),
+  ])
+  return {
+    items: data.items.map(toAuditEvent),
+    total: data.totalCount,
+    page: data.page,
+    pageSize: data.pageSize,
+    pageCount: Math.max(1, Math.ceil(data.totalCount / data.pageSize)),
+    users,
+  }
 }
 
 export async function getAuditEvent(eventId: string): Promise<AuditEvent> {
-  await mockRequest()
-  const event = events.find((e) => e.eventId === eventId)
-  if (!event) throw new ApiError(`Audit event ${eventId} was not found.`, 404)
-  return event
+  const { data } = await apiClient.get<ApiAuditEntry>(`/auth/audit-log/${encodeURIComponent(eventId)}`)
+  return toAuditEvent(data)
 }
 
-/** Events in a date range (inclusive, local days) that match the page filters. */
-function eventsForExport(request: ExportRequest) {
-  const from = new Date(`${request.from}T00:00:00`).toISOString()
-  const to = new Date(`${request.to}T23:59:59.999`).toISOString()
-  return events.filter((e) => e.at >= from && e.at <= to && matchesFilters(e, { ...request.filters, search: '' }))
-}
-
-/** Count and rough size shown in the Export dialog before downloading. */
-export function estimateExport(request: ExportRequest) {
-  const count = eventsForExport(request).length
-  const bytesPerEvent = 110 + (request.includeChanges ? 60 : 0) + (request.includeDevice ? 50 : 0)
-  return { count, kilobytes: Math.max(1, Math.round((count * bytesPerEvent) / 1024)) }
-}
-
-export function exportFileName(request: Pick<ExportRequest, 'from' | 'to' | 'format'>) {
-  const extension = request.format === 'excel' ? 'xlsx' : request.format
-  return `audit-report_${request.from}_to_${request.to}.${extension}`
-}
-
-/**
- * Downloads the report. CSV is built in the browser; PDF and Excel need the server export endpoint,
- * which doesn't exist yet, so those fail with a clear message instead of a fake file.
- */
-export async function exportAuditLog(request: ExportRequest): Promise<{ count: number }> {
-  await mockRequest()
-  if (request.from > request.to) throw new ApiError('“From” must be on or before “To”.', 422)
-  if (request.format !== 'csv') {
-    throw new ApiError('PDF and Excel reports are made by the server, and that export isn’t available yet. Choose CSV for now.', 501)
+/** The export's date range as API parameters (local days, inclusive). */
+function rangeParams(request: Pick<ExportRequest, 'from' | 'to'>) {
+  return {
+    from: new Date(`${request.from}T00:00:00`).toISOString(),
+    to: new Date(`${request.to}T23:59:59.999`).toISOString(),
   }
-  const rows = eventsForExport(request)
-  const header = ['Event ID', 'Time', 'User', 'Role', 'Action', 'Module', 'Record', 'Result']
-  if (request.includeChanges) header.push('Changes', 'Reason')
-  if (request.includeDevice) header.push('IP address', 'Device', 'Session')
+}
+
+/** How many events an export would contain (shown in the dialog before downloading). */
+export async function countForExport(request: Omit<ExportRequest, 'includeIpAddress'>): Promise<number> {
+  const { data } = await apiClient.get<ApiPaged<ApiAuditEntry>>('/auth/audit-log', {
+    params: { ...filterParams(request.filters), ...rangeParams(request), page: 1, pageSize: 1 },
+  })
+  return data.totalCount
+}
+
+export function exportFileName(request: Pick<ExportRequest, 'from' | 'to'>) {
+  return `audit-report_${request.from}_to_${request.to}.csv`
+}
+
+/** Collects every matching event (100 per request) and downloads them as a CSV file. */
+export async function exportAuditLog(request: ExportRequest): Promise<{ count: number }> {
+  const events: AuditEvent[] = []
+  for (let page = 1; ; page += 1) {
+    const { data } = await apiClient.get<ApiPaged<ApiAuditEntry>>('/auth/audit-log', {
+      params: { ...filterParams(request.filters), ...rangeParams(request), page, pageSize: API_PAGE_SIZE },
+    })
+    events.push(...data.items.map(toAuditEvent))
+    if (data.items.length === 0 || page * API_PAGE_SIZE >= data.totalCount) break
+  }
+
+  const header = ['Event ID', 'Time', 'User', 'Role', 'Action', 'Action code', 'Module', 'Record', 'Account', 'Result', 'Details']
+  if (request.includeIpAddress) header.push('IP address')
   downloadCsv(
     exportFileName(request),
     header,
-    rows.map((e) => [
+    events.map((e) => [
       e.eventId,
       new Date(e.at).toLocaleString('en-GB'),
       e.userName,
       e.userRole,
       e.action,
-      e.module,
+      e.actionCode,
+      categoryLabels[e.category],
       e.record,
+      e.recordLabel,
       e.result,
-      ...(request.includeChanges ? [e.changes.map((c) => `${c.field}: ${c.before} → ${c.after}`).join('; '), e.reason ?? ''] : []),
-      ...(request.includeDevice ? [e.ipAddress, e.device, e.sessionId] : []),
+      e.details,
+      ...(request.includeIpAddress ? [e.ipAddress] : []),
     ]),
   )
-  return { count: rows.length }
+  return { count: events.length }
 }

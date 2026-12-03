@@ -1,6 +1,7 @@
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { tableStyles as t } from '@/components/shared/tableStyles'
 import { cn } from '@/lib/utils'
+import { categoryLabels } from '../labels'
 import type { AuditEvent } from '../types'
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -59,8 +60,13 @@ export function AuditTable({ events, selectedId, onSelect }: AuditTableProps) {
                   <div className="flex flex-col gap-1">
                     <span className="text-[13px]">{e.action}</span>
                     <span className="flex items-center gap-1.5 text-xs whitespace-nowrap">
-                      <span className="rounded bg-secondary px-1.5 py-px text-[11px] text-muted-foreground">{e.module}</span>
-                      <span className="font-mono text-muted-foreground">{e.record}</span>
+                      <span className="rounded bg-secondary px-1.5 py-px text-[11px] text-muted-foreground">{categoryLabels[e.category]}</span>
+                      {/* The account's name when the event is about one; otherwise the record id. */}
+                      {e.recordLabel ? (
+                        <span className="text-muted-foreground">{e.recordLabel}</span>
+                      ) : (
+                        <span className="max-w-[160px] truncate font-mono text-muted-foreground">{e.record}</span>
+                      )}
                     </span>
                   </div>
                 </td>

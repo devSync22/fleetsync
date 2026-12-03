@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { File, X } from 'lucide-react'
 import { Banner } from '@/components/shared/Banner'
 import { InfoNote } from '@/components/shared/InfoNote'
@@ -7,15 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { useAction } from '@/hooks/useAction'
-import { cn } from '@/lib/utils'
-import { estimateExport, exportAuditLog, exportFileName } from '../services/auditLogApi'
-import type { ExportFormat, ExportRequest } from '../types'
-
-const formats: { id: ExportFormat; label: string }[] = [
-  { id: 'pdf', label: 'PDF' },
-  { id: 'excel', label: 'Excel' },
-  { id: 'csv', label: 'CSV' },
-]
+import { useAsyncData } from '@/hooks/useAsyncData'
+import { categoryLabels } from '../labels'
+import { countForExport, exportAuditLog, exportFileName } from '../services/auditLogApi'
+import type { ExportRequest } from '../types'
 
 /** yyyy-mm-dd in local time. */
 const isoDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -23,31 +18,49 @@ const isoDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() +
 type ExportAuditDialogProps = {
   /** Filters set on the page; the export uses the same ones. */
   filters: ExportRequest['filters']
+  /** The selected user's name, for the filter chip (the filter itself holds their id). */
+  userName: string | null
   onClose: () => void
   onExported: (count: number) => void
 }
 
-/** "Audit log / Export" (106:2706): date range, format and what to include. */
-export function ExportAuditDialog({ filters, onClose, onExported }: ExportAuditDialogProps) {
+/**
+ * "Audit log / Export" (106:2706): date range and what to include, downloaded as CSV.
+ * The frame also offers PDF and Excel; those need a server-side export the API doesn't have yet,
+ * so only CSV is offered. "Include change details" is gone too: the API records no before/after values.
+ */
+export function ExportAuditDialog({ filters, userName, onClose, onExported }: ExportAuditDialogProps) {
   const today = new Date()
   const [from, setFrom] = useState(() => isoDay(new Date(today.getFullYear(), today.getMonth(), 1)))
   const [to, setTo] = useState(() => isoDay(today))
-  // The frame shows Excel; CSV is the default until the server can build PDF / Excel files.
-  const [format, setFormat] = useState<ExportFormat>('csv')
-  const [includeChanges, setIncludeChanges] = useState(true)
-  const [includeDevice, setIncludeDevice] = useState(false)
+  const [includeIpAddress, setIncludeIpAddress] = useState(false)
   const { run, pending, error } = useAction(exportAuditLog)
+  const validRange = !!from && !!to && from <= to
 
-  const request: ExportRequest = { from, to, format, includeChanges, includeDevice, filters }
-  const estimate = from && to && from <= to ? estimateExport(request) : null
+  // How many events the export will hold; asked again whenever the range changes.
+  const loadCount = useCallback(
+    () => (validRange ? countForExport({ from, to, filters }) : Promise.resolve(null)),
+    // filters is a fresh object each render, so depend on its values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [from, to, validRange, filters.user, filters.module, filters.result],
+  )
+  const count = useAsyncData(loadCount)
+
   const chips = [
-    filters.user === 'all' ? 'All users' : filters.user,
-    filters.module === 'all' ? 'All modules' : filters.module,
+    filters.user === 'all' ? 'All users' : (userName ?? 'One user'),
+    filters.module === 'all' ? 'All modules' : categoryLabels[filters.module],
     filters.result === 'all' ? 'All results' : filters.result === 'success' ? 'Success only' : 'Failed only',
   ]
+  const countLabel = !validRange
+    ? 'Pick a valid date range'
+    : count.state.status === 'success' && count.state.data !== null
+      ? `${count.state.data.toLocaleString('en-LK')} events`
+      : count.state.status === 'error'
+        ? 'Couldn’t count the events'
+        : 'Counting events…'
 
   async function submit() {
-    const result = await run(request)
+    const result = await run({ from, to, includeIpAddress, filters })
     if (result) onExported(result.count)
   }
 
@@ -57,7 +70,7 @@ export function ExportAuditDialog({ filters, onClose, onExported }: ExportAuditD
         <div className="flex items-start justify-between gap-4 px-6 pt-6">
           <div className="flex flex-col gap-1">
             <DialogTitle className="text-xl">Export audit report</DialogTitle>
-            <DialogDescription>Download the audit log for a date range.</DialogDescription>
+            <DialogDescription>Download the audit log for a date range as a CSV file.</DialogDescription>
           </div>
           <DialogClose aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:bg-secondary">
             <X className="size-5" aria-hidden />
@@ -82,42 +95,10 @@ export function ExportAuditDialog({ filters, onClose, onExported }: ExportAuditD
             <p className="text-xs text-muted-foreground">Uses the filters currently set on the audit log.</p>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <p id="export-format" className="text-[13px] font-medium">
-              Format
-            </p>
-            {/* Segmented control: one radio group drawn as joined buttons. */}
-            <div role="radiogroup" aria-labelledby="export-format" className="grid grid-cols-3 overflow-hidden rounded-lg border border-line">
-              {formats.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={format === f.id}
-                  onClick={() => setFormat(f.id)}
-                  className={cn(
-                    'border-l border-line py-2.5 text-sm font-medium first:border-l-0',
-                    format === f.id ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-secondary',
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            {format !== 'csv' && <p className="text-xs text-pending">PDF and Excel need the server export, which isn’t available yet.</p>}
-          </div>
-
           <label className="flex items-start gap-2.5">
-            <Checkbox className="mt-0.5" checked={includeChanges} onCheckedChange={(c) => setIncludeChanges(c === true)} />
+            <Checkbox className="mt-0.5" checked={includeIpAddress} onCheckedChange={(c) => setIncludeIpAddress(c === true)} />
             <span className="flex flex-col">
-              <span className="text-[13px] font-medium">Include change details</span>
-              <span className="text-xs text-muted-foreground">Before and after values for every update</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5">
-            <Checkbox className="mt-0.5" checked={includeDevice} onCheckedChange={(c) => setIncludeDevice(c === true)} />
-            <span className="flex flex-col">
-              <span className="text-[13px] font-medium">Include IP address and device</span>
+              <span className="text-[13px] font-medium">Include IP address</span>
               <span className="text-xs text-muted-foreground">Only if needed for an investigation</span>
             </span>
           </label>
@@ -125,14 +106,12 @@ export function ExportAuditDialog({ filters, onClose, onExported }: ExportAuditD
           <div className="flex items-center gap-3 rounded-[10px] bg-secondary px-4 py-3">
             <File className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             <div className="flex min-w-0 flex-col">
-              <span className="text-[13px] font-semibold">
-                {estimate ? `${estimate.count.toLocaleString('en-LK')} events · about ${estimate.kilobytes} KB` : 'Pick a valid date range'}
-              </span>
-              <span className="truncate font-mono text-xs text-muted-foreground">{exportFileName(request)}</span>
+              <span className="text-[13px] font-semibold">{countLabel}</span>
+              <span className="truncate font-mono text-xs text-muted-foreground">{exportFileName({ from, to })}</span>
             </div>
           </div>
 
-          <InfoNote>Exporting is also recorded in the audit log.</InfoNote>
+          <InfoNote>The file holds personal data (names, emails). Store it securely.</InfoNote>
           {error && <Banner tone="danger" title="Couldn’t export" message={error.message} />}
         </div>
 
@@ -140,8 +119,8 @@ export function ExportAuditDialog({ filters, onClose, onExported }: ExportAuditD
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button type="button" onClick={submit} disabled={pending || !estimate}>
-            {pending ? 'Exporting…' : 'Export'}
+          <Button type="button" onClick={submit} disabled={pending || !validRange}>
+            {pending ? 'Exporting…' : 'Export CSV'}
           </Button>
         </DialogFooter>
       </DialogContent>
