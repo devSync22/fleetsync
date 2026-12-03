@@ -43,18 +43,17 @@ export function ApplicationsPage() {
     if (!rows) return
     downloadCsv(
       `applications-${query.tab}-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Application', 'Applicant', 'Type', 'Requested role', 'Submitted', 'Status', 'Decided', 'Decided by', 'Account', 'Reason'],
+      ['Application', 'Applicant', 'Email', 'Type', 'Requested role', 'Submitted', 'Status', 'Email verified', 'Account active'],
       rows.map((a) => [
         a.applicationId,
         a.name,
+        a.email,
         applicantTypeLabels[a.type],
         requestedRoleLabels[a.requestedRole],
         a.submittedAt,
         a.status,
-        a.decidedAt,
-        a.decidedBy,
-        a.accountId,
-        a.rejectReason,
+        a.emailVerified ? 'Yes' : 'No',
+        a.status === 'approved' ? (a.requestedRole === 'customer' || a.activated ? 'Yes' : 'No') : '',
       ]),
     )
   }
@@ -82,7 +81,7 @@ export function ApplicationsPage() {
         onPageChange={(page) => setQuery('page', String(page))}
         filters={
           <>
-            <ListSearchBox value={query.search} onChange={(v) => setQuery('search', v, { replace: true })} placeholder="Search applicant or application ID" />
+            <ListSearchBox value={query.search} onChange={(v) => setQuery('search', v, { replace: true })} placeholder="Search name, email or application ID" />
             <FilterSelect label="Applicant type" value={query.type} options={typeOptions} onChange={(v) => setQuery('type', v)} className="w-[200px]" />
             <FilterSelect label="Requested role" value={query.role} options={roleOptions} onChange={(v) => setQuery('role', v)} className="w-[200px]" />
           </>

@@ -4,7 +4,6 @@ import { Banner } from '@/components/shared/Banner'
 import { InfoNote } from '@/components/shared/InfoNote'
 import { SelectField } from '@/components/shared/SelectField'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,14 +11,16 @@ import { useAction } from '@/hooks/useAction'
 import { rejectApplication } from '../services/applicationsApi'
 import type { ApplicationDetail } from '../types'
 
-/** Reasons and the polite message each one starts the applicant email with (editable). */
+/** The API's limit for the reason. */
+const MAX_MESSAGE = 500
+
+/** Common reasons; each fills in a polite message the admin can edit before sending. */
 const reasons: { value: string; message: string }[] = [
   {
     value: 'Documents incomplete or unclear',
-    message: 'Thank you for applying. We could not verify your medical certificate. Please apply again with a certificate issued within the last 6 months.',
+    message: 'Thank you for applying. We could not read or verify the documents you attached. Please apply again with clear copies.',
   },
   { value: 'Licence expired', message: 'Thank you for applying. Your driving licence has expired. Please apply again once it has been renewed.' },
-  { value: 'Licence photos unreadable', message: 'Thank you for applying. We could not read your licence photos. Please apply again with clear photos of the front and back.' },
   { value: 'Registration not valid', message: 'Thank you for applying. We could not verify your business registration number. Please check it and apply again.' },
   { value: 'Contact not verified', message: 'Thank you for applying. We could not verify your contact details. Please apply again with a working email and mobile number.' },
   { value: 'Duplicate account', message: 'Thank you for applying. An account already exists for these details. Please sign in or reset your password instead.' },
@@ -31,12 +32,16 @@ type RejectDialogProps = {
   onRejected: (application: ApplicationDetail) => void
 }
 
-/** "Reject application" (90:2149): reason, message emailed to the applicant, and whether they may reapply. */
+/**
+ * "Reject application" (90:2149): pick a reason, then edit the message emailed to the applicant.
+ * The API stores and emails the message as the rejection reason. The frame's "Allow this person to
+ * apply again" option is left out: the API always lets a rejected applicant apply again.
+ */
 export function RejectDialog({ application, onClose, onRejected }: RejectDialogProps) {
   const [reason, setReason] = useState(reasons[0].value)
   const [message, setMessage] = useState(reasons[0].message)
-  const [allowReapply, setAllowReapply] = useState(true)
   const { run, pending, error } = useAction(rejectApplication)
+  const trimmed = message.trim()
 
   function pickReason(value: string) {
     // Swap the template only if the admin hasn't edited the previous one.
@@ -46,7 +51,7 @@ export function RejectDialog({ application, onClose, onRejected }: RejectDialogP
   }
 
   async function confirm() {
-    const rejected = await run(application.applicationId, { reason, message: message.trim(), allowReapply })
+    const rejected = await run(application.id, trimmed)
     if (rejected) onRejected(rejected)
   }
 
@@ -69,14 +74,12 @@ export function RejectDialog({ application, onClose, onRejected }: RejectDialogP
           <SelectField label="Reason" options={reasons.map((r) => ({ value: r.value, label: r.value }))} value={reason} onChange={(e) => pickReason(e.target.value)} />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="reject-message">Message to applicant</Label>
-            <Textarea id="reject-message" value={message} onChange={(e) => setMessage(e.target.value)} className="h-20" />
-            <p className="text-xs text-muted-foreground">Sent by email. Keep it polite and say what to fix.</p>
+            <Textarea id="reject-message" value={message} maxLength={MAX_MESSAGE} onChange={(e) => setMessage(e.target.value)} className="h-24" />
+            <p className="text-xs text-muted-foreground">
+              Sent by email. Keep it polite and say what to fix. {trimmed.length}/{MAX_MESSAGE}
+            </p>
           </div>
-          <label className="flex items-center gap-2.5 text-[13px]">
-            <Checkbox checked={allowReapply} onCheckedChange={(checked) => setAllowReapply(checked === true)} />
-            Allow this person to apply again
-          </label>
-          <InfoNote>No account will be created. The decision is recorded in the audit log.</InfoNote>
+          <InfoNote>No account will be created. They can apply again, and the decision is recorded in the audit log.</InfoNote>
           {error && <Banner tone="danger" title="Couldn’t reject the application" message={error.message} />}
         </div>
 
@@ -84,7 +87,7 @@ export function RejectDialog({ application, onClose, onRejected }: RejectDialogP
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button type="button" className="bg-danger text-white hover:bg-danger/90" onClick={confirm} disabled={pending || !message.trim()}>
+          <Button type="button" className="bg-danger text-white hover:bg-danger/90" onClick={confirm} disabled={pending || !trimmed}>
             {pending ? 'Rejecting…' : 'Reject application'}
           </Button>
         </DialogFooter>

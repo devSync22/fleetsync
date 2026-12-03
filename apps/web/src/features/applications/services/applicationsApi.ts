@@ -1,223 +1,263 @@
 import { paginate, textMatches } from '@/lib/paging'
-import { ApiError } from '@/services/apiClient'
-import { mockRequest, nowTime } from '@/services/mockRequest'
-import { applicantContacts, applicationsMock, depotsMock, licenceClassesMock, tharinduDetail } from '../mocks/applicationsMock'
+import { formatDateTime } from '@/lib/utils'
+import { apiClient } from '@/services/apiClient'
 import type {
   ApplicationDetail,
   ApplicationsPage,
   ApplicationsQuery,
+  ApplicationStatus,
   ApplicationSummary,
   ApplicationTab,
-  ApprovalOptions,
-  ApproveInput,
-  RejectInput,
+  LicenceClass,
   RequestedRole,
+  TimelineEntry,
 } from '../types'
 
 /*
- * Mocked until the endpoints are wired up. They exist in the Auth module (see docs/runbooks/auth-module.md):
- *   getApplications   → apiClient.get('/applications', { params: { status, role, page, pageSize } })
- *   getApplication    → apiClient.get<ApplicationDetail>(`/applications/${id}`)
- *   approveApplication→ apiClient.post(`/applications/${id}/approve`, input)
- *   rejectApplication → apiClient.post(`/applications/${id}/reject`, { reason, message, allowReapply })
- * The note, document checks and licence details have no endpoint yet.
+ * Applications, from the Auth module (Fleet Administrator only):
+ *   GET  /auth/applications?status&role&page&pageSize   list, newest first
+ *   GET  /auth/applications/{id}                        details with the document list
+ *   GET  /auth/applications/{id}/documents/{documentId} download one document
+ *   POST /auth/applications/{id}/approve                 no body
+ *   POST /auth/applications/{id}/reject                  { reason }
  *
- * Decisions made in this session are kept in memory. In dev, `?mock=error` / `?mock=empty` preview those states.
+ * The API filters by status and role only and returns no tab counts or text search, so the list
+ * loads every application (100 per request) and filters, counts and pages it here. That is fine
+ * for the number of applications a fleet gets; move it to the server if the list grows large.
  */
 
-const ADMIN_NAME = 'Ayesha Silva'
+// ---- API shapes (JSON as the Auth module sends it) ----------------------------
 
-const summaries: ApplicationSummary[] = applicationsMock.map((a) => ({ ...a }))
-const details = new Map<string, ApplicationDetail>()
+type ApiApplicationStatus = 'pending' | 'approved' | 'rejected' | 'activated'
 
-/** Next number per account prefix, continuing the IDs seen in the frames. */
-const accountCounters: Record<RequestedRole, { prefix: string; next: number; width: number }> = {
-  driver: { prefix: 'DRV', next: 36, width: 3 },
-  mechanic: { prefix: 'MEC', next: 13, width: 3 },
-  coordinator: { prefix: 'EMP', next: 162, width: 4 },
-  customer: { prefix: 'CUS', next: 35, width: 4 },
+type ApiPaged<T> = { items: T[]; page: number; pageSize: number; totalCount: number }
+
+export type ApiApplicationSummary = {
+  id: string
+  reference: string
+  fullName: string
+  email: string
+  role: RequestedRole
+  status: ApiApplicationStatus
+  emailVerified: boolean
+  submittedAt: string
 }
 
-function peekAccountId(role: RequestedRole) {
-  const counter = accountCounters[role]
-  return `${counter.prefix}-${String(counter.next).padStart(counter.width, '0')}`
+export type ApiApplicationDetails = {
+  id: string
+  reference: string
+  applicationFormCode: string | null
+  role: RequestedRole
+  fullName: string
+  nic: string | null
+  email: string
+  emailVerified: boolean
+  mobile: string
+  licenceNumber: string | null
+  licenceClass: LicenceClass | null
+  licenceExpiry: string | null
+  companyName: string | null
+  businessRegistrationNo: string | null
+  billingAddress: string | null
+  status: ApiApplicationStatus
+  submittedAt: string
+  reviewedAt: string | null
+  reviewedByName: string | null
+  rejectionReason: string | null
+  activatedAt: string | null
+  userId: string | null
+  documents: { id: string; fileName: string; contentType: string; sizeBytes: number }[]
 }
 
-/** Builds review details for an application the frames only list, from its row. */
-function genericDetail(summary: ApplicationSummary): ApplicationDetail {
-  const contact = applicantContacts[summary.applicationId]
-  const isCompany = summary.type === 'company'
-  const docs: ApplicationDetail['documents'] = isCompany
-    ? [
-        { name: 'Business registration certificate.pdf', meta: 'PDF · 880 KB', status: 'verified' },
-        { name: 'Billing address proof.pdf', meta: 'PDF · 410 KB', status: 'verified' },
-        { name: 'Authorised contact letter.pdf', meta: 'PDF · 260 KB', status: 'verified' },
-      ]
-    : [
-        { name: 'NIC — front and back.pdf', meta: 'PDF · 1.1 MB', status: 'verified' },
-        { name: 'Police clearance report.pdf', meta: 'PDF · 690 KB', status: 'verified' },
-        { name: 'Trade certificate.pdf', meta: 'PDF · 520 KB', status: 'verified' },
-      ]
-  const missing = summary.documentsRequired - summary.documentsUploaded
-  const documents = docs.slice(0, Math.max(0, docs.length - missing))
-  const [day, time] = summary.submittedAt.split(', ')
+/** The API's largest page size for this list. */
+const API_PAGE_SIZE = 100
 
+// ---- Mapping to what the screens show -------------------------------------------
+
+/** "activated" is still an approved application: the screens show activation on the account. */
+const statusFromApi = (status: ApiApplicationStatus): ApplicationStatus =>
+  status === 'pending' ? 'pending-review' : status === 'rejected' ? 'rejected' : 'approved'
+
+/** "Just now", "5 hours ago", "2 days ago". */
+function relativeTime(iso: string, now = Date.now()): string {
+  const minutes = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000))
+  if (minutes < 60) return minutes <= 1 ? 'Just now' : `${minutes} minutes ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return hours === 1 ? '1 hour ago' : `${hours} hours ago`
+  const days = Math.round(hours / 24)
+  return days === 1 ? '1 day ago' : `${days} days ago`
+}
+
+/** "2 days" (or "Less than a day"), for "Oldest waiting". */
+function waitingFor(iso: string, now = Date.now()): string {
+  const days = Math.floor((now - new Date(iso).getTime()) / 86_400_000)
+  return days < 1 ? 'Less than a day' : days === 1 ? '1 day' : `${days} days`
+}
+
+/** 1_258_291 → "1.2 MB", 880_000 → "859 KB". */
+function fileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+/** "application/pdf" → "PDF", "image/jpeg" → "JPG" (the only types the API accepts). */
+const fileKind = (contentType: string) => (contentType === 'application/pdf' ? 'PDF' : contentType === 'image/jpeg' ? 'JPG' : 'File')
+
+function toSummary(a: ApiApplicationSummary | ApiApplicationDetails): ApplicationSummary {
   return {
-    ...summary,
-    fullName: summary.name,
-    nic: isCompany ? null : '199008123456',
-    email: contact?.email ?? `${summary.name.split(' ')[0].toLowerCase()}@example.lk`,
-    mobile: contact?.mobile ?? '077 000 0000',
-    address: contact?.address ?? '—',
-    company: isCompany ? { brNumber: contact?.brNumber ?? 'PV 00000000', contactName: contact?.contactName ?? summary.name } : null,
-    licencePhotos: summary.requestedRole === 'driver'
-      ? [
-          { side: 'Front', fileName: 'licence-front.jpg', size: '2.0 MB', url: null },
-          { side: 'Back', fileName: 'licence-back.jpg', size: '1.9 MB', url: null },
-        ]
-      : [],
-    licence: null,
-    documents,
-    checks: [
-      { label: 'Email address verified', passed: true },
-      { label: 'Mobile number verified', passed: true },
-      { label: 'No duplicate account found', passed: summary.rejectReason !== 'Duplicate account' },
-      ...(missing > 0 ? [{ label: `${missing} required document${missing > 1 ? 's' : ''} missing`, passed: false }] : []),
-    ],
-    timeline: [
-      ...(summary.decidedAt
-        ? [{ text: `${summary.status === 'approved' ? 'Approved' : 'Rejected'} by ${summary.decidedBy}`, time: summary.decidedAt, tone: summary.status === 'approved' ? ('success' as const) : ('danger' as const) }]
-        : []),
-      { text: 'Automatic checks completed', time: summary.submittedAt, tone: 'success' },
-      { text: 'Application submitted', time: `${day}, ${time}`, tone: 'neutral' },
-    ],
-    internalNote: '',
+    id: a.id,
+    applicationId: a.reference,
+    name: a.fullName,
+    email: a.email,
+    // Customers apply on behalf of a company; every other role is staff.
+    type: a.role === 'customer' ? 'company' : 'staff',
+    requestedRole: a.role,
+    status: statusFromApi(a.status),
+    activated: a.status === 'activated',
+    emailVerified: a.emailVerified,
+    submittedLabel: relativeTime(a.submittedAt),
+    submittedAt: formatDateTime(new Date(a.submittedAt)),
+    submittedIso: a.submittedAt,
   }
 }
 
-function detailFor(applicationId: string): ApplicationDetail {
-  const summary = summaries.find((a) => a.applicationId === applicationId)
-  if (!summary) throw new ApiError(`Application ${applicationId} was not found.`, 404)
-  let detail = details.get(applicationId)
-  if (!detail) {
-    detail = applicationId === 'APP-2026-0118' ? { ...summary, ...tharinduDetail, documents: tharinduDetail.documents.map((d) => ({ ...d })) } : genericDetail(summary)
-    details.set(applicationId, detail)
+/** Newest event first, as the Timeline card lists it. */
+function timelineOf(a: ApiApplicationDetails): TimelineEntry[] {
+  const entries: TimelineEntry[] = []
+  if (a.activatedAt) {
+    entries.push({ text: 'Account activated by the applicant', time: formatDateTime(new Date(a.activatedAt)), tone: 'success' })
   }
-  // Keep the list row and the detail in step after decisions.
-  return Object.assign(detail, summary)
+  if (a.reviewedAt) {
+    const by = a.reviewedByName ?? 'a Fleet Administrator'
+    const time = formatDateTime(new Date(a.reviewedAt))
+    if (a.status === 'rejected') {
+      entries.push({ text: `Rejected by ${by}`, time, tone: 'danger' })
+    } else {
+      const outcome = a.role === 'customer' ? 'account created' : 'activation link emailed'
+      entries.push({ text: `Approved by ${by} · ${outcome}`, time, tone: 'success' })
+    }
+  }
+  entries.push({ text: 'Application submitted', time: formatDateTime(new Date(a.submittedAt)), tone: 'neutral' })
+  return entries
+}
+
+/** Checks the reviewer can see at a glance, worked out from what the API returns. */
+function checksOf(a: ApiApplicationDetails) {
+  const checks = [{ label: 'Email address verified', passed: a.emailVerified }]
+  // Staff attach their NIC copy (and licence for drivers); customers attach nothing.
+  if (a.role !== 'customer') checks.push({ label: 'Documents attached', passed: a.documents.length > 0 })
+  if (a.role === 'driver') checks.push({ label: 'Licence details provided', passed: !!a.licenceNumber && !!a.licenceClass })
+  return checks
+}
+
+export function toDetail(a: ApiApplicationDetails): ApplicationDetail {
+  return {
+    ...toSummary(a),
+    fullName: a.fullName,
+    nic: a.nic,
+    mobile: a.mobile,
+    address: a.billingAddress,
+    company: a.role === 'customer' ? { name: a.companyName ?? '—', brNumber: a.businessRegistrationNo ?? '—' } : null,
+    licence:
+      a.role === 'driver' ? { licenceNumber: a.licenceNumber, licenceClass: a.licenceClass, licenceExpiry: a.licenceExpiry } : null,
+    documents: a.documents.map((d) => ({
+      documentId: d.id,
+      name: d.fileName,
+      meta: `${fileKind(d.contentType)} · ${fileSize(d.sizeBytes)}`,
+    })),
+    checks: checksOf(a),
+    timeline: timelineOf(a),
+    decidedAt: a.reviewedAt ? formatDateTime(new Date(a.reviewedAt)) : null,
+    decidedBy: a.reviewedByName,
+    rejectReason: a.rejectionReason,
+  }
+}
+
+// ---- Calls ----------------------------------------------------------------------
+
+/** Every application, newest first (follows the API's pages). */
+async function getAllApplications(): Promise<ApplicationSummary[]> {
+  const rows: ApplicationSummary[] = []
+  for (let page = 1; ; page += 1) {
+    const { data } = await apiClient.get<ApiPaged<ApiApplicationSummary>>('/auth/applications', {
+      params: { page, pageSize: API_PAGE_SIZE },
+    })
+    rows.push(...data.items.map(toSummary))
+    if (data.items.length === 0 || page * API_PAGE_SIZE >= data.totalCount) return rows
+  }
 }
 
 const inTab = (tab: ApplicationTab, a: ApplicationSummary) =>
   tab === 'all' || (tab === 'open' ? a.status === 'pending-review' : a.status === tab)
 
-export async function getApplications(query: ApplicationsQuery): Promise<ApplicationsPage> {
-  const scenario = await mockRequest()
-  const source = scenario === 'empty' ? [] : summaries
-  const tabCounts = {
-    open: source.filter((a) => inTab('open', a)).length,
-    approved: source.filter((a) => inTab('approved', a)).length,
-    rejected: source.filter((a) => inTab('rejected', a)).length,
-    all: source.length,
-  }
-  const rows = source.filter(
+/** Filters (tab, type, role, search on name / reference / email) applied to the full list. */
+function filterApplications(all: ApplicationSummary[], query: Omit<ApplicationsQuery, 'page'>) {
+  const rows = all.filter(
     (a) =>
       inTab(query.tab, a) &&
       (query.type === 'all' || a.type === query.type) &&
       (query.role === 'all' || a.requestedRole === query.role) &&
-      (textMatches(a.name, query.search) || textMatches(a.applicationId, query.search)),
+      (textMatches(a.name, query.search) || textMatches(a.applicationId, query.search) || textMatches(a.email, query.search)),
   )
   // The Open tab is a work queue, so it lists the oldest first; the other tabs list the newest first.
-  if (query.tab === 'open') rows.reverse()
-  // Mock: the oldest open application in the frames has waited 2 days.
-  const oldestWaiting = tabCounts.open > 0 ? '2 days' : null
-  return { ...paginate(rows, query.page), tabCounts, oldestWaiting }
+  return query.tab === 'open' ? rows.reverse() : rows
 }
 
-export async function getApplication(applicationId: string): Promise<ApplicationDetail> {
-  await mockRequest()
-  return { ...detailFor(applicationId) }
-}
-
-export async function getApprovalOptions(applicationId: string): Promise<ApprovalOptions> {
-  await mockRequest()
-  const detail = detailFor(applicationId)
-  return { accountId: peekAccountId(detail.requestedRole), depots: depotsMock, licenceClasses: licenceClassesMock }
-}
-
-function assertOpen(detail: ApplicationDetail) {
-  if (detail.status !== 'pending-review') {
-    throw new ApiError('This application has already been decided. Refresh to see the latest status.', 409)
+export async function getApplications(query: ApplicationsQuery): Promise<ApplicationsPage> {
+  const all = await getAllApplications()
+  const tabCounts = {
+    open: all.filter((a) => inTab('open', a)).length,
+    approved: all.filter((a) => inTab('approved', a)).length,
+    rejected: all.filter((a) => inTab('rejected', a)).length,
+    all: all.length,
+  }
+  // The API lists newest first, so the last pending one has waited longest.
+  const oldestOpen = all.filter((a) => a.status === 'pending-review').at(-1)
+  return {
+    ...paginate(filterApplications(all, query), query.page),
+    tabCounts,
+    oldestWaiting: oldestOpen ? waitingFor(oldestOpen.submittedIso) : null,
   }
 }
 
-export async function approveApplication(applicationId: string, input: ApproveInput): Promise<ApplicationDetail> {
-  await mockRequest()
-  const detail = detailFor(applicationId)
-  assertOpen(detail)
-  if (input.role === 'driver' && !input.licence) {
-    throw new ApiError('Enter the licence details before approving a driver.', 422)
-  }
-  const accountId = peekAccountId(input.role)
-  accountCounters[input.role].next += 1
-  const summary = summaries.find((a) => a.applicationId === applicationId)!
-  Object.assign(summary, {
-    status: 'approved',
-    requestedRole: input.role,
-    decidedAt: `Today, ${nowTime()}`,
-    decidedBy: ADMIN_NAME,
-    accountId,
-  } satisfies Partial<ApplicationSummary>)
-  detail.licence = input.licence
-  detail.timeline.unshift({
-    text: `Approved by ${ADMIN_NAME} · account ${accountId} created`,
-    time: `Today, ${nowTime()}`,
-    tone: 'success',
-  })
-  return { ...detailFor(applicationId) }
+export async function getApplication(id: string): Promise<ApplicationDetail> {
+  const { data } = await apiClient.get<ApiApplicationDetails>(`/auth/applications/${encodeURIComponent(id)}`)
+  return toDetail(data)
 }
 
-export async function rejectApplication(applicationId: string, input: RejectInput): Promise<ApplicationDetail> {
-  await mockRequest()
-  const detail = detailFor(applicationId)
-  assertOpen(detail)
-  const summary = summaries.find((a) => a.applicationId === applicationId)!
-  Object.assign(summary, {
-    status: 'rejected',
-    decidedAt: `Today, ${nowTime()}`,
-    decidedBy: ADMIN_NAME,
-    rejectReason: input.reason,
-  } satisfies Partial<ApplicationSummary>)
-  detail.timeline.unshift({
-    text: `Rejected by ${ADMIN_NAME} · ${input.reason}${input.allowReapply ? '' : ' · may not reapply'}`,
-    time: `Today, ${nowTime()}`,
-    tone: 'danger',
-  })
-  return { ...detailFor(applicationId) }
+/**
+ * Approves. Customers' accounts are created at once (they sign in with the password they chose);
+ * staff are emailed a link to set their password, and the account exists once they do.
+ */
+export async function approveApplication(id: string): Promise<ApplicationDetail> {
+  const { data } = await apiClient.post<ApiApplicationDetails>(`/auth/applications/${encodeURIComponent(id)}/approve`)
+  return toDetail(data)
 }
 
-/** Marks a document as checked by hand (e.g. the medical certificate). */
-export async function verifyDocument(applicationId: string, documentName: string): Promise<ApplicationDetail> {
-  await mockRequest()
-  const detail = detailFor(applicationId)
-  const doc = detail.documents.find((d) => d.name === documentName)
-  if (!doc) throw new ApiError('That document was not found.', 404)
-  doc.status = 'verified'
-  detail.timeline.unshift({ text: `${documentName} checked by ${ADMIN_NAME}`, time: `Today, ${nowTime()}`, tone: 'neutral' })
-  return { ...detailFor(applicationId) }
+/** Rejects. `reason` is emailed to the applicant as written (max 500 characters). */
+export async function rejectApplication(id: string, reason: string): Promise<ApplicationDetail> {
+  const { data } = await apiClient.post<ApiApplicationDetails>(`/auth/applications/${encodeURIComponent(id)}/reject`, { reason })
+  return toDetail(data)
 }
 
-export async function saveInternalNote(applicationId: string, note: string): Promise<ApplicationDetail> {
-  await mockRequest()
-  const detail = detailFor(applicationId)
-  detail.internalNote = note
-  return { ...detailFor(applicationId) }
+/**
+ * Downloads one attached document. It goes through apiClient (not a plain link) because the
+ * endpoint needs the administrator's access token.
+ */
+export async function downloadApplicationDocument(id: string, documentId: string, fileName: string): Promise<void> {
+  const { data } = await apiClient.get<Blob>(
+    `/auth/applications/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}`,
+    { responseType: 'blob' },
+  )
+  const url = URL.createObjectURL(data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 /** Every application matching the filters (all pages), for the Export button. */
 export async function getApplicationsForExport(query: Omit<ApplicationsQuery, 'page'>): Promise<ApplicationSummary[]> {
-  const first = await getApplications({ ...query, page: 1 })
-  const pages = await Promise.all(
-    Array.from({ length: first.pageCount - 1 }, (_, i) => getApplications({ ...query, page: i + 2 })),
-  )
-  return [first, ...pages].flatMap((page) => page.items)
+  return filterApplications(await getAllApplications(), query)
 }

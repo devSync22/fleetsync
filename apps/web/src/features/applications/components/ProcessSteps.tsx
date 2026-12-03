@@ -5,7 +5,7 @@ const steps = [
   { title: 'Submitted', detail: 'Applicant fills the generated application form' },
   { title: 'Review', detail: 'Check details, documents and automatic checks' },
   { title: 'Decision', detail: 'Approve or reject' },
-  { title: 'Provision', detail: 'Account created and setup link emailed' },
+  { title: 'Provision', detail: 'Customers sign in at once; staff get a setup link' },
 ]
 
 /** The four-step "how applications work" strip at the top of the Applications page. */

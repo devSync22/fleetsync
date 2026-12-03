@@ -5,7 +5,7 @@ import type { ApplicationDetail } from '../types'
 
 /**
  * One application for the Review page. `replace` swaps in the result of an action
- * (approve, reject, verify a document, save the note) without reloading the page.
+ * (approve or reject) without reloading the page.
  */
 export function useApplication(applicationId: string) {
   const load = useCallback(() => getApplication(applicationId), [applicationId])
@@ -13,7 +13,7 @@ export function useApplication(applicationId: string) {
   const [updated, setUpdated] = useState<ApplicationDetail | null>(null)
 
   // A local copy only counts for the application it came from (ignored once another one is opened).
-  const local = updated?.applicationId === applicationId ? updated : null
+  const local = updated?.id === applicationId ? updated : null
   const application = local ?? (state.status === 'success' ? state.data : null)
   return { state, retry, application, replace: setUpdated }
 }
