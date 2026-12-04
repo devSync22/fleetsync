@@ -103,8 +103,9 @@ tap handling keeps working:
 ```
 
 - `userId` lets the app ignore a tap after a different user signed in on the phone.
-- The switches decide push only: `tripUpdates` covers `trip-*`, `chatMessages` covers `chat-message`. The in-app list
-  always keeps the notification.
+- The switches decide whether the user gets the notification at all (changed on KAN-349; was "push only"):
+  `tripUpdates` covers `trip-*`, `chatMessages` covers `chat-message`. A switched-off type is neither pushed nor
+  stored in the in-app list. Other types have no switch and are always delivered.
 - A token Expo reports as no longer registered is deleted.
 - Chat pushes go out even when the app is open; the mobile app hides one for the thread on screen.
 

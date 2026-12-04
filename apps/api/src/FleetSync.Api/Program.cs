@@ -5,6 +5,7 @@ using FleetSync.Api.OpenApi;
 using FleetSync.Infrastructure;
 using FleetSync.Infrastructure.Persistence;
 using FleetSync.Modules.Auth;
+using FleetSync.Modules.Notifications;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -34,6 +35,7 @@ builder.Services.AddInfrastructure(connectionString);
 // Modules (modular monolith): each module registers its own
 // database context, services and endpoints.
 builder.Services.AddAuthModule(builder.Configuration, connectionString);
+builder.Services.AddNotificationsModule(connectionString);
 
 // Deny by default: any endpoint that doesn't declare a policy or
 // AllowAnonymous() requires a signed-in user, so a forgotten
@@ -121,6 +123,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 
 // Module endpoints
 app.MapAuthEndpoints();
+app.MapNotificationsEndpoints();
 
 app.Run();
 
