@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FleetSync Chat module (ADR-0002). For now it holds only the API contract records
+    (docs/design/chat-module-plan.md); endpoints, the SignalR hub and ChatDbContext come later.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FleetSync.Modules.Chat</RootNamespace>
+  </PropertyGroup>
+
+</Project>
