@@ -1,7 +1,14 @@
+using FleetSync.Modules.Notifications.Application.Sending;
+using FleetSync.Modules.Notifications.Contracts;
+using FleetSync.Modules.Notifications.Endpoints;
 using FleetSync.Modules.Notifications.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 
 namespace FleetSync.Modules.Notifications;
 
@@ -22,8 +29,24 @@ public static class NotificationsModule
         services.AddHealthChecks()
             .AddDbContextCheck<NotificationsDbContext>("notifications-database", HealthStatus.Unhealthy, ["ready"]);
 
+        services.TryAddSingleton(TimeProvider.System);
+
+        // The public contract other modules call (ADR-0002).
+        services.AddScoped<INotificationSender, InAppNotificationSender>();
+
         return services;
     }
 
-    public static IEndpointRouteBuilder MapNotificationsEndpoints(this IEndpointRouteBuilder endpoints) => endpoints;
+    public static IEndpointRouteBuilder MapNotificationsEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup(RoutePrefix).WithTags("Notifications");
+
+        // Never mapped outside Development, so the route doesn't exist in tests or production.
+        if (endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment())
+        {
+            group.MapDevEndpoints();
+        }
+
+        return endpoints;
+    }
 }

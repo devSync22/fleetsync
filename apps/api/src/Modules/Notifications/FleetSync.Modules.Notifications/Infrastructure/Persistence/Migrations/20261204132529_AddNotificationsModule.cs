@@ -37,8 +37,8 @@ namespace FleetSync.Modules.Notifications.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     UserId = table.Column<Guid>(type: "uuid", nullable: false),
-                    TripUpdates = table.Column<bool>(type: "boolean", nullable: false, defaultValue: true),
-                    ChatMessages = table.Column<bool>(type: "boolean", nullable: false, defaultValue: true)
+                    TripUpdates = table.Column<bool>(type: "boolean", nullable: false),
+                    ChatMessages = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {

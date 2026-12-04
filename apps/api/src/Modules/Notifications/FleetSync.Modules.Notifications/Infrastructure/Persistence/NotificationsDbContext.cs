@@ -51,9 +51,9 @@ internal sealed class NotificationsDbContext(DbContextOptions<NotificationsDbCon
 
         builder.Entity<NotificationPreference>(p =>
         {
+            // No database default for the switches: EF would treat false as "not set" and let the default win.
+            // The entity starts both at true instead.
             p.HasKey(x => x.UserId);
-            p.Property(x => x.TripUpdates).HasDefaultValue(true);
-            p.Property(x => x.ChatMessages).HasDefaultValue(true);
         });
     }
 }
