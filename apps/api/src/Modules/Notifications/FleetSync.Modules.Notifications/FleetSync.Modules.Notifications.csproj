@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FleetSync Notifications module (ADR-0002): in-app and push notifications. For now it holds only the API
+    contract records (docs/design/notifications-module-plan.md); endpoints and NotificationsDbContext come later.
+    Email sending belongs to Email Management (KAN-92), not this module.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FleetSync.Modules.Notifications</RootNamespace>
+  </PropertyGroup>
+
+</Project>
