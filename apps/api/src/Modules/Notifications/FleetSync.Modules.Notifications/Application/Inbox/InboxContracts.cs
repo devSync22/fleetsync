@@ -1,18 +1,6 @@
-using FleetSync.Modules.Notifications.Domain;
+using FleetSync.Modules.Notifications.Contracts;
 
 namespace FleetSync.Modules.Notifications.Application.Inbox;
-
-/// <summary>
-/// Ids a client needs to open what the notification is about. The server never sends a web route;
-/// each app builds its own link from <see cref="NotificationResponse.Type"/> and these ids.
-/// </summary>
-internal sealed record NotificationData(
-    Guid? TripId,
-    string? TripNumber,
-    Guid? OrderId,
-    string? OrderNumber,
-    Guid? ThreadId,
-    Guid? ParticipantId);
 
 /// <summary>One in-app notification for the signed-in user.</summary>
 internal sealed record NotificationResponse(
