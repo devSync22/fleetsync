@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using FleetSync.Modules.Auth.Application.Abstractions;
 using FleetSync.Modules.Auth.Infrastructure.Persistence;
+using FleetSync.Modules.Chat.Infrastructure.Persistence;
 using FleetSync.Modules.Notifications.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -74,6 +75,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         await using var scope = Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<ChatDbContext>().Database.MigrateAsync();
     }
 
     async Task IAsyncLifetime.DisposeAsync()
