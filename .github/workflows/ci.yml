@@ -101,6 +101,12 @@ jobs:
       - name: Run Auth module unit tests
         run: dotnet test apps/api/tests/FleetSync.Modules.Auth.UnitTests/FleetSync.Modules.Auth.UnitTests.csproj --configuration Release --no-build
 
+      - name: Run Notifications module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Notifications.UnitTests/FleetSync.Modules.Notifications.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Chat module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Chat.UnitTests/FleetSync.Modules.Chat.UnitTests.csproj --configuration Release --no-build
+
 
   database:
     name: database
@@ -151,4 +157,10 @@ jobs:
 
       - name: Check for missing Auth module migrations
         run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Auth/FleetSync.Modules.Auth --startup-project apps/api/src/FleetSync.Api --context AuthDbContext
+
+      - name: Check for missing Notifications module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
+
+      - name: Check for missing Chat module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
 

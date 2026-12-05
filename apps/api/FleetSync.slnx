@@ -14,6 +14,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/FleetSync.IntegrationTests/FleetSync.IntegrationTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Auth.UnitTests/FleetSync.Modules.Auth.UnitTests.csproj" />
+    <Project Path="tests/FleetSync.Modules.Chat.UnitTests/FleetSync.Modules.Chat.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Notifications.UnitTests/FleetSync.Modules.Notifications.UnitTests.csproj" />
     <Project Path="tests/FleetSync.UnitTests/FleetSync.UnitTests.csproj" />
   </Folder>

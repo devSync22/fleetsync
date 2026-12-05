@@ -30,8 +30,9 @@ Schema **`chat`** (not Supabase-reserved). Tables PascalCase. Error codes `chat.
 - **A room is an order.** One room per order, addressed by the order number (`ORD-1053`). The room itself is not
   stored: it is the set of the signed-in user's conversations about that order.
 - **A thread is 1-to-1.** Inside a room each user has a separate thread with each person they may message. A thread
-  is one CHAT_CONVERSATION (`conversation_type` = `order-thread`, *About* the order) with exactly two CHAT_PARTICIPANT
-  rows. It is created on the first message.
+  is one CHAT_CONVERSATION *About* the order that stores its two users as columns, sorted (`UserLowId`, `UserHighId`),
+  with a unique index on (order, low, high): one thread per pair per order, even if both send their first message at
+  once (DI-37, replacing CHAT_PARTICIPANT). It is created on the first message.
 - Nobody sees threads they are not in. A coordinator does not see the driver ↔ mechanic thread.
 
 ### Who is in an order's room
@@ -66,7 +67,7 @@ A room becomes read-only when the order is `completed`, `cancelled`, `declined` 
 |---|---|
 | `kind` | `text` (a person wrote it) or `event` (a trip event shown as a centred notice, e.g. "Issue reported 10:15 · Tyres"; `senderId` is null) |
 | `text` | Trimmed, 1–1,000 characters, plain text. Clients render it as text, never as HTML |
-| `status` | `sent` or `seen` (set when the recipient opens the thread). `sending` and `failed` are client-only states |
+| `status` | `sent` or `seen` (set when the recipient opens the thread). Stored as one `SeenAt` time per message: a thread has two people, so each message has one recipient (DI-37). `sending` and `failed` are client-only states |
 | `clientMessageId` | GUID made by the client. Sending the same one again returns the stored message instead of a duplicate, so "Tap to retry" is safe |
 
 Event messages are written by the Chat module when Trips or Maintenance publish an event (`TripStarted`,
@@ -87,6 +88,10 @@ All routes require one of the roles `coordinator`, `customer`, `driver`, `mechan
 | GET | `/api/chat/rooms/{orderNumber}/threads/{participantId}/messages?before=&pageSize=` | `before` = a message id; older messages are loaded page by page | 200 `ChatMessagePage`, oldest first |
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/messages` | `SendChatMessageRequest { clientMessageId, text }` | 201 `ChatMessageResponse` (200 with the stored message when `clientMessageId` was already used) |
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/seen` | — | 204. Marks the participant's messages to the user as seen |
+
+**Development only:** `POST /api/chat/dev/join` puts the signed-in seeded account on three sample orders
+(`ORD-DEV-1001` open, `ORD-DEV-1002` completed, `ORD-DEV-1003` without a coordinator), because the participant resolver
+is in memory until the Orders and Trips contracts exist. Call it once per account after each API restart.
 
 Lists: `pageSize` default 20, max 100. Sending is rate-limited per user (proposed 30 messages a minute).
 
@@ -176,3 +181,15 @@ plan). The mobile app skips showing it while that thread is on screen.
 | 2 | Can another contact of the same customer company see the order's room? | Thamod, Prasad | No — only the customer who placed it |
 | 3 | Orders and Trips publish status-change events Chat can listen to | Thamod | Yes, in-process domain events |
 | 4 | A shared policy for "any chat user" (coordinator, customer, driver, mechanic) | Prasad | Added with the other shared policies |
+
+## 11. Follow-ups (not in part 1, KAN-341 / KAN-342)
+
+Part 1 is the REST API with an in-memory participant resolver. Still to do:
+
+| Follow-up | Why it waits |
+|---|---|
+| SignalR hub (`/api/chat/hub`, §5) | Part 2 |
+| Rate limit on sending (30 messages a minute per user, §4) | Proposed only; added with the hub |
+| Event messages from trip and issue events (§3) | Needs the Trips and Maintenance events |
+| Real `IChatParticipantResolver` from the Orders, Trips and Auth contracts (§7) | Those contracts don't exist yet; the in-memory one is swapped out without changing chat code |
+| The shared "chat user" policy (§10 #4) | Owned by Auth; the module has its own policy until then |
