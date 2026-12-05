@@ -194,16 +194,16 @@ erDiagram
     }
     CHAT_CONVERSATION {
         int conversation_id PK
-        string conversation_type
+        string order_number
         datetime created_at
-    }
-    CHAT_PARTICIPANT {
-        datetime joined_at "weak entity"
     }
     CHAT_MESSAGE {
         int message_id PK
+        string message_kind
         string message_text
+        uuid client_message_id
         datetime sent_at
+        datetime seen_at
     }
     MAIL_MESSAGE {
         int mail_id PK
@@ -279,12 +279,11 @@ erDiagram
     TRANSPORT_ORDER ||--o| INVOICE : "Has invoice"
     PAYMENT ||--o| REFUND : "Refunded by"
     TRIP ||--o| REFUND : "Triggers"
-    CHAT_CONVERSATION ||--|{ CHAT_PARTICIPANT : "Members"
-    USER ||--o{ CHAT_PARTICIPANT : "Joins"
+    USER ||--o{ CHAT_CONVERSATION : "Participant (low)"
+    USER ||--o{ CHAT_CONVERSATION : "Participant (high)"
     CHAT_CONVERSATION ||--o{ CHAT_MESSAGE : "Messages"
     USER ||--o{ CHAT_MESSAGE : "Sends"
-    USER ||--o{ CHAT_CONVERSATION : "Starts chat"
-    TRANSPORT_ORDER |o--o{ CHAT_CONVERSATION : "About"
+    TRANSPORT_ORDER ||--o{ CHAT_CONVERSATION : "About"
     USER |o--o{ NOTIFICATION : "Receives alert"
     OPERATIONAL_COORDINATOR |o--o{ REPORT_EXPORT : "Generates"
     FLEET_OWNER |o--o{ REPORT_EXPORT : "Exports"
@@ -342,9 +341,8 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 
 | Entity | Attributes | Notes |
 |---|---|---|
-| CHAT_CONVERSATION | **conversation_id** PK, conversation_type, created_at | DI-21 |
-| CHAT_PARTICIPANT | joined_at | **Weak**: identified by CHAT_CONVERSATION + USER |
-| CHAT_MESSAGE | **message_id** PK, message_text, sent_at | |
+| CHAT_CONVERSATION | **conversation_id** PK, order_number, created_at | DI-21, DI-37: one 1-to-1 thread about an order. The two users are stored sorted (user_low_id, user_high_id); unique per order + pair |
+| CHAT_MESSAGE | **message_id** PK, message_kind, message_text, client_message_id, sent_at, seen_at | DI-37: message_kind text / event (event has no sender); client_message_id unique per sender (safe retry); seen_at = read by the recipient |
 | MAIL_MESSAGE | **mail_id** PK, subject, body, sent_at | Internal mail. DI-25 |
 | MAIL_RECIPIENT | recipient_type, read_at | **Weak**: identified by MAIL_MESSAGE + USER. recipient_type = To / Cc / Bcc |
 | NOTIFICATION | **notification_id** PK, recipient_email, channel, notification_type, subject, delivery_status, created_at, sent_at | DI-20 |
@@ -390,12 +388,12 @@ to "Right card." of the right entity. Example: *Places* — one order has exactl
 | 29 | Has invoice | TRANSPORT_ORDER | 1 | 0..1 | INVOICE | |
 | 30 | Refunded by | PAYMENT | 1 | 0..1 | REFUND | |
 | 31 | Triggers | TRIP | 1 | 0..1 | REFUND | Cancelled trip starts the refund |
-| 32 | Members | CHAT_CONVERSATION | 1 | 1..N | CHAT_PARTICIPANT | Identifying |
-| 33 | Joins | USER | 1 | 0..N | CHAT_PARTICIPANT | Identifying |
+| 32 | Participant (low) | USER | 1 | 0..N | CHAT_CONVERSATION | DI-37: replaces *Members*; the user with the lower id of the pair |
+| 33 | Participant (high) | USER | 1 | 0..N | CHAT_CONVERSATION | DI-37: replaces *Joins*; the user with the higher id of the pair |
 | 34 | Messages | CHAT_CONVERSATION | 1 | 0..N | CHAT_MESSAGE | |
-| 35 | Sends | USER | 1 | 0..N | CHAT_MESSAGE | |
-| 36 | Starts chat | USER | 1 | 0..N | CHAT_CONVERSATION | |
-| 37 | About | TRANSPORT_ORDER | 0..1 | 0..N | CHAT_CONVERSATION | Optional order context |
+| 35 | Sends | USER | 0..1 | 0..N | CHAT_MESSAGE | Event messages have no sender (DI-37) |
+| 36 | ~~Starts chat~~ | — | — | — | — | Removed (DI-37): the first message's sender shows who started |
+| 37 | About | TRANSPORT_ORDER | 1 | 0..N | CHAT_CONVERSATION | Every thread is about an order (DI-33, DI-37) |
 | 38 | Receives alert | USER | 0..1 | 0..N | NOTIFICATION | DI-20 |
 | 39 | Generates | OPERATIONAL_COORDINATOR | 0..1 | 0..N | REPORT_EXPORT | DI-26 |
 | 40 | Exports | FLEET_OWNER | 0..1 | 0..N | REPORT_EXPORT | DI-26 |
@@ -433,7 +431,7 @@ diagram; each point links to the issue that must be agreed first.
 
 - USER becomes the ASP.NET Core Identity user (`ApplicationUser`), with the role stored as an Identity role (DI-03).
 - Subclasses without attributes need no table: the role says what the user is. DRIVER becomes a `DriverProfile` table, one row per Driver user.
-- CHAT_PARTICIPANT and MAIL_RECIPIENT become join tables with composite keys (conversation + user, mail + user).
+- MAIL_RECIPIENT becomes a join table with a composite key (mail + user). Chat threads store their two users as columns instead of a participant table (DI-37).
 - The composite locations become owned types on TRANSPORT_ORDER (`PickupLocation`, `Destination`).
 - `parts_used` becomes a child table or a JSON column (DI-16); `availability_status` is computed, not stored (DI-17).
 - Each 1-to-many relationship becomes a foreign key on the "many" side, nullable where the "one" side is 0..1

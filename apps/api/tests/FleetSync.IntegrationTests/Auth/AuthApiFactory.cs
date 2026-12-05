@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using FleetSync.Modules.Auth.Application.Abstractions;
 using FleetSync.Modules.Auth.Infrastructure.Persistence;
+using FleetSync.Modules.Chat.Infrastructure.Persistence;
+using FleetSync.Modules.Notifications.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -74,9 +76,12 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
 
     public async Task InitializeAsync()
     {
+        // Each module has its own DbContext, schema and migrations history (ADR-0002), so each is migrated here.
         await using var scope = Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Database.MigrateAsync();
         // Every module's tables, so module tests can share this one fixture.
+        await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<ChatDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Orders.Infrastructure.Persistence.OrdersDbContext>().Database.MigrateAsync();
     }
 
