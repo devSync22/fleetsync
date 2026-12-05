@@ -109,6 +109,17 @@ Fields added while implementing, beyond the tables above:
 - **Errors**: `orders.already_quoted` (409), `orders.no_quotation` (404), `orders.concurrent_change` (409, two
   coordinators saving the same order at once).
 
+### As built (slice 4)
+
+- The coordinator web pages (Submitted orders, Review order / Order details, Quotation sent / details) call the API
+  through `features/orders/services/ordersApi.ts`; the orders mocks are gone. The service maps the API's ISO dates and
+  numbers to the labels the components show, in Sri Lankan time.
+- Submitted orders filters, pages and counts on the server (`tab`, `search`, `pickupDate`, and a new `payment` filter).
+- Prepare quote: the coordinator enters the distance; the distance charge is previewed with the rates from
+  `GET /api/orders/fare-rates` and priced again by the API on send. Lines left at LKR 0 are not sent.
+- Not shown until the API can provide them: "Customer since" (Auth module data) and the sender's name on a quotation.
+- Status values renamed in the web as agreed in §3 (`trip-scheduled`, `in-progress`, `cancelled`, `refunded`).
+
 ## 3. Status values (needs agreement — DI-14)
 
 The two frontends use slightly different names. Proposed single list, sent as kebab-case:
