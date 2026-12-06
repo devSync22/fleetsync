@@ -107,6 +107,9 @@ jobs:
       - name: Run Chat module unit tests
         run: dotnet test apps/api/tests/FleetSync.Modules.Chat.UnitTests/FleetSync.Modules.Chat.UnitTests.csproj --configuration Release --no-build
 
+      - name: Run Orders module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests/FleetSync.Modules.Orders.UnitTests.csproj --configuration Release --no-build
+
 
   database:
     name: database
@@ -163,4 +166,7 @@ jobs:
 
       - name: Check for missing Chat module migrations
         run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
+
+      - name: Check for missing Orders module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Orders/FleetSync.Modules.Orders --startup-project apps/api/src/FleetSync.Api --context OrdersDbContext
 

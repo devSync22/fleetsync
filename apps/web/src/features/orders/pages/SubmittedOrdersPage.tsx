@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
@@ -12,21 +12,36 @@ import { statusMeta } from '@/components/shared/statusTones'
 import { Button } from '@/components/ui/button'
 import { OrdersTable } from '../components/OrdersTable'
 import { useSubmittedOrders } from '../hooks/useSubmittedOrders'
-import { matchesSearch, orderTabs, parseOrderTab } from '../orderTabs'
+import { orderTabs, parseOrderTab } from '../orderTabs'
 import type { OrderTab, PaymentStatus } from '../types'
 
-const paymentStatuses: PaymentStatus[] = ['not-due', 'awaiting-payment', 'paid', 'payment-failed', 'no-payment']
+const paymentStatuses: PaymentStatus[] = ['not-due', 'awaiting-payment', 'paid', 'payment-failed', 'refunded', 'no-payment']
+
+/** Waits until typing pauses, so the API isn't called on every keystroke. */
+function useDebounced(value: string, delayMs = 300) {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs)
+    return () => clearTimeout(timer)
+  }, [value, delayMs])
+  return debounced
+}
 
 /** "Coordinator — Submitted orders" (122:4080) and its tab frames (510:11470, 510:11983, 510:12458, 510:12957). */
 export function SubmittedOrdersPage() {
-  const { state, retry } = useSubmittedOrders()
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState('')
-  const [pickup, setPickup] = useState('any')
+  const [pickupDate, setPickupDate] = useState('')
   const [payment, setPayment] = useState<'any' | PaymentStatus>('any')
+  const [page, setPage] = useState(1)
   const activeTab = parseOrderTab(searchParams.get('status'))
+  const search = useDebounced(query)
 
+  const { state, retry } = useSubmittedOrders({ tab: activeTab.id, search, pickupDate, payment, page })
+
+  // A different tab or filter starts again from the first page.
   function selectTab(tab: OrderTab) {
+    setPage(1)
     setSearchParams((params) => {
       const next = new URLSearchParams(params)
       if (tab === 'all-open') next.delete('status')
@@ -35,20 +50,34 @@ export function SubmittedOrdersPage() {
     })
   }
 
-  const orders = state.status === 'success' ? state.data : null
-  const tabs = orderTabs.map((tab) => ({
-    id: tab.id,
-    label: tab.label,
-    count: orders ? orders.filter(tab.matches).length : undefined,
-  }))
-  const inTab = orders ? orders.filter(activeTab.matches) : []
-  const visible = inTab.filter(
-    (o) => matchesSearch(o, query) && (pickup === 'any' || o.pickupDate === pickup) && (payment === 'any' || o.payment === payment),
-  )
-  const pickupDates = [...new Set((orders ?? []).map((o) => o.pickupDate).filter(Boolean))].sort(
-    (a, b) => Number(a.split(' ')[0]) - Number(b.split(' ')[0]),
-  )
-  const filtered = query.trim() !== '' || pickup !== 'any' || payment !== 'any'
+  function changeQuery(value: string) {
+    setPage(1)
+    setQuery(value)
+  }
+
+  function changePickupDate(value: string) {
+    setPage(1)
+    setPickupDate(value)
+  }
+
+  function changePayment(value: 'any' | PaymentStatus) {
+    setPage(1)
+    setPayment(value)
+  }
+
+  function clearFilters() {
+    setPage(1)
+    setQuery('')
+    setPickupDate('')
+    setPayment('any')
+  }
+
+  const data = state.status === 'success' ? state.data : null
+  const tabs = orderTabs.map((tab) => ({ id: tab.id, label: tab.label, count: data?.tabCounts[tab.id] }))
+  const filtered = search.trim() !== '' || pickupDate !== '' || payment !== 'any'
+  const pageCount = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
+  const from = data && data.totalCount > 0 ? (data.page - 1) * data.pageSize + 1 : 0
+  const to = data ? from + data.items.length - (data.items.length > 0 ? 1 : 0) : 0
 
   return (
     <div className="flex flex-col gap-6">
@@ -84,27 +113,30 @@ export function SubmittedOrdersPage() {
         />
       )}
 
-      {orders && (
+      {data && (
         <section className="overflow-hidden rounded-xl border bg-card">
           <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3.5">
             <SearchInput
               value={query}
-              onChange={setQuery}
-              placeholder="Search order ID, customer or place"
+              onChange={changeQuery}
+              placeholder="Search order ID, customer or city"
               label="Search orders"
               className="w-[280px] border-0 bg-secondary py-2.5"
             />
-            <FilterSelect
-              label="Pickup date"
-              value={pickup}
-              onChange={setPickup}
-              className="w-[170px]"
-              options={[{ id: 'any', label: 'Any pickup date' }, ...pickupDates.map((d) => ({ id: d, label: `Pickup ${d}` }))]}
-            />
+            <label className="flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-[13px] focus-within:ring-3 focus-within:ring-ring/50">
+              <span className="text-muted-foreground">Pickup</span>
+              <input
+                type="date"
+                aria-label="Pickup date"
+                value={pickupDate}
+                onChange={(event) => changePickupDate(event.target.value)}
+                className="bg-transparent outline-none"
+              />
+            </label>
             <FilterSelect
               label="Payment status"
               value={payment}
-              onChange={setPayment}
+              onChange={changePayment}
               className="w-[190px]"
               options={[
                 { id: 'any', label: 'All payment statuses' },
@@ -112,13 +144,28 @@ export function SubmittedOrdersPage() {
               ]}
             />
             <p className="ml-auto text-[13px] text-muted-foreground">
-              Showing {visible.length} of {inTab.length}
+              {data.totalCount > data.pageSize ? `Showing ${from}–${to} of ${data.totalCount}` : `Showing ${data.totalCount}`}
               {activeTab.hint && ` · ${activeTab.hint}`}
             </p>
           </div>
 
-          {visible.length > 0 ? (
-            <OrdersTable orders={visible} showQuotation={activeTab.id === 'quoted'} />
+          {data.items.length > 0 ? (
+            <>
+              <OrdersTable orders={data.items} showQuotation={activeTab.id === 'quoted'} />
+              {pageCount > 1 && (
+                <div className="flex items-center justify-end gap-3 border-t px-5 py-3">
+                  <span className="text-[13px] text-muted-foreground">
+                    Page {data.page} of {pageCount}
+                  </span>
+                  <Button type="button" variant="outline" size="sm" disabled={data.page <= 1} onClick={() => setPage(data.page - 1)}>
+                    Previous
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" disabled={data.page >= pageCount} onClick={() => setPage(data.page + 1)}>
+                    Next
+                  </Button>
+                </div>
+              )}
+            </>
           ) : filtered ? (
             <EmptyState
               bare
@@ -127,15 +174,7 @@ export function SubmittedOrdersPage() {
               title="No matching orders"
               description={`No orders in “${activeTab.label}” match these filters.`}
               action={
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setQuery('')
-                    setPickup('any')
-                    setPayment('any')
-                  }}
-                >
+                <Button type="button" variant="outline" onClick={clearFilters}>
                   Clear filters
                 </Button>
               }
