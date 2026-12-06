@@ -320,7 +320,10 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 |---|---|---|
 | TRANSPORT_ORDER | **order_id** PK, pickup_location *composite* (pickup_address, pickup_city), destination *composite* (destination_address, destination_city), cargo_details, required_date, order_status, notes, created_at | DI-12 |
 | FARE_QUOTATION | **quotation_id** PK, estimated_amount, currency, quotation_status, created_at, responded_at | DI-13 |
-| TRIP | **trip_id** PK, trip_status, start_date, actual_return_date, start_odometer, end_odometer, cancellation_reason | DI-06, DI-07, DI-08 |
+| TRIP | **trip_id** PK, trip_status, start_date, actual_return_date, start_odometer, end_odometer, cancellation_reason | DI-06, DI-07, DI-08. **Decided:** adds trip_number, planned_start, planned_end, the pickup fields (DI-35) and the current vehicle/driver/mechanic links ([trips-availability-plan.md](trips-availability-plan.md) §4) |
+| TRIP_ASSIGNMENT | **assignment_id** PK, trip_id FK, vehicle_id, driver_user_id, mechanic_user_id, assigned_by_user_id, assigned_at, reason, ended_at | **Not in the EER drawing yet** (DI-08, decided): every assignment and reassignment of a trip |
+| TRIP_EVENT | **event_id** PK, trip_id FK, event_type, occurred_at, actor_user_id, detail | **Not in the EER drawing yet** (DI-38, decided): the trip's activity history |
+| PROOF_OF_DELIVERY | **pod_id** PK, trip_id FK (1–0..1), recipient_name, cargo_condition, notes, signature (JSON), submitted_at, submitted_by | **Not in the EER drawing yet** (DI-35, decided); photos are DOCUMENT rows (DI-19) |
 | TRIP_NOTE | **note_id** PK, note_text, created_at | Driver's note on a trip |
 | PAYMENT | **payment_id** PK, amount, currency, payment_method, gateway_reference, payment_status, paid_at | PayHere. DI-22, DI-27 |
 | REFUND | **refund_id** PK, amount, currency, refund_status, gateway_refund_reference, initiated_at, completed_at, failure_reason | Automatic full refund on cancellation |
@@ -331,7 +334,8 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 
 | Entity | Attributes | Notes |
 |---|---|---|
-| VEHICLE | **vehicle_id** PK, registration_number, model, manufacture_year, capacity, current_odometer, status | DI-10, DI-11 |
+| VEHICLE | **vehicle_id** PK, registration_number, model, manufacture_year, capacity, current_odometer, status | DI-10, DI-11. Built first as a minimal Fleet module (plate, make, model, vehicle_type, capacity_tonnes, home_base, status, current_odometer) — [trips-availability-plan.md](trips-availability-plan.md) §2.1 |
+| ODOMETER_READING | **reading_id** PK, vehicle_id FK, value_km, recorded_at, recorded_by_user_id, source | **Not in the EER drawing yet** (DI-10): readings never decrease; current_odometer = the latest |
 | VEHICLE_ISSUE | **issue_id** PK, issue_description, severity, issue_status, reported_at, resolved_at | Reported by a driver. DI-18 |
 | MAINTENANCE_LOG | **maintenance_id** PK, service_date, description, parts_used *multivalued*, cost, odometer | DI-15, DI-16 |
 | SERVICE_TYPE | **service_type_id** PK, name, description | Reference data. DI-15 |
