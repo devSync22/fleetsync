@@ -7,6 +7,7 @@ using FleetSync.Infrastructure;
 using FleetSync.Infrastructure.Persistence;
 using FleetSync.Modules.Auth;
 using FleetSync.Modules.Chat;
+using FleetSync.Modules.Fleet;
 using FleetSync.Modules.Notifications;
 using FleetSync.Modules.Orders;
 using Microsoft.AspNetCore.Authorization;
@@ -41,6 +42,7 @@ builder.Services.AddAuthModule(builder.Configuration, connectionString);
 builder.Services.AddNotificationsModule(connectionString);
 builder.Services.AddChatModule(connectionString);
 builder.Services.AddOrdersModule(builder.Configuration, connectionString);
+builder.Services.AddFleetModule(builder.Configuration, connectionString);
 
 // Deny by default: any endpoint that doesn't declare a policy or
 // AllowAnonymous() requires a signed-in user, so a forgotten
@@ -133,6 +135,7 @@ app.MapAuthEndpoints();
 app.MapNotificationsEndpoints();
 app.MapChatEndpoints();
 app.MapOrdersEndpoints();
+app.MapFleetEndpoints();
 
 app.Run();
 
