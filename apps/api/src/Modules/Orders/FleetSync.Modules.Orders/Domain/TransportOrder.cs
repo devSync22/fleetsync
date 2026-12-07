@@ -264,22 +264,27 @@ internal sealed class TransportOrder
     }
 
     /// <summary>
-    /// The order is cancelled with its trip. A paid order is refunded in full (DI-06, DI-22); the Payments module
-    /// does the refund, this records it.
+    /// The order is cancelled with its trip. A paid order gets a full refund (DI-06, DI-22), but the refund process
+    /// comes after the PayHere gateway (trips-availability-plan.md §6). Until then the payment stays
+    /// <see cref="OrderPaymentStatus.Paid"/> and the history says "Refund to be processed", so no screen claims the
+    /// money was returned. The refund process moves it to <see cref="OrderPaymentStatus.Refunded"/> later.
     /// </summary>
     public void Cancel(string reason, Guid? actorUserId, DateTimeOffset now)
     {
         Require(CanBeCancelled, "cancelled");
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
-        if (PaymentStatus == OrderPaymentStatus.Paid)
-        {
-            PaymentStatus = OrderPaymentStatus.Refunded;
-        }
-
         Close(OrderStatus.Cancelled, now);
         Record(OrderEventType.Cancelled, now, actorUserId, reason.Trim());
+
+        if (PaymentStatus == OrderPaymentStatus.Paid)
+        {
+            Record(OrderEventType.RefundPending, now, actorUserId, amount: CurrentQuotation?.Total);
+        }
     }
+
+    /// <summary>A paid order that was cancelled and still waits for its refund.</summary>
+    public bool AwaitsRefund => Status == OrderStatus.Cancelled && PaymentStatus == OrderPaymentStatus.Paid;
 
     private void Close(OrderStatus status, DateTimeOffset now)
     {

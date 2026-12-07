@@ -222,16 +222,33 @@ public sealed class TransportOrderTests
     }
 
     [Fact]
-    public void Cancel_APaidOrder_RefundsIt()
+    public void Cancel_APaidOrder_StaysPaid_UntilTheRefundIsProcessed()
     {
+        // The refund process comes after the PayHere gateway (trips-availability-plan.md §6).
         var order = PaidOrder();
         order.ScheduleTrip(Guid.NewGuid(), "TRP-2203", Coordinator, Now.AddHours(4));
 
         order.Cancel("Customer's site closed", Coordinator, Now.AddHours(5));
 
         Assert.Equal(OrderStatus.Cancelled, order.Status);
-        Assert.Equal(OrderPaymentStatus.Refunded, order.PaymentStatus);
-        Assert.Equal("Customer's site closed", order.Events[^1].Detail);
+        Assert.Equal(OrderPaymentStatus.Paid, order.PaymentStatus);
+        Assert.True(order.AwaitsRefund);
+        Assert.Equal([OrderEventType.Cancelled, OrderEventType.RefundPending], order.Events.TakeLast(2).Select(e => e.Type));
+        Assert.Equal("Customer's site closed", order.Events[^2].Detail);
+        Assert.Equal(order.CurrentQuotation!.Total, order.Events[^1].Amount);
+    }
+
+    [Fact]
+    public void Cancel_AnAcceptedOrderWithAFailedPayment_HasNothingToRefund()
+    {
+        var order = QuotedOrder();
+        order.AcceptQuotation(Now.AddHours(2));
+        order.RecordPayment(succeeded: false, reference: null, Now.AddHours(2));
+
+        order.Cancel("Customer changed plans", Coordinator, Now.AddHours(3));
+
+        Assert.False(order.AwaitsRefund);
+        Assert.Equal(OrderEventType.Cancelled, order.Events[^1].Type);
     }
 
     [Fact]

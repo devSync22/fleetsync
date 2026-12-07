@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="FleetSync.Modules.Fleet.Contracts.VehicleType" Alias="VehicleType" />
   </ItemGroup>
 
   <ItemGroup>

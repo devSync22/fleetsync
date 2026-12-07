@@ -97,6 +97,8 @@ internal static class OrderMapping
             OrderEventType.TripStarted => ("Trip started", e.Detail, EventTone.Info),
             OrderEventType.Delivered => ("Delivered", e.Detail, EventTone.Success),
             OrderEventType.Cancelled => ("Order cancelled", e.Detail, EventTone.Danger),
+            OrderEventType.RefundPending => (
+                $"Refund to be processed · {Lkr(e.Amount)}", "The card payment will be refunded in full", EventTone.Pending),
             _ => (e.Type.ToString(), e.Detail, EventTone.Neutral),
         };
 

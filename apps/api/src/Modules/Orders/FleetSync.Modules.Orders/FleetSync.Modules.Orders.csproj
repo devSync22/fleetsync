@@ -30,6 +30,15 @@
   <ItemGroup>
     <!-- Shared kernel: policy and role names. -->
     <ProjectReference Include="..\..\..\FleetSync.Application\FleetSync.Application.csproj" />
+    <!-- What this module offers the Trips module (implemented in Application/ForTrips). -->
+    <ProjectReference Include="..\FleetSync.Modules.Orders.Contracts\FleetSync.Modules.Orders.Contracts.csproj" />
+    <!-- The shared VehicleType (light-5, heavy-9, heavy-14). -->
+    <ProjectReference Include="..\..\Fleet\FleetSync.Modules.Fleet.Contracts\FleetSync.Modules.Fleet.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Quotations, trips and vehicles use one VehicleType, owned by the Fleet module. -->
+    <Using Include="FleetSync.Modules.Fleet.Contracts.VehicleType" Alias="VehicleType" />
   </ItemGroup>
 
   <ItemGroup>

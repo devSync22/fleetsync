@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace FleetSync.Modules.Fleet.Contracts;
 
 /// <summary>
@@ -6,8 +8,16 @@ namespace FleetSync.Modules.Fleet.Contracts;
 /// </summary>
 public interface IOdometerRecorder
 {
+    /// <summary>Records the reading in its own transaction.</summary>
     Task<OdometerResult> RecordOdometerReadingAsync(
         RecordOdometerReading reading, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Records the reading <b>inside the caller's transaction</b> (trips-availability-plan.md §6), so a trip start and
+    /// its reading commit or roll back together. On failure, roll the transaction back.
+    /// </summary>
+    Task<OdometerResult> RecordOdometerReadingAsync(
+        RecordOdometerReading reading, DbTransaction transaction, CancellationToken cancellationToken = default);
 }
 
 /// <summary>One odometer reading to record.</summary>

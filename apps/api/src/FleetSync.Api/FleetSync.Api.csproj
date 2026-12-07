@@ -25,6 +25,7 @@
     <ProjectReference Include="..\Modules\Fleet\FleetSync.Modules.Fleet\FleetSync.Modules.Fleet.csproj" />
     <ProjectReference Include="..\Modules\Notifications\FleetSync.Modules.Notifications\FleetSync.Modules.Notifications.csproj" />
     <ProjectReference Include="..\Modules\Orders\FleetSync.Modules.Orders\FleetSync.Modules.Orders.csproj" />
+    <ProjectReference Include="..\Modules\Trips\FleetSync.Modules.Trips\FleetSync.Modules.Trips.csproj" />
   </ItemGroup>
 
 </Project>

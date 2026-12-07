@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Public contract of the Orders module for the Trips module (ADR-0002, trips-availability-plan.md §6). Trips reads
+    trip-ready orders and moves an order along with its trip through IOrdersForTrips; it never touches the orders
+    tables. Only depends on the Fleet contract, for the shared VehicleType.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FleetSync.Modules.Orders.Contracts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Fleet\FleetSync.Modules.Fleet.Contracts\FleetSync.Modules.Fleet.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

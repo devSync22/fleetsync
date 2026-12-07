@@ -86,4 +86,24 @@ internal static class FleetDbContextOptions
         options.UseNpgsql(
             connectionString,
             npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", FleetDbContext.Schema));
+
+    /// <summary>
+    /// A context on another module's open connection and transaction (trips-availability-plan.md §6): its changes
+    /// commit or roll back with that module's. The caller owns the connection; disposing the context leaves it open.
+    /// </summary>
+    public static async Task<FleetDbContext> CreateOnTransactionAsync(
+        System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var connection = transaction.Connection
+            ?? throw new InvalidOperationException("The transaction is already completed.");
+
+        var options = new DbContextOptionsBuilder<FleetDbContext>();
+        options.UseNpgsql(
+            connection,
+            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", FleetDbContext.Schema));
+
+        var context = new FleetDbContext(options.Options);
+        await context.Database.UseTransactionAsync(transaction, cancellationToken);
+        return context;
+    }
 }
