@@ -1,0 +1,49 @@
+using FleetSync.Modules.Fleet.Contracts;
+using FleetSync.Modules.Fleet.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace FleetSync.Modules.Fleet.Application;
+
+/// <summary>
+/// Records odometer readings for other modules (<see cref="IOdometerRecorder"/>). Expected failures come back as
+/// <see cref="FleetErrorCodes"/>, never as exceptions.
+/// </summary>
+internal sealed class OdometerRecorder(FleetDbContext db, TimeProvider clock) : IOdometerRecorder
+{
+    public async Task<OdometerResult> RecordOdometerReadingAsync(
+        RecordOdometerReading reading, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(reading.ValueKm);
+
+        // The readings aren't loaded: the new one is added as an insert, and CurrentOdometerKm holds the latest value.
+        var vehicle = await db.Vehicles.SingleOrDefaultAsync(v => v.Id == reading.VehicleId, cancellationToken);
+        if (vehicle is null)
+        {
+            return OdometerResult.Failed(FleetErrorCodes.VehicleNotFound, 0);
+        }
+
+        if (!vehicle.CanRecord(reading.ValueKm))
+        {
+            return OdometerResult.Failed(FleetErrorCodes.OdometerBelowLast, vehicle.CurrentOdometerKm);
+        }
+
+        var saved = vehicle.RecordReading(reading.ValueKm, reading.Source, reading.RecordedByUserId, clock.GetUtcNow());
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another reading for this vehicle won the race (xmin). Its value may be higher; the caller reads again.
+            db.ChangeTracker.Clear();
+            var current = await db.Vehicles.AsNoTracking()
+                .Where(v => v.Id == reading.VehicleId)
+                .Select(v => v.CurrentOdometerKm)
+                .SingleAsync(cancellationToken);
+            return OdometerResult.Failed(FleetErrorCodes.ConcurrentChange, current);
+        }
+
+        return OdometerResult.Recorded(saved.Id, vehicle.CurrentOdometerKm);
+    }
+}

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -22,7 +22,9 @@
     <ProjectReference Include="..\FleetSync.Infrastructure\FleetSync.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Auth\FleetSync.Modules.Auth\FleetSync.Modules.Auth.csproj" />
     <ProjectReference Include="..\Modules\Chat\FleetSync.Modules.Chat\FleetSync.Modules.Chat.csproj" />
+    <ProjectReference Include="..\Modules\Fleet\FleetSync.Modules.Fleet\FleetSync.Modules.Fleet.csproj" />
     <ProjectReference Include="..\Modules\Notifications\FleetSync.Modules.Notifications\FleetSync.Modules.Notifications.csproj" />
+    <ProjectReference Include="..\Modules\Orders\FleetSync.Modules.Orders\FleetSync.Modules.Orders.csproj" />
   </ItemGroup>
 
 </Project>

@@ -8,14 +8,19 @@
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/Auth/FleetSync.Modules.Auth/FleetSync.Modules.Auth.csproj" />
     <Project Path="src/Modules/Chat/FleetSync.Modules.Chat/FleetSync.Modules.Chat.csproj" />
+    <Project Path="src/Modules/Fleet/FleetSync.Modules.Fleet/FleetSync.Modules.Fleet.csproj" />
+    <Project Path="src/Modules/Fleet/FleetSync.Modules.Fleet.Contracts/FleetSync.Modules.Fleet.Contracts.csproj" />
     <Project Path="src/Modules/Notifications/FleetSync.Modules.Notifications/FleetSync.Modules.Notifications.csproj" />
     <Project Path="src/Modules/Notifications/FleetSync.Modules.Notifications.Contracts/FleetSync.Modules.Notifications.Contracts.csproj" />
+    <Project Path="src/Modules/Orders/FleetSync.Modules.Orders/FleetSync.Modules.Orders.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FleetSync.IntegrationTests/FleetSync.IntegrationTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Auth.UnitTests/FleetSync.Modules.Auth.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Chat.UnitTests/FleetSync.Modules.Chat.UnitTests.csproj" />
+    <Project Path="tests/FleetSync.Modules.Fleet.UnitTests/FleetSync.Modules.Fleet.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Notifications.UnitTests/FleetSync.Modules.Notifications.UnitTests.csproj" />
+    <Project Path="tests/FleetSync.Modules.Orders.UnitTests/FleetSync.Modules.Orders.UnitTests.csproj" />
     <Project Path="tests/FleetSync.UnitTests/FleetSync.UnitTests.csproj" />
   </Folder>
 </Solution>
