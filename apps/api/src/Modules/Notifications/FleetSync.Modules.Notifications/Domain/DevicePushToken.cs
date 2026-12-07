@@ -34,11 +34,17 @@ internal sealed class DevicePushToken
 
     public DateTimeOffset LastSeenAt { get; private set; }
 
+    /// <summary>False once Expo reports the token as no longer registered: no pushes go to it until the phone registers again.</summary>
+    public bool IsActive { get; private set; } = true;
+
     /// <summary>The same phone registered again, possibly by another user who signed in on it: it now belongs to them.</summary>
     public void RegisterAgain(Guid userId, DevicePlatform platform, DateTimeOffset now)
     {
         UserId = userId;
         Platform = platform;
         LastSeenAt = now;
+        IsActive = true;
     }
+
+    public void Deactivate() => IsActive = false;
 }

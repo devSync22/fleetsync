@@ -1,7 +1,9 @@
+using FleetSync.Modules.Notifications.Application;
 using FleetSync.Modules.Notifications.Application.Sending;
 using FleetSync.Modules.Notifications.Contracts;
 using FleetSync.Modules.Notifications.Endpoints;
 using FleetSync.Modules.Notifications.Infrastructure.Persistence;
+using FleetSync.Modules.Notifications.Infrastructure.Push;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -31,15 +33,28 @@ public static class NotificationsModule
 
         services.TryAddSingleton(TimeProvider.System);
 
+        services.AddAuthorizationBuilder()
+            .AddPolicy(NotificationPolicies.MobileUser, policy => policy.RequireAuthenticatedUser().RequireRole(NotificationPolicies.Roles));
+
         // The public contract other modules call (ADR-0002).
         services.AddScoped<INotificationSender, InAppNotificationSender>();
+        services.AddScoped<NotificationService>();
+
+        // Push (plan §5): the sender queues, the worker sends. Push:Enabled = false only stops the real HTTP calls.
+        services.AddOptions<PushOptions>().BindConfiguration(PushOptions.SectionName);
+        services.AddSingleton<PushQueue>();
+        services.AddHttpClient<IExpoPushClient, ExpoPushClient>(http => http.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHostedService<PushDeliveryService>();
 
         return services;
     }
 
     public static IEndpointRouteBuilder MapNotificationsEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup(RoutePrefix).WithTags("Notifications");
+        // Any signed-in user; phones and switches add the mobile-user policy inside.
+        var group = endpoints.MapGroup(RoutePrefix).WithTags("Notifications").RequireAuthorization();
+
+        group.MapNotificationRoutes();
 
         // Never mapped outside Development, so the route doesn't exist in tests or production.
         if (endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment())

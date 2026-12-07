@@ -27,6 +27,9 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
     /// <summary>Emails sent by the Orders module (quotations).</summary>
     internal Orders.CapturingOrderEmailSender OrderEmails { get; } = new();
 
+    /// <summary>Pushes the delivery worker hands to Expo, captured instead of sent.</summary>
+    internal Notifications.CapturingPushClient Pushes { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Fails before the host starts if the database isn't a disposable one.
@@ -38,6 +41,8 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Auth:Documents:StoragePath", _documentsPath);
         // Tests send many requests from one "IP"; keep the limiter out of the way.
         builder.UseSetting("Auth:RateLimiting:PermitLimit", "100000");
+        // Never call Expo from tests, even if the fake below were removed.
+        builder.UseSetting("Push:Enabled", "false");
 
         builder.ConfigureTestServices(services =>
         {
@@ -45,6 +50,8 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
             services.AddSingleton<IEmailSender>(Emails);
             services.RemoveAll<Modules.Orders.Application.Abstractions.IOrderEmailSender>();
             services.AddSingleton<Modules.Orders.Application.Abstractions.IOrderEmailSender>(OrderEmails);
+            services.RemoveAll<Modules.Notifications.Infrastructure.Push.IExpoPushClient>();
+            services.AddSingleton<Modules.Notifications.Infrastructure.Push.IExpoPushClient>(Pushes);
         });
     }
 
