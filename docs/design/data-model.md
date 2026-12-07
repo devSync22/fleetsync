@@ -320,7 +320,7 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 |---|---|---|
 | TRANSPORT_ORDER | **order_id** PK, pickup_location *composite* (pickup_address, pickup_city), destination *composite* (destination_address, destination_city), cargo_details, required_date, order_status, notes, created_at | DI-12 |
 | FARE_QUOTATION | **quotation_id** PK, estimated_amount, currency, quotation_status, created_at, responded_at | DI-13 |
-| TRIP | **trip_id** PK, trip_status, start_date, actual_return_date, start_odometer, end_odometer, cancellation_reason | DI-06, DI-07, DI-08. **Decided:** adds trip_number, planned_start, planned_end, the pickup fields (DI-35) and the current vehicle/driver/mechanic links ([trips-availability-plan.md](trips-availability-plan.md) §4) |
+| TRIP | **trip_id** PK, trip_status, start_date, actual_return_date, start_odometer, end_odometer, cancellation_reason | DI-06, DI-07, DI-08. **Decided:** adds trip_number, planned_start, planned_end, the pickup fields (DI-35) and the current vehicle/driver/mechanic links ([trips-availability-plan.md](trips-availability-plan.md) §4). **Built (slice 1):** also a copy of the order (order_id, order_number, customer name, pickup and destination, cargo, distance, required vehicle type) taken when the trip is created, so trip lists need no call to Orders; `stage` is derived, not stored |
 | TRIP_ASSIGNMENT | **assignment_id** PK, trip_id FK, vehicle_id, driver_user_id, mechanic_user_id, assigned_by_user_id, assigned_at, reason, ended_at | **Not in the EER drawing yet** (DI-08, decided): every assignment and reassignment of a trip |
 | TRIP_EVENT | **event_id** PK, trip_id FK, event_type, occurred_at, actor_user_id, detail | **Not in the EER drawing yet** (DI-38, decided): the trip's activity history |
 | PROOF_OF_DELIVERY | **pod_id** PK, trip_id FK (1–0..1), recipient_name, cargo_condition, notes, signature (JSON), submitted_at, submitted_by | **Not in the EER drawing yet** (DI-35, decided); photos are DOCUMENT rows (DI-19) |
@@ -371,7 +371,7 @@ to "Right card." of the right entity. Example: *Places* — one order has exactl
 | 8 | Reviews order | OPERATIONAL_COORDINATOR | 0..1 | 0..N | TRANSPORT_ORDER | |
 | 9 | Prepares | OPERATIONAL_COORDINATOR | 1 | 0..N | FARE_QUOTATION | |
 | 10 | Has quotation | TRANSPORT_ORDER | 1 | 0..N | FARE_QUOTATION | |
-| 11 | Produces | TRANSPORT_ORDER | 1 | 0..1 | TRIP | One order, at most one trip |
+| 11 | Produces | TRANSPORT_ORDER | 1 | 0..1 | TRIP | One order, at most one trip that isn't cancelled (a unique index on `order_id` where the status isn't Cancelled). A cancelled **draft** leaves the order accepted, so it may get a new trip |
 | 12 | Creates | OPERATIONAL_COORDINATOR | 1 | 0..N | TRIP | |
 | 13 | Drives | DRIVER | 0..1 | 0..N | TRIP | Empty until assigned. DI-08 |
 | 14 | Assigned to | VEHICLE | 0..1 | 0..N | TRIP | Empty until assigned. DI-08 |

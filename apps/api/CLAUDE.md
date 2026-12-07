@@ -122,6 +122,15 @@ Fleet owner is named (`docs/design/trips-availability-plan.md` §2.1): vehicles 
 `GET /api/fleet/vehicles` for coordinators, and `FleetSync.Modules.Fleet.Contracts` (`IVehicleDirectory`,
 `IOdometerRecorder`) for the Trips module. The Fleet Administrator's Manage Vehicles endpoints extend it later.
 
+`Trips` (`Modules/Trips/FleetSync.Modules.Trips`, schema `trips`, routes under `/api/trips`) is being built from
+`docs/design/trips-availability-plan.md` (coordinator side and availability, Thamod) and
+`docs/design/trips-driver-module-plan.md` (driver endpoints, Welihena, inside the same module). It talks to Orders
+through `FleetSync.Modules.Orders.Contracts` (`IOrdersForTrips`) and to Fleet through `Fleet.Contracts`. A trip change
+and the matching order change (or odometer reading) run in **one database transaction**: use `TripTransactions` and
+pass its `DbTransaction` to the contract method; never save them separately. `Trips.Contracts` holds the trip events
+other modules handle (`ITripEventHandler<T>`). `VehicleType` is the Fleet contract's enum everywhere (Orders imports it
+as a global alias).
+
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
 there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`.
@@ -200,6 +209,7 @@ dotnet test apps/api/tests/FleetSync.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Auth.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests
 dotnet test apps/api/tests/FleetSync.IntegrationTests  # needs a local fleetsync_test database; otherwise runs in CI
 dotnet run --project apps/api/src/FleetSync.Api
 ```

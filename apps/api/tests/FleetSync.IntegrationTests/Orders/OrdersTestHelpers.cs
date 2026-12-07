@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using FleetSync.IntegrationTests.Auth;
 using FleetSync.Modules.Auth.Domain;
 using FleetSync.Modules.Auth.Infrastructure.Security;
+using FleetSync.Modules.Fleet.Contracts;
 using FleetSync.Modules.Orders.Application.Abstractions;
 using FleetSync.Modules.Orders.Domain;
 using FleetSync.Modules.Orders.Infrastructure.Persistence;

@@ -63,4 +63,24 @@ internal static class OrdersDbContextOptions
         options.UseNpgsql(
             connectionString,
             npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", OrdersDbContext.Schema));
+
+    /// <summary>
+    /// A context on another module's open connection and transaction (trips-availability-plan.md §6): its changes
+    /// commit or roll back with that module's. The caller owns the connection; disposing the context leaves it open.
+    /// </summary>
+    public static async Task<OrdersDbContext> CreateOnTransactionAsync(
+        System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var connection = transaction.Connection
+            ?? throw new InvalidOperationException("The transaction is already completed.");
+
+        var options = new DbContextOptionsBuilder<OrdersDbContext>();
+        options.UseNpgsql(
+            connection,
+            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", OrdersDbContext.Schema));
+
+        var context = new OrdersDbContext(options.Options);
+        await context.Database.UseTransactionAsync(transaction, cancellationToken);
+        return context;
+    }
 }

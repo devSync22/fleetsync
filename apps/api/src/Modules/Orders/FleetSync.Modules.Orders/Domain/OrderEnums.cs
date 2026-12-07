@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace FleetSync.Modules.Orders.Domain;
 
 // Status and type values agreed in docs/design/orders-module-plan.md §2–§3 (DI-14).
@@ -55,21 +53,8 @@ internal enum CargoType
     LooseItems,
 }
 
-/// <summary>
-/// Vehicle classes a quotation can be priced for (DI-11, DI-12). The JSON names are pinned to the web's
-/// <c>VehicleClass</c> values; kebab-casing the member names would give "light5t".
-/// </summary>
-internal enum VehicleType
-{
-    [JsonStringEnumMemberName("light-5")]
-    Light5t,
-
-    [JsonStringEnumMemberName("heavy-9")]
-    Heavy9t,
-
-    [JsonStringEnumMemberName("heavy-14")]
-    Heavy14t,
-}
+// VehicleType (light-5, heavy-9, heavy-14) is the Fleet module's public enum (FleetSync.Modules.Fleet.Contracts),
+// imported for the whole module in GlobalUsings.cs, so quotations, trips and vehicles share one set of values.
 
 /// <summary>Something that happened to an order; the history timeline both web apps show (plan §2, DI-30).</summary>
 internal enum OrderEventType
@@ -86,6 +71,9 @@ internal enum OrderEventType
     TripStarted,
     Delivered,
     Cancelled,
+
+    /// <summary>A paid order was cancelled; the refund waits for the refund process (trips-availability-plan.md §6).</summary>
+    RefundPending,
 }
 
 /// <summary>What a quotation line charges for. Distance lines are km × the vehicle type's rate.</summary>
