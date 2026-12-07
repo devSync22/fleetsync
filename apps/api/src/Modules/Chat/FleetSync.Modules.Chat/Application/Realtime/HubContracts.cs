@@ -1,12 +1,13 @@
 using FleetSync.Modules.Chat.Application.Messages;
+using Microsoft.AspNetCore.SignalR;
 
 namespace FleetSync.Modules.Chat.Application.Realtime;
 
 /// <summary>
-/// The SignalR hub path and the server → client event names. Clients send nothing over the hub:
-/// sending and "seen" go through the REST endpoints.
+/// The SignalR hub, its path and the server → client event names. It has no public methods on purpose: clients can only
+/// listen. Sending and "seen" go through the REST endpoints, the single write path.
 /// </summary>
-internal static class ChatHub
+internal sealed class ChatHub : Hub
 {
     public const string Path = "/api/chat/hub";
 

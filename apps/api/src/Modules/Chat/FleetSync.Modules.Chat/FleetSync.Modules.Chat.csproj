@@ -2,7 +2,7 @@
 
   <!--
     FleetSync Chat module (ADR-0002): order-scoped 1-to-1 threads (docs/design/chat-module-plan.md). Schema "chat".
-    REST only for now; the SignalR hub comes in part 2.
+    REST endpoints plus a server → client SignalR hub at /api/chat/hub.
   -->
 
   <PropertyGroup>
@@ -18,6 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Only to add the hub's query-string token to Auth's JWT setup (ChatModule.AddRealtime). -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.13" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.13" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.13" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />

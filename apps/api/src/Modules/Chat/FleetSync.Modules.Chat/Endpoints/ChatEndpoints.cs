@@ -20,7 +20,7 @@ internal static class ChatPolicies
     public static readonly string[] Roles = ["coordinator", "customer", "driver", "mechanic"];
 }
 
-/// <summary>REST routes under /api/chat (chat-module-plan.md §4). Real-time updates come with the SignalR hub (part 2).</summary>
+/// <summary>REST routes under /api/chat (chat-module-plan.md §4). Live updates come from the hub (Application/Realtime).</summary>
 internal static class ChatEndpoints
 {
     private const string Thread = "/rooms/{orderNumber}/threads/{participantId:guid}";
