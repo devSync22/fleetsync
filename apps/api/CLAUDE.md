@@ -117,6 +117,11 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 `Orders` (`Modules/Orders/FleetSync.Modules.Orders`, schema `orders`, routes under `/api/orders`) is being built from
 `docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer side by Dissanayake.
 
+`Fleet` (`Modules/Fleet/FleetSync.Modules.Fleet`, schema `fleet`) is a **minimal** version built by Thamod until a
+Fleet owner is named (`docs/design/trips-availability-plan.md` §2.1): vehicles and odometer readings, a read-only
+`GET /api/fleet/vehicles` for coordinators, and `FleetSync.Modules.Fleet.Contracts` (`IVehicleDirectory`,
+`IOdometerRecorder`) for the Trips module. The Fleet Administrator's Manage Vehicles endpoints extend it later.
+
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
 there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`.
@@ -194,6 +199,7 @@ dotnet build apps/api/FleetSync.slnx
 dotnet test apps/api/tests/FleetSync.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Auth.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests
 dotnet test apps/api/tests/FleetSync.IntegrationTests  # needs a local fleetsync_test database; otherwise runs in CI
 dotnet run --project apps/api/src/FleetSync.Api
 ```
