@@ -1,5 +1,6 @@
 using FleetSync.Modules.Chat.Application.Messages;
 using FleetSync.Modules.Chat.Application.Participants;
+using FleetSync.Modules.Chat.Application.Realtime;
 using FleetSync.Modules.Chat.Application.Rooms;
 using FleetSync.Modules.Chat.Domain;
 using FleetSync.Modules.Chat.Infrastructure.Persistence;
@@ -20,6 +21,7 @@ internal sealed class ChatService(
     ChatDbContext db,
     IChatParticipantResolver orders,
     INotificationSender notifications,
+    ChatEvents events,
     TimeProvider clock)
 {
     private const int MaxPageSize = 100;
@@ -201,7 +203,11 @@ internal sealed class ChatService(
                 NotificationChannels.InApp | NotificationChannels.Push),
             cancellationToken);
 
-        return new SentChatMessage(ToResponse(message, order.OrderNumber), Created: true);
+        // Only after the save succeeded, and never for a retry (the first request already pushed it).
+        var response = ToResponse(message, order.OrderNumber);
+        await events.MessageReceivedAsync(response, userId, participantId);
+
+        return new SentChatMessage(response, Created: true);
     }
 
     /// <summary>Marks the participant's messages to the user as seen. Allowed in read-only rooms: it's reading, not sending.</summary>
@@ -222,9 +228,20 @@ internal sealed class ChatService(
         if (thread is not null)
         {
             var now = clock.GetUtcNow();
-            await db.Messages
+            // The ids first: MessagesSeen tells the author which messages were read.
+            var seenIds = await db.Messages
                 .Where(m => m.ConversationId == thread.Id && m.SenderId == participantId && m.SeenAt == null)
-                .ExecuteUpdateAsync(set => set.SetProperty(m => m.SeenAt, (DateTimeOffset?)now), cancellationToken);
+                .Select(m => m.Id)
+                .ToListAsync(cancellationToken);
+
+            if (seenIds.Count > 0)
+            {
+                await db.Messages
+                    .Where(m => seenIds.Contains(m.Id) && m.SeenAt == null)
+                    .ExecuteUpdateAsync(set => set.SetProperty(m => m.SeenAt, (DateTimeOffset?)now), cancellationToken);
+
+                await events.MessagesSeenAsync(participantId, new MessagesSeenEvent(thread.OrderNumber, thread.Id, userId, seenIds, now));
+            }
         }
 
         return true;
