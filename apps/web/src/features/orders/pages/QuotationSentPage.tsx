@@ -18,9 +18,8 @@ import { responseStatus } from '../quotationResponse'
 import { useSentQuotation } from '../hooks/useSentQuotation'
 import type { SentQuotation } from '../types'
 
-/** "17 Oct, 15:10" stays; a bare "11:20" (sent today) becomes "today at 11:20". */
+/** "Today, 11:20" → "today, 11:20"; "17 Oct, 15:10" → "on 17 Oct, 15:10". */
 function sentPhrase(sentAt: string) {
-  if (/^\d{2}:\d{2}$/.test(sentAt)) return `today at ${sentAt}`
   return /^(Today|Yesterday)/.test(sentAt) ? sentAt[0].toLowerCase() + sentAt.slice(1) : `on ${sentAt}`
 }
 
@@ -119,7 +118,7 @@ export function QuotationSentPage() {
                   <StatusBadge status={responseStatus(state.data.response)} />
                 </span>
               }
-              description={`${formatLKR(state.data.total)} to ${state.data.customerName} · sent ${sentPhrase(state.data.sentAt)} by ${state.data.sentBy} · valid until ${state.data.validUntilLabel}`}
+              description={`${formatLKR(state.data.total)} to ${state.data.customerName} · sent ${sentPhrase(state.data.sentAt)} · valid until ${state.data.validUntilLabel}`}
               actions={
                 <>
                   <Button asChild variant="outline">

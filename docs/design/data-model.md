@@ -194,16 +194,16 @@ erDiagram
     }
     CHAT_CONVERSATION {
         int conversation_id PK
-        string conversation_type
+        string order_number
         datetime created_at
-    }
-    CHAT_PARTICIPANT {
-        datetime joined_at "weak entity"
     }
     CHAT_MESSAGE {
         int message_id PK
+        string message_kind
         string message_text
+        uuid client_message_id
         datetime sent_at
+        datetime seen_at
     }
     MAIL_MESSAGE {
         int mail_id PK
@@ -279,12 +279,11 @@ erDiagram
     TRANSPORT_ORDER ||--o| INVOICE : "Has invoice"
     PAYMENT ||--o| REFUND : "Refunded by"
     TRIP ||--o| REFUND : "Triggers"
-    CHAT_CONVERSATION ||--|{ CHAT_PARTICIPANT : "Members"
-    USER ||--o{ CHAT_PARTICIPANT : "Joins"
+    USER ||--o{ CHAT_CONVERSATION : "Participant (low)"
+    USER ||--o{ CHAT_CONVERSATION : "Participant (high)"
     CHAT_CONVERSATION ||--o{ CHAT_MESSAGE : "Messages"
     USER ||--o{ CHAT_MESSAGE : "Sends"
-    USER ||--o{ CHAT_CONVERSATION : "Starts chat"
-    TRANSPORT_ORDER |o--o{ CHAT_CONVERSATION : "About"
+    TRANSPORT_ORDER ||--o{ CHAT_CONVERSATION : "About"
     USER |o--o{ NOTIFICATION : "Receives alert"
     OPERATIONAL_COORDINATOR |o--o{ REPORT_EXPORT : "Generates"
     FLEET_OWNER |o--o{ REPORT_EXPORT : "Exports"
@@ -321,17 +320,22 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 |---|---|---|
 | TRANSPORT_ORDER | **order_id** PK, pickup_location *composite* (pickup_address, pickup_city), destination *composite* (destination_address, destination_city), cargo_details, required_date, order_status, notes, created_at | DI-12 |
 | FARE_QUOTATION | **quotation_id** PK, estimated_amount, currency, quotation_status, created_at, responded_at | DI-13 |
-| TRIP | **trip_id** PK, trip_status, start_date, actual_return_date, start_odometer, end_odometer, cancellation_reason | DI-06, DI-07, DI-08 |
+| TRIP | **trip_id** PK, trip_status, start_date, actual_return_date, start_odometer, end_odometer, cancellation_reason | DI-06, DI-07, DI-08. **Decided:** adds trip_number, planned_start, planned_end, the pickup fields (DI-35) and the current vehicle/driver/mechanic links ([trips-availability-plan.md](trips-availability-plan.md) §4). **Built (slice 1):** also a copy of the order (order_id, order_number, customer name, pickup and destination, cargo, distance, required vehicle type) taken when the trip is created, so trip lists need no call to Orders; `stage` is derived, not stored |
+| TRIP_ASSIGNMENT | **assignment_id** PK, trip_id FK, vehicle_id, driver_user_id, mechanic_user_id, assigned_by_user_id, assigned_at, reason, ended_at | **Not in the EER drawing yet** (DI-08, decided): every assignment and reassignment of a trip |
+| TRIP_EVENT | **event_id** PK, trip_id FK, event_type, occurred_at, actor_user_id, detail | **Not in the EER drawing yet** (DI-38, decided): the trip's activity history |
+| PROOF_OF_DELIVERY | **pod_id** PK, trip_id FK (1–0..1), recipient_name, cargo_condition, notes, signature (JSON), submitted_at, submitted_by | **Not in the EER drawing yet** (DI-35, decided); photos are DOCUMENT rows (DI-19) |
 | TRIP_NOTE | **note_id** PK, note_text, created_at | Driver's note on a trip |
 | PAYMENT | **payment_id** PK, amount, currency, payment_method, gateway_reference, payment_status, paid_at | PayHere. DI-22, DI-27 |
 | REFUND | **refund_id** PK, amount, currency, refund_status, gateway_refund_reference, initiated_at, completed_at, failure_reason | Automatic full refund on cancellation |
 | INVOICE | **invoice_id** PK, invoice_number, total_amount, issued_at, file_reference | One per order |
+| ORDER_EVENT | **event_id** PK, order_id FK, event_type, occurred_at, actor_user_id, detail, amount | **Not in the EER drawing yet** (DI-30, decided): the order history timeline. One TRANSPORT_ORDER has 0..N events |
 
 ### Fleet and maintenance
 
 | Entity | Attributes | Notes |
 |---|---|---|
-| VEHICLE | **vehicle_id** PK, registration_number, model, manufacture_year, capacity, current_odometer, status | DI-10, DI-11 |
+| VEHICLE | **vehicle_id** PK, registration_number, model, manufacture_year, capacity, current_odometer, status | DI-10, DI-11. Built first as a minimal Fleet module (plate, make, model, vehicle_type, capacity_tonnes, home_base, status, current_odometer) — [trips-availability-plan.md](trips-availability-plan.md) §2.1 |
+| ODOMETER_READING | **reading_id** PK, vehicle_id FK, value_km, recorded_at, recorded_by_user_id, source | **Not in the EER drawing yet** (DI-10): readings never decrease; current_odometer = the latest |
 | VEHICLE_ISSUE | **issue_id** PK, issue_description, severity, issue_status, reported_at, resolved_at | Reported by a driver. DI-18 |
 | MAINTENANCE_LOG | **maintenance_id** PK, service_date, description, parts_used *multivalued*, cost, odometer | DI-15, DI-16 |
 | SERVICE_TYPE | **service_type_id** PK, name, description | Reference data. DI-15 |
@@ -341,9 +345,8 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 
 | Entity | Attributes | Notes |
 |---|---|---|
-| CHAT_CONVERSATION | **conversation_id** PK, conversation_type, created_at | DI-21 |
-| CHAT_PARTICIPANT | joined_at | **Weak**: identified by CHAT_CONVERSATION + USER |
-| CHAT_MESSAGE | **message_id** PK, message_text, sent_at | |
+| CHAT_CONVERSATION | **conversation_id** PK, order_number, created_at | DI-21, DI-37: one 1-to-1 thread about an order. The two users are stored sorted (user_low_id, user_high_id); unique per order + pair |
+| CHAT_MESSAGE | **message_id** PK, message_kind, message_text, client_message_id, sent_at, seen_at | DI-37: message_kind text / event (event has no sender); client_message_id unique per sender (safe retry); seen_at = read by the recipient |
 | MAIL_MESSAGE | **mail_id** PK, subject, body, sent_at | Internal mail. DI-25 |
 | MAIL_RECIPIENT | recipient_type, read_at | **Weak**: identified by MAIL_MESSAGE + USER. recipient_type = To / Cc / Bcc |
 | NOTIFICATION | **notification_id** PK, recipient_email, channel, notification_type, subject, delivery_status, created_at, sent_at | DI-20 |
@@ -368,7 +371,7 @@ to "Right card." of the right entity. Example: *Places* — one order has exactl
 | 8 | Reviews order | OPERATIONAL_COORDINATOR | 0..1 | 0..N | TRANSPORT_ORDER | |
 | 9 | Prepares | OPERATIONAL_COORDINATOR | 1 | 0..N | FARE_QUOTATION | |
 | 10 | Has quotation | TRANSPORT_ORDER | 1 | 0..N | FARE_QUOTATION | |
-| 11 | Produces | TRANSPORT_ORDER | 1 | 0..1 | TRIP | One order, at most one trip |
+| 11 | Produces | TRANSPORT_ORDER | 1 | 0..1 | TRIP | One order, at most one trip that isn't cancelled (a unique index on `order_id` where the status isn't Cancelled). A cancelled **draft** leaves the order accepted, so it may get a new trip |
 | 12 | Creates | OPERATIONAL_COORDINATOR | 1 | 0..N | TRIP | |
 | 13 | Drives | DRIVER | 0..1 | 0..N | TRIP | Empty until assigned. DI-08 |
 | 14 | Assigned to | VEHICLE | 0..1 | 0..N | TRIP | Empty until assigned. DI-08 |
@@ -389,12 +392,12 @@ to "Right card." of the right entity. Example: *Places* — one order has exactl
 | 29 | Has invoice | TRANSPORT_ORDER | 1 | 0..1 | INVOICE | |
 | 30 | Refunded by | PAYMENT | 1 | 0..1 | REFUND | |
 | 31 | Triggers | TRIP | 1 | 0..1 | REFUND | Cancelled trip starts the refund |
-| 32 | Members | CHAT_CONVERSATION | 1 | 1..N | CHAT_PARTICIPANT | Identifying |
-| 33 | Joins | USER | 1 | 0..N | CHAT_PARTICIPANT | Identifying |
+| 32 | Participant (low) | USER | 1 | 0..N | CHAT_CONVERSATION | DI-37: replaces *Members*; the user with the lower id of the pair |
+| 33 | Participant (high) | USER | 1 | 0..N | CHAT_CONVERSATION | DI-37: replaces *Joins*; the user with the higher id of the pair |
 | 34 | Messages | CHAT_CONVERSATION | 1 | 0..N | CHAT_MESSAGE | |
-| 35 | Sends | USER | 1 | 0..N | CHAT_MESSAGE | |
-| 36 | Starts chat | USER | 1 | 0..N | CHAT_CONVERSATION | |
-| 37 | About | TRANSPORT_ORDER | 0..1 | 0..N | CHAT_CONVERSATION | Optional order context |
+| 35 | Sends | USER | 0..1 | 0..N | CHAT_MESSAGE | Event messages have no sender (DI-37) |
+| 36 | ~~Starts chat~~ | — | — | — | — | Removed (DI-37): the first message's sender shows who started |
+| 37 | About | TRANSPORT_ORDER | 1 | 0..N | CHAT_CONVERSATION | Every thread is about an order (DI-33, DI-37) |
 | 38 | Receives alert | USER | 0..1 | 0..N | NOTIFICATION | DI-20 |
 | 39 | Generates | OPERATIONAL_COORDINATOR | 0..1 | 0..N | REPORT_EXPORT | DI-26 |
 | 40 | Exports | FLEET_OWNER | 0..1 | 0..N | REPORT_EXPORT | DI-26 |
@@ -432,7 +435,7 @@ diagram; each point links to the issue that must be agreed first.
 
 - USER becomes the ASP.NET Core Identity user (`ApplicationUser`), with the role stored as an Identity role (DI-03).
 - Subclasses without attributes need no table: the role says what the user is. DRIVER becomes a `DriverProfile` table, one row per Driver user.
-- CHAT_PARTICIPANT and MAIL_RECIPIENT become join tables with composite keys (conversation + user, mail + user).
+- MAIL_RECIPIENT becomes a join table with a composite key (mail + user). Chat threads store their two users as columns instead of a participant table (DI-37).
 - The composite locations become owned types on TRANSPORT_ORDER (`PickupLocation`, `Destination`).
 - `parts_used` becomes a child table or a JSON column (DI-16); `availability_status` is computed, not stored (DI-17).
 - Each 1-to-many relationship becomes a foreign key on the "many" side, nullable where the "one" side is 0..1

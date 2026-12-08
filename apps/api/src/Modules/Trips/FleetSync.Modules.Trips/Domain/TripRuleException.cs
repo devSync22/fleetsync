@@ -1,0 +1,38 @@
+namespace FleetSync.Modules.Trips.Domain;
+
+/// <summary>
+/// A trip rule was broken: a step out of order, a cancelled trip, cancelling after cargo pickup (DI-06)…
+/// Services check the rule first and return the matching error; this is the domain's last line of defence.
+/// </summary>
+internal sealed class TripRuleException(string code, string tripNumber, TripStatus status, string message)
+    : InvalidOperationException(message)
+{
+    /// <summary>One of <see cref="TripErrorCodes"/>.</summary>
+    public string Code { get; } = code;
+
+    public string TripNumber { get; } = tripNumber;
+
+    public TripStatus Status { get; } = status;
+}
+
+/// <summary>The Trips module's error codes (trips-availability-plan.md §7, driver plan §5).</summary>
+internal static class TripErrorCodes
+{
+    public const string NotFound = "trips.not_found";
+
+    /// <summary>A coordinator action the trip's status doesn't allow.</summary>
+    public const string InvalidTransition = "trips.invalid_transition";
+
+    /// <summary>A driver step out of order.</summary>
+    public const string InvalidStep = "trips.invalid_step";
+
+    /// <summary>Any driver step after the coordinator cancelled.</summary>
+    public const string Cancelled = "trips.cancelled";
+
+    /// <summary>Cancelling after the driver picked up the cargo (DI-06).</summary>
+    public const string CargoPickedUp = "trips.cargo_picked_up";
+
+    public const string OdometerNotAboveStart = "trips.odometer_not_above_start";
+
+    public const string ConcurrentChange = "trips.concurrent_change";
+}
