@@ -35,7 +35,7 @@ Schema **`notifications`**. Error codes `notifications.*`. A `FleetSync.Modules.
 | Entity | Fields |
 |---|---|
 | Notification | Id, RecipientUserId, Type, Title, Body, Data (JSON: ids below), CreatedAt, ReadAt? |
-| DevicePushToken | Id, UserId, Token (unique), Platform (`ios`, `android`), CreatedAt, LastSeenAt |
+| DevicePushToken | Id, UserId, Token (unique), Platform (`ios`, `android`), CreatedAt, LastSeenAt, IsActive (false once Expo reports the token as no longer registered; registering again turns it back on) |
 | NotificationPreference | UserId (PK), TripUpdates, ChatMessages (both default true) |
 
 Push tokens are secrets of the device: never logged, never put in a URL.
@@ -69,8 +69,8 @@ Renames for the clients (integration PRs): mobile `trip_assigned` → `trip-assi
 | Method | Route | Who | Request | Response |
 |---|---|---|---|---|
 | GET | `/api/notifications?unreadOnly=&page=&pageSize=` | any signed-in user | — | 200 `NotificationPage`, newest first |
-| POST | `/api/notifications/read` | any signed-in user | `MarkNotificationsReadRequest { ids }` (1–100) | 204. Ids that are not the user's are ignored, so nothing leaks |
-| POST | `/api/notifications/devices` | driver, mechanic | `RegisterDeviceRequest { pushToken, platform }` | 201 `RegisterDeviceResponse { id }`; 200 when the token was already registered (it moves to this user) |
+| POST | `/api/notifications/read` | any signed-in user | `MarkNotificationsReadRequest { ids, all }`: 1–100 ids, or `all: true` | 204. Ids that are not the user's are ignored, so nothing leaks |
+| POST | `/api/notifications/devices` | driver, mechanic | `RegisterDeviceRequest { pushToken, platform }` | 201 `RegisterDeviceResponse { id }`; 200 when the token was already registered (it moves to this user and is active again) |
 | DELETE | `/api/notifications/devices/{id}` | owner of that registration | — | 204; another user's id → 404 |
 | GET | `/api/notifications/preferences` | driver, mechanic | — | 200 `NotificationPreferences` |
 | PUT | `/api/notifications/preferences` | driver, mechanic | `NotificationPreferences { tripUpdates, chatMessages }` | 200 `NotificationPreferences` |
@@ -106,7 +106,13 @@ tap handling keeps working:
 - The switches decide whether the user gets the notification at all (changed on KAN-349; was "push only"):
   `tripUpdates` covers `trip-*`, `chatMessages` covers `chat-message`. A switched-off type is neither pushed nor
   stored in the in-app list. Other types have no switch and are always delivered.
-- A token Expo reports as no longer registered is deleted.
+- A token Expo reports as no longer registered (`DeviceNotRegistered`) is marked inactive and gets no pushes until
+  the phone registers it again. Only push tickets are checked; Expo receipts are left for KAN-350/351.
+- Delivery never blocks the request: after the notification is saved it is queued in memory and a background worker
+  sends it (at most 100 messages per Expo request). Pushes still queued when the API restarts are lost; the in-app
+  notification is kept. An outbox table replaces the queue if that becomes a problem.
+- `Push:Enabled` (false in Development and tests) stops the Expo HTTP calls only; `Push:ExpoAccessToken` is a secret
+  (user-secrets locally, never in appsettings).
 - Chat pushes go out even when the app is open; the mobile app hides one for the thread on screen.
 
 Web gets no live push in this version: the bell reloads when opened and every minute (proposed).
