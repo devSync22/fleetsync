@@ -113,6 +113,7 @@ internal sealed class OrdersForTrips(OrdersDbContext db, TimeProvider clock) : I
         return new TripReadyOrder(
             order.Id,
             order.OrderNumber,
+            order.CustomerUserId,
             order.Customer.CompanyName,
             ToStop(order.Pickup),
             ToStop(order.Destination),

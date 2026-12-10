@@ -1,5 +1,13 @@
+using FleetSync.Application.Security;
 using FleetSync.Modules.Trips.Application;
+using FleetSync.Modules.Trips.Application.Availability;
+using FleetSync.Modules.Trips.Application.CoordinatorTrips;
+using FleetSync.Modules.Trips.Endpoints;
 using FleetSync.Modules.Trips.Infrastructure.Persistence;
+using FluentValidation;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -8,15 +16,16 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace FleetSync.Modules.Trips;
 
 /// <summary>
-/// The Trips module's public surface (trips-availability-plan.md). The host calls <see cref="AddTripsModule"/>;
-/// the coordinator endpoints (<c>MapTripsEndpoints</c>) come with slice 2. Everything else is internal.
+/// The Trips module's public surface (trips-availability-plan.md). The host calls <see cref="AddTripsModule"/> and
+/// <see cref="MapTripsEndpoints"/>. Everything else is internal. Needs the Fleet, Orders, Auth and Notifications
+/// modules for their contracts.
 /// </summary>
 public static class TripsModule
 {
     /// <summary>Route prefix for the trip endpoints (coordinator and driver).</summary>
     public const string RoutePrefix = "/api/trips";
 
-    /// <summary>Registers the module: database, trip numbers, the shared transaction and the event publisher.</summary>
+    /// <summary>Registers the module: database, trip numbers, the shared transaction, availability and the coordinator flows.</summary>
     public static IServiceCollection AddTripsModule(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -35,12 +44,29 @@ public static class TripsModule
         services.AddHealthChecks()
             .AddDbContextCheck<TripsDbContext>("trips-database", HealthStatus.Unhealthy, ["ready"]);
 
+        services.AddValidatorsFromAssembly(typeof(TripsModule).Assembly, includeInternalTypes: true);
+
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddScoped<ITripNumbers, TripNumbers>();
         services.AddScoped<TripTransactions>();
         services.AddScoped<TripEventPublisher>();
+        services.AddScoped<TripBookings>();
+        services.AddScoped<TripAssignedNotifier>();
+        services.AddScoped<TripCreationService>();
 
         return services;
+    }
+
+    /// <summary>Maps the coordinator trip endpoints under <see cref="RoutePrefix"/> (coordinators only).</summary>
+    public static IEndpointRouteBuilder MapTripsEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var coordinator = endpoints.MapGroup(RoutePrefix)
+            .WithTags("Trips")
+            .RequireAuthorization(FleetSyncPolicies.RequireOperations);
+
+        coordinator.MapTripCreationEndpoints();
+
+        return endpoints;
     }
 }
