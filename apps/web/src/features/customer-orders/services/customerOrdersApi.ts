@@ -292,6 +292,7 @@ registerMockOrderStore({
         method: `Online · Card ending ${payment.cardLast4}`,
         reference: payment.reference,
         status: 'paid',
+        invoiceId: payment.invoiceId,
       },
     }))
   },
