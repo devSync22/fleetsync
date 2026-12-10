@@ -30,6 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\FleetSync.Modules.Auth.Contracts\FleetSync.Modules.Auth.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Module internals stay internal; only the test projects may see them. -->
     <InternalsVisibleTo Include="FleetSync.Modules.Auth.UnitTests" />
     <InternalsVisibleTo Include="FleetSync.IntegrationTests" />

@@ -114,6 +114,10 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 (`Modules/Auth/FleetSync.Modules.Auth`, schema `identity`, routes under `/api/auth`). It also holds
 `CustomerCompanies`, which the table assigns to `Customers`. Whether to rename or split it is an open decision.
 
+Other modules read staff accounts through `FleetSync.Modules.Auth.Contracts` (`IStaffDirectory`: active drivers with
+licence class and expiry, active mechanics, names and roles by id). It is read-only; a missing licence expiry counts as
+not valid.
+
 `Orders` (`Modules/Orders/FleetSync.Modules.Orders`, schema `orders`, routes under `/api/orders`) is being built from
 `docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer side by Dissanayake.
 

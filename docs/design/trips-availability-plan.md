@@ -47,13 +47,21 @@ worked out from trips (§5). Schema `fleet`.
 
 ### 2.2 Drivers and mechanics — Auth `IStaffDirectory` (decided)
 
-Prasad adds a `FleetSync.Modules.Auth.Contracts` project with an `IStaffDirectory`:
+`FleetSync.Modules.Auth.Contracts` holds an `IStaffDirectory`. It was planned for Prasad; Thamod built it with slice 2
+(it blocked the candidates and create-trip endpoints) as a read-only addition to Auth, for Prasad to review:
 
 | Method | Returns |
 |---|---|
-| `ListActiveDriversAsync()` | `userId, name, phone, staffCode, licenceClass, licenceExpiry` |
-| `ListActiveMechanicsAsync()` | `userId, name, phone, staffCode` |
-| `FindUsersAsync(ids)` | `userId, name, phone, role` — for trip details and history |
+| `ListActiveDriversAsync()` | `StaffDriver`: `userId, fullName, phone, email, isActive, licenceClass, licenceExpiry` |
+| `ListActiveMechanicsAsync()` | `StaffMechanic`: `userId, fullName, phone, email, isActive` |
+| `FindDriverAsync(id)` / `FindMechanicAsync(id)` | one driver or mechanic, active or not (to explain why one can't be assigned) |
+| `FindUsersAsync(ids)` | `UserSummary`: `userId, fullName, phone, email, role, isActive` — trip details, history, customer email |
+
+"Active" = the account's `IsActive` flag (not deactivated by a Fleet Administrator). `DriverLicenceClass` mirrors the
+Auth licence groups (`light`, `light-lorry`, `heavy`, `heavy-trailer`). **A missing licence expiry counts as not
+valid** (`StaffDriver.LicenceValidOn`): the forms make expiry optional today, and assigning a driver whose licence
+can't be checked would break the rule. **Staff code** (e.g. `DRV-014` on the Figma cards) is not stored anywhere yet,
+so it is left out of the contract; both points are open questions for Prasad.
 
 It also fills "Customer since" and the quotation's "Sent by" on the Orders pages. A mechanic's speciality, workshop and
 open jobs (Figma candidate cards) stay hidden until the Maintenance module (Arawindi) can provide them.
@@ -230,7 +238,7 @@ integration tests against PostgreSQL (concurrent assignment of the same driver, 
 | # | Question | Decision |
 |---|---|---|
 | 1 | Who builds vehicles now? | Thamod builds a minimal Fleet module (option B) |
-| 2 | Staff data from Auth | `IStaffDirectory` in `FleetSync.Modules.Auth.Contracts` (Prasad) |
+| 2 | Staff data from Auth | `IStaffDirectory` in `FleetSync.Modules.Auth.Contracts` (built by Thamod in slice 2, Prasad reviews) |
 | 3 | DI-07 trip window | Pickup time → deliver-by, or + 8 h; 1 h turnaround buffer; editable by the coordinator |
 | 4 | DI-08 history and double booking | `TripAssignment` history + advisory-lock overlap check |
 | 5 | DI-09 mechanic | Required to leave `draft`; at most 3 overlapping trips per mechanic |
