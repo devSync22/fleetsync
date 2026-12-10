@@ -89,4 +89,17 @@ public sealed class DevicePushTokenTests
         Assert.Equal(Now, device.CreatedAt);
         Assert.Equal(Now.AddDays(1), device.LastSeenAt);
     }
+
+    [Fact]
+    public void Deactivated_phone_is_active_again_when_it_registers_again()
+    {
+        var device = new DevicePushToken(Guid.NewGuid(), "ExponentPushToken[abc]", DevicePlatform.Ios, Now);
+        Assert.True(device.IsActive);
+
+        device.Deactivate();
+        Assert.False(device.IsActive);
+
+        device.RegisterAgain(device.UserId, DevicePlatform.Ios, Now.AddDays(1));
+        Assert.True(device.IsActive);
+    }
 }

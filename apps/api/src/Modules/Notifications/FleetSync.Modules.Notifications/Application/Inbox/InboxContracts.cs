@@ -20,5 +20,16 @@ internal sealed record NotificationPage(
     int TotalCount,
     int UnreadCount);
 
-/// <summary>Body of POST /api/notifications/read (1–100 ids). Ids that aren't the user's are ignored.</summary>
-internal sealed record MarkNotificationsReadRequest(IReadOnlyList<Guid> Ids);
+/// <summary>
+/// Body of POST /api/notifications/read: 1–100 ids, or <see cref="All"/> = true for every unread one.
+/// Ids that aren't the user's are ignored, so nothing leaks.
+/// </summary>
+internal sealed record MarkNotificationsReadRequest(IReadOnlyList<Guid>? Ids, bool All = false)
+{
+    public const int MaxIds = 100;
+
+    public NotificationError? Validate() =>
+        All || Ids is { Count: > 0 and <= MaxIds }
+            ? null
+            : NotificationErrors.Validation("ids", $"Send between 1 and {MaxIds} ids, or all = true.");
+}

@@ -19,7 +19,8 @@ internal static class DevEndpoints
     public static void MapDevEndpoints(this RouteGroupBuilder group) =>
         group.MapPost("/dev/test", SendTestAsync)
             .WithSummary("Development only: send a sample notification to yourself")
-            .WithDescription("Goes through INotificationSender, so your Profile switches apply: a switched-off type is not stored.");
+            .WithDescription("Goes through INotificationSender, so your Profile switches apply: a switched-off type is not stored. " +
+                             "Also pushed to your registered phones when Push:Enabled is true.");
 
     private static async Task<NoContent> SendTestAsync(
         DevTestNotificationRequest? request,
@@ -31,7 +32,7 @@ internal static class DevEndpoints
         var (title, body, data) = Sample(type);
 
         await sender.SendAsync(
-            new NotificationRequest([user.GetUserId()], type, title, body, data, NotificationChannels.InApp),
+            new NotificationRequest([user.GetUserId()], type, title, body, data, NotificationChannels.InApp | NotificationChannels.Push),
             cancellationToken);
 
         return TypedResults.NoContent();

@@ -1,18 +1,21 @@
 using FleetSync.Modules.Notifications.Contracts;
 using FleetSync.Modules.Notifications.Domain;
 using FleetSync.Modules.Notifications.Infrastructure.Persistence;
+using FleetSync.Modules.Notifications.Infrastructure.Push;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace FleetSync.Modules.Notifications.Application.Sending;
 
 /// <summary>
-/// Stores one in-app notification per recipient whose Profile switches allow the type (team decision on KAN-349).
+/// Stores one in-app notification per recipient whose Profile switches allow the type (team decision on KAN-349),
+/// then queues the saved ones for push when the request asks for it.
 /// Never throws for delivery problems: the caller's trip, order or message is already saved (plan §6).
 /// </summary>
 internal sealed partial class InAppNotificationSender(
     NotificationsDbContext db,
     TimeProvider clock,
+    PushQueue pushQueue,
     ILogger<InAppNotificationSender> logger) : INotificationSender
 {
     public async Task SendAsync(NotificationRequest request, CancellationToken cancellationToken = default)
@@ -43,6 +46,7 @@ internal sealed partial class InAppNotificationSender(
                 .ToDictionaryAsync(p => p.UserId, cancellationToken);
 
             var now = clock.GetUtcNow();
+            var saved = new List<Notification>();
             foreach (var userId in recipients)
             {
                 if (preferences.TryGetValue(userId, out var preference) && !preference.Allows(request.Type))
@@ -50,11 +54,18 @@ internal sealed partial class InAppNotificationSender(
                     continue;
                 }
 
-                db.Notifications.Add(new Notification(userId, request.Type, request.Title, request.Body, request.Data, now));
+                var notification = new Notification(userId, request.Type, request.Title, request.Body, request.Data, now);
+                db.Notifications.Add(notification);
+                saved.Add(notification);
             }
 
             await db.SaveChangesAsync(cancellationToken);
-            // shortcut: no push yet (Channels.Push is ignored); add the Expo push client here when the dev build exists.
+
+            // Only after the save: push goes with a stored notification (option B). The worker sends it; this never waits.
+            if (request.Channels.HasFlag(NotificationChannels.Push))
+            {
+                saved.ForEach(n => pushQueue.Enqueue(PushMessage.From(n)));
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
