@@ -24,9 +24,7 @@ export function QuotationSummaryCard({ quotation }: { quotation: SentQuotation }
         </div>
         <div className="h-px bg-border" />
         <KeyValueRow label="Valid until">{quotation.validUntilLabel}</KeyValueRow>
-        <KeyValueRow label="Sent by">
-          {quotation.sentBy} · {quotation.sentAt}
-        </KeyValueRow>
+        <KeyValueRow label="Sent">{quotation.sentAt}</KeyValueRow>
         {quotation.message && (
           <p className="text-xs leading-[18px] text-muted-foreground">Message: “{quotation.message}”</p>
         )}
