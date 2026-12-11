@@ -12,31 +12,35 @@ export type ChangeRequest = {
   status: ChangeRequestStatus;
 };
 
-/** Set by the Fleet Administrator. Dates are "YYYY-MM-DD". */
+/** Set by the Fleet Administrator. Dates are "YYYY-MM-DD". Null = not available yet (shown as such). */
 export type DriverLicence = {
-  number: string;
+  /** Draft until the driver-profile contract exists (DI-39). */
+  number: string | null;
   /** "Heavy vehicle". */
   className: string;
-  expiresOn: string;
+  /** Null when it was never recorded. */
+  expiresOn: string | null;
 };
 
 /**
  * Driver details shown on Profile, on top of the signed-in user (name, staff ID, email, depot).
  * No vehicle: a driver's vehicle comes from each trip assignment.
+ * Null fields aren't provided by the API yet (DI-39); the screen shows "Not available yet".
  */
 export type DriverProfile = {
   userId: string;
-  mobile: string;
-  address: string;
+  mobile: string | null;
+  address: string | null;
   /** Account status badge — "Active". */
   status: string;
   /** ISO date the driver joined ("Since Mar 2023"). */
-  memberSince: string;
+  memberSince: string | null;
   licence: DriverLicence;
   /** A renewed licence waiting for a Fleet Administrator, or null. */
   pendingRenewal: { sentAt: string; newExpiresOn: string } | null;
   changeRequests: ChangeRequest[];
-  lastSignIn: { at: string; device: string };
+  /** ISO date-time of the last sign-in. */
+  lastSignInAt: string | null;
 };
 
 export type LicenceRenewalInput = {

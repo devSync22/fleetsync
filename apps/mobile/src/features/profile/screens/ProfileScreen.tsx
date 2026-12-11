@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState, InfoBanner, StatusBadge } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { NotificationSettingsCard } from '@/features/notifications';
-import { formatDayMonth, formatFullDate, formatTime } from '@/lib/format';
+import { formatDayMonth, formatFullDate, formatTime, NOT_AVAILABLE } from '@/lib/format';
 import { colors, spacing, typography } from '@/theme';
 
 import { DetailRow } from '../components/DetailRow';
@@ -62,7 +62,7 @@ export function ProfileScreen() {
     }
 
     const { licence, pendingRenewal } = profile;
-    const expiring = isLicenceExpiring(licence.expiresOn);
+    const expiring = licence.expiresOn !== null && isLicenceExpiring(licence.expiresOn);
 
     return (
       <>
@@ -76,23 +76,23 @@ export function ProfileScreen() {
             title="Renewed licence sent for review"
             message={`New expiry ${formatFullDate(parseIsoDate(pendingRenewal.newExpiresOn))}. A Fleet Administrator will check your photos. Your current licence stays on file until then.`}
           />
-        ) : expiring ? (
+        ) : expiring && licence.expiresOn ? (
           <LicenceAlert expiresOn={licence.expiresOn} onUpload={() => router.push('/driver/profile/renew-licence')} />
         ) : null}
 
         <DetailsCard title="Personal details" description="Changes are sent to a Fleet Administrator for approval.">
-          <DetailRow label="Mobile" value={profile.mobile} />
+          <DetailRow label="Mobile" value={profile.mobile ?? NOT_AVAILABLE} />
           <DetailRow label="Email" value={user.email} />
-          <DetailRow label="Address" value={profile.address} />
+          <DetailRow label="Address" value={profile.address ?? NOT_AVAILABLE} />
           <LinkRow label="Request a change" icon={Pencil} variant="accent" onPress={requestChange} />
         </DetailsCard>
 
         <DetailsCard title="Work details" description="Set by the Fleet Administrator.">
-          <DetailRow label="Licence no." value={licence.number} mono />
+          <DetailRow label="Licence no." value={licence.number ?? NOT_AVAILABLE} mono={licence.number !== null} />
           <DetailRow label="Licence class" value={licence.className} />
           <DetailRow
             label="Licence expires"
-            value={formatFullDate(parseIsoDate(licence.expiresOn))}
+            value={licence.expiresOn ? formatFullDate(parseIsoDate(licence.expiresOn)) : NOT_AVAILABLE}
             warning={expiring && !pendingRenewal}
           />
           <DetailRow label="Depot" value={user.depot ?? 'Not assigned yet'} divider={false} />
@@ -123,7 +123,7 @@ export function ProfileScreen() {
           />
           <DetailRow
             label="Last sign-in"
-            value={`${dayAndTime(profile.lastSignIn.at)} · ${profile.lastSignIn.device}`}
+            value={profile.lastSignInAt ? dayAndTime(profile.lastSignInAt) : NOT_AVAILABLE}
             divider={false}
           />
         </DetailsCard>

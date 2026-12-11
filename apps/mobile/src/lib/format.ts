@@ -8,6 +8,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 type DateInput = Date | string | number;
 
+/** Shown for a value the API doesn't provide yet (a draft field), instead of an error. */
+export const NOT_AVAILABLE = 'Not available yet';
+
 function toDate(value: DateInput): Date {
   return value instanceof Date ? value : new Date(value);
 }

@@ -10,4 +10,7 @@ internal sealed class TripsOptions
 
     /// <summary>How many overlapping trips one mechanic can support (DI-09).</summary>
     public int MaxTripsPerMechanic { get; set; } = 3;
+
+    /// <summary>Development only: seed trips for the dev driver account (driver@fleetsync.local).</summary>
+    public bool SeedDevelopmentData { get; set; }
 }

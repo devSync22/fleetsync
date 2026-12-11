@@ -137,14 +137,16 @@ as a global alias). Coordinator endpoints so far (slices 2 and 3): `GET /api/tri
 `GET /api/trips/candidates`, `POST /api/trips`, `GET /api/trips` (list, search, status counts),
 `GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `PUT /api/trips/{tripNumber}/assignment` (assign a draft,
 reassign or reschedule; a reason is required once assigned) and `POST /api/trips/{tripNumber}/cancel` (DI-06: refused
-once cargo is picked up). Availability rules live in `Application/Availability` (`AvailabilityRules` for the fixed
-checks, `TripBookings` for overlaps with the turnaround buffer and the `pg_advisory_xact_lock` per vehicle, driver and
-mechanic, `AssignmentChecker` for the shared assign/reassign checks); any new assign or reassign path must go through
-`AssignmentChecker.LockAndFindClashAsync` inside `TripTransactions`. Trip notifications go through `TripNotifier`.
+once cargo is picked up). Driver reads (KAN-309, `RequireDriver`):
+`GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`. Availability rules live in
+`Application/Availability` (`AvailabilityRules` for the fixed checks, `TripBookings` for overlaps with the turnaround
+buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `AssignmentChecker` for the shared
+assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
+inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
-there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`.
+there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`.
 
 Per ADR-0002, each module owns its own `DbContext`, PostgreSQL schema and migrations history table. Schema names must
 not clash with the schemas Supabase reserves (`auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, …).

@@ -8,7 +8,7 @@ import { parseTypedDate, validateRenewal } from '../licence';
 import { submitLicenceRenewal } from '../services/profileService';
 
 /** "Upload renewed licence" form: front + back photos and the new expiry date (DD/MM/YYYY). */
-export function useRenewLicence(currentExpiresOn: string) {
+export function useRenewLicence(currentExpiresOn: string | null) {
   const userId = useAuth().user?.id ?? '';
   const [photos, setPhotosState] = useState<PickedPhoto[]>([]);
   const [expiry, setExpiryState] = useState('');
