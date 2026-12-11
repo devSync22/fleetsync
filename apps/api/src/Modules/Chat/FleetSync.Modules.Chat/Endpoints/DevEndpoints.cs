@@ -20,7 +20,7 @@ internal static class DevEndpoints
     // Fixed ids: messages sent before an API restart still belong to the same order after joining again.
     private static readonly Sample[] Samples =
     [
-        new(Order("0193f000-0000-7000-8000-000000001001", "ORD-DEV-1001", "TRP-DEV-2001", "confirmed", "in-progress"),
+        new(Order("0193f000-0000-7000-8000-000000001001", "ORD-DEV-1001", "TRP-DEV-2001", "in-progress", "in-progress"),
             [ChatRole.Coordinator, ChatRole.Customer, ChatRole.Driver, ChatRole.Mechanic]),
         new(Order("0193f000-0000-7000-8000-000000001002", "ORD-DEV-1002", "TRP-DEV-2002", "completed", "completed"),
             [ChatRole.Coordinator, ChatRole.Customer, ChatRole.Driver, ChatRole.Mechanic]),
@@ -29,11 +29,35 @@ internal static class DevEndpoints
             [ChatRole.Customer]),
     ];
 
-    public static void MapDevEndpoints(this RouteGroupBuilder group) =>
+    public static void MapDevEndpoints(this RouteGroupBuilder group)
+    {
         group.MapPost("/dev/join", JoinAsync)
             .WithSummary("Development only: put yourself on the sample chat orders")
             .WithDescription("ORD-DEV-1001 (open, all roles), ORD-DEV-1002 (completed, read-only), ORD-DEV-1003 (no coordinator, customer only). "
                              + "Call once per account after each API restart. Joining replaces an earlier account with the same role.");
+
+        group.MapPost("/dev/rooms/{orderNumber}/status", SetStatusAsync)
+            .WithSummary("Development only: change a sample room's order and trip status")
+            .WithDescription("Stands in for the Orders/Trips status change, so RoomUpdated and read-only rooms can be tried. "
+                             + "Example: { \"orderStatus\": \"completed\", \"tripStatus\": \"completed\" } closes the room.");
+    }
+
+    /// <summary>Body of POST /api/chat/dev/rooms/{orderNumber}/status.</summary>
+    internal sealed record DevRoomStatusRequest(string OrderStatus, string? TripStatus);
+
+    private static async Task<Results<NoContent, NotFound>> SetStatusAsync(
+        string orderNumber, DevRoomStatusRequest request, ClaimsPrincipal user, InMemoryChatParticipantResolver orders,
+        CancellationToken cancellationToken)
+    {
+        // Only someone in the room, like every chat route.
+        if (await orders.FindOrderAsync(orderNumber, cancellationToken) is not { } order || order.Member(user.GetUserId()) is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        await orders.SaveAsync(order with { OrderStatus = request.OrderStatus, TripStatus = request.TripStatus });
+        return TypedResults.NoContent();
+    }
 
     private static async Task<Ok<string[]>> JoinAsync(
         ClaimsPrincipal user, InMemoryChatParticipantResolver orders, CancellationToken cancellationToken)
@@ -57,7 +81,7 @@ internal static class DevEndpoints
         foreach (var sample in Samples.Where(s => s.Roles.Contains(role)))
         {
             var order = await orders.FindOrderAsync(sample.Order.OrderNumber, cancellationToken) ?? sample.Order;
-            orders.Save(order with { Members = [.. order.Members.Where(m => m.Role != role), me] });
+            await orders.SaveAsync(order with { Members = [.. order.Members.Where(m => m.Role != role), me] });
             joined.Add(sample.Order.OrderNumber);
         }
 

@@ -110,6 +110,17 @@ export function useChat({ id: viewerId, role }: ChatViewer, selection: ChatSelec
     [service, orderId, personId, refreshRooms],
   )
 
+  // The room's status or people changed (e.g. the trip finished): the room list shows the new status and the
+  // people panel drops anyone no longer on the order, without a page reload.
+  useEffect(
+    () =>
+      service.onRoomUpdated((updated) => {
+        refreshRooms()
+        if (updated === orderId) reloadPeople()
+      }),
+    [service, orderId, refreshRooms, reloadPeople],
+  )
+
   const deliver = useCallback(
     (tempId: string, toOrder: string, toPerson: string, text: string) => {
       setSendError(null)

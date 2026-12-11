@@ -220,6 +220,11 @@ export const mockChatService: ChatService = {
     return () => undefined;
   },
 
+  onRoomUpdated() {
+    // Mock rooms never change status while the app runs.
+    return () => undefined;
+  },
+
   onMessage(listener) {
     listeners.add(listener);
     return () => {

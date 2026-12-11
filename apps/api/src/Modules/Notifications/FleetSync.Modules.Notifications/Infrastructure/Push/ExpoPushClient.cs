@@ -7,10 +7,22 @@ using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Notifications.Infrastructure.Push;
 
-/// <summary>Sends pushes; returns the tokens Expo says are no longer registered. Never throws for delivery problems.</summary>
+/// <summary>Talks to Expo's push service. Never throws for delivery problems.</summary>
 internal interface IExpoPushClient
 {
-    Task<IReadOnlyList<string>> SendAsync(IReadOnlyList<ExpoPushMessage> messages, CancellationToken cancellationToken);
+    /// <summary>Sends pushes: returns the tokens Expo already says are not registered, and a ticket per accepted push.</summary>
+    Task<ExpoSendResult> SendAsync(IReadOnlyList<ExpoPushMessage> messages, CancellationToken cancellationToken);
+
+    /// <summary>Reads the receipts of earlier tickets; returns the ticket ids whose receipt is DeviceNotRegistered.</summary>
+    Task<IReadOnlyList<string>> GetNotRegisteredReceiptsAsync(IReadOnlyList<string> ticketIds, CancellationToken cancellationToken);
+}
+
+/// <summary>An accepted push: Expo's ticket id and the phone it went to, so a later receipt can name the phone.</summary>
+internal sealed record PushTicket(string Id, string Token);
+
+internal sealed record ExpoSendResult(IReadOnlyList<string> NotRegistered, IReadOnlyList<PushTicket> Tickets)
+{
+    public static readonly ExpoSendResult None = new([], []);
 }
 
 /// <summary>One push to one phone, as Expo's send API expects it. Data carries the ids the app opens (plan §5).</summary>
@@ -40,94 +52,147 @@ internal sealed record ExpoPushMessage(string To, string Title, string Body, IRe
 }
 
 /// <summary>
-/// Expo push service client (typed HttpClient). At most <see cref="MaxBatchSize"/> messages per request, as Expo requires.
-/// shortcut: push tickets only; Expo receipts (checked ~15 min later, can also report DeviceNotRegistered) are left for KAN-350/351.
+/// Expo push service client (typed HttpClient). At most <see cref="MaxBatchSize"/> messages and
+/// <see cref="MaxReceiptBatchSize"/> receipt ids per request, as Expo requires. Receipts are read by <see cref="PushReceiptChecker"/>.
 /// </summary>
 internal sealed partial class ExpoPushClient(HttpClient http, IOptions<PushOptions> options, ILogger<ExpoPushClient> logger) : IExpoPushClient
 {
     public const int MaxBatchSize = 100;
 
+    public const int MaxReceiptBatchSize = 1000;
+
     public static readonly Uri SendUri = new("https://exp.host/--/api/v2/push/send");
+
+    public static readonly Uri ReceiptsUri = new("https://exp.host/--/api/v2/push/getReceipts");
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public async Task<IReadOnlyList<string>> SendAsync(IReadOnlyList<ExpoPushMessage> messages, CancellationToken cancellationToken)
+    public async Task<ExpoSendResult> SendAsync(IReadOnlyList<ExpoPushMessage> messages, CancellationToken cancellationToken)
     {
-        var settings = options.Value;
-        if (!settings.Enabled)
+        if (!options.Value.Enabled)
         {
             LogDisabled(messages.Count);
+            return ExpoSendResult.None;
+        }
+
+        var notRegistered = new List<string>();
+        var accepted = new List<PushTicket>();
+        foreach (var batch in messages.Chunk(MaxBatchSize))
+        {
+            var tickets = (await PostAsync<ExpoSendResponse>(SendUri, batch, batch.Length, cancellationToken))?.Data ?? [];
+
+            // Tickets come back in the order the messages were sent.
+            for (var i = 0; i < Math.Min(tickets.Count, batch.Length); i++)
+            {
+                if (tickets[i].Status != "error")
+                {
+                    if (tickets[i].Id is { } id)
+                    {
+                        accepted.Add(new PushTicket(id, batch[i].To));
+                    }
+
+                    continue;
+                }
+
+                // Only the error code is logged: Expo's message text contains the token.
+                var error = tickets[i].Details?.Error;
+                if (error == "DeviceNotRegistered")
+                {
+                    notRegistered.Add(batch[i].To);
+                }
+                else
+                {
+                    LogTicketError(error ?? "unknown");
+                }
+            }
+        }
+
+        return new ExpoSendResult(notRegistered, accepted);
+    }
+
+    public async Task<IReadOnlyList<string>> GetNotRegisteredReceiptsAsync(IReadOnlyList<string> ticketIds, CancellationToken cancellationToken)
+    {
+        if (!options.Value.Enabled)
+        {
             return [];
         }
 
         var notRegistered = new List<string>();
-        foreach (var batch in messages.Chunk(MaxBatchSize))
+        foreach (var batch in ticketIds.Chunk(MaxReceiptBatchSize))
         {
-            try
+            // A receipt not ready yet is simply missing from "data"; it is not asked for again (best effort).
+            var receipts = (await PostAsync<ExpoReceiptsResponse>(ReceiptsUri, new { ids = batch }, batch.Length, cancellationToken))?.Data ?? [];
+            foreach (var (id, receipt) in receipts)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, SendUri) { Content = JsonContent.Create(batch, options: Json) };
-                if (!string.IsNullOrWhiteSpace(settings.ExpoAccessToken))
+                if (receipt.Status != "error")
                 {
-                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ExpoAccessToken);
-                }
-
-                using var response = await http.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
-                {
-                    LogRequestFailed((int)response.StatusCode, batch.Length);
                     continue;
                 }
 
-                var tickets = (await response.Content.ReadFromJsonAsync<ExpoSendResponse>(Json, cancellationToken))?.Data ?? [];
-
-                // Tickets come back in the order the messages were sent.
-                for (var i = 0; i < Math.Min(tickets.Count, batch.Length); i++)
+                if (receipt.Details?.Error == "DeviceNotRegistered")
                 {
-                    if (tickets[i].Status != "error")
-                    {
-                        continue;
-                    }
-
-                    // Only the error code is logged: Expo's message text contains the token.
-                    var error = tickets[i].Details?.Error;
-                    if (error == "DeviceNotRegistered")
-                    {
-                        notRegistered.Add(batch[i].To);
-                    }
-                    else
-                    {
-                        LogTicketError(error ?? "unknown");
-                    }
+                    notRegistered.Add(id);
                 }
-            }
-            // A timeout is a TaskCanceledException too; only our own cancellation (shutdown) stops the loop.
-            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                LogBatchFailed(exception, batch.Length);
+                else
+                {
+                    LogTicketError(receipt.Details?.Error ?? "unknown");
+                }
             }
         }
 
         return notRegistered;
     }
 
+    /// <summary>One Expo request; null (logged) when it fails, so the caller carries on with the next batch.</summary>
+    private async Task<T?> PostAsync<T>(Uri uri, object body, int count, CancellationToken cancellationToken)
+        where T : class
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(body, options: Json) };
+            if (!string.IsNullOrWhiteSpace(options.Value.ExpoAccessToken))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.Value.ExpoAccessToken);
+            }
+
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                LogRequestFailed((int)response.StatusCode, count);
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<T>(Json, cancellationToken);
+        }
+        // A timeout is a TaskCanceledException too; only our own cancellation (shutdown) stops the caller.
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogBatchFailed(exception, count);
+            return null;
+        }
+    }
+
     private sealed record ExpoSendResponse(List<ExpoTicket>? Data);
 
-    private sealed record ExpoTicket(string? Status, ExpoTicketDetails? Details);
+    private sealed record ExpoReceiptsResponse(Dictionary<string, ExpoTicket>? Data);
+
+    /// <summary>A push ticket (with <see cref="Id"/>) or a receipt (same shape, no id).</summary>
+    private sealed record ExpoTicket(string? Status, string? Id, ExpoTicketDetails? Details);
 
     private sealed record ExpoTicketDetails(string? Error);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Push disabled (Push:Enabled = false): {Count} push(es) not sent.")]
     private partial void LogDisabled(int count);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Expo push request failed with HTTP {StatusCode}; {Count} push(es) not sent.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Expo request failed with HTTP {StatusCode} ({Count} push(es) or receipt(s)).")]
     private partial void LogRequestFailed(int statusCode, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Expo rejected a push: {Error}.")]
     private partial void LogTicketError(string error);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Expo push request failed; {Count} push(es) not sent.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Expo request failed ({Count} push(es) or receipt(s)).")]
     private partial void LogBatchFailed(Exception exception, int count);
 }

@@ -103,6 +103,45 @@ public sealed class ChatHubTests(AuthApiFactory factory)
         Assert.Empty(coordinator.Events);
     }
 
+    [Fact]
+    public async Task RoomUpdated_reaches_everyone_in_the_room_when_its_status_changes()
+    {
+        var o = await CreateOrderAsync(factory);
+        var other = await CreateOrderAsync(factory);
+        var listeners = new[]
+        {
+            await ConnectAsync(o.Coordinator), await ConnectAsync(o.Customer), await ConnectAsync(o.Driver), await ConnectAsync(o.Mechanic),
+        };
+        await using var outsider = await ConnectAsync(other.Driver);
+
+        await SetStatusAsync(factory, o.Number, "completed", "completed");
+
+        foreach (var listener in listeners)
+        {
+            var updated = await listener.NextAsync("RoomUpdated");
+            Assert.Equal(o.Number, updated.GetProperty("orderNumber").GetString());
+            Assert.Equal("completed", updated.GetProperty("orderStatus").GetString());
+            Assert.Equal("completed", updated.GetProperty("tripStatus").GetString());
+            Assert.True(updated.GetProperty("isReadOnly").GetBoolean());
+            await listener.DisposeAsync();
+        }
+
+        await Task.Delay(Quiet);
+        Assert.Empty(outsider.Events);
+    }
+
+    [Fact]
+    public async Task Saving_a_room_without_changes_sends_no_RoomUpdated()
+    {
+        var o = await CreateOrderAsync(factory);
+        await using var driver = await ConnectAsync(o.Driver);
+
+        await SetStatusAsync(factory, o.Number, "in-progress", "in-progress"); // the same as CreateOrderAsync
+
+        await Task.Delay(Quiet);
+        Assert.Empty(driver.Events);
+    }
+
     private Task<HubListener> ConnectAsync(ChatTestUser user) =>
         ConnectAsync(user.Client.DefaultRequestHeaders.Authorization!.Parameter);
 

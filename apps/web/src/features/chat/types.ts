@@ -70,4 +70,6 @@ export interface ChatService {
   markSeen(orderId: string, personId: string): Promise<void>
   /** Live new messages and status changes. Returns an unsubscribe function. */
   onMessage(listener: (event: ChatEvent) => void): () => void
+  /** A room's status or members changed (RoomUpdated); gets its order number. Returns an unsubscribe function. */
+  onRoomUpdated(listener: (orderId: string) => void): () => void
 }

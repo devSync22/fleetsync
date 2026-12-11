@@ -80,4 +80,6 @@ export interface ChatService {
   onMessage(listener: (message: Message) => void): () => void;
   /** The live connection came back after a drop; events may have been missed, so reload. Returns an unsubscribe function. */
   onReconnected(listener: () => void): () => void;
+  /** A room's status or members changed (e.g. it became read-only); gets the room id. Returns an unsubscribe function. */
+  onRoomUpdated(listener: (roomId: string) => void): () => void;
 }

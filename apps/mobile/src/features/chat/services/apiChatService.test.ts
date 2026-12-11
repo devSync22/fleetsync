@@ -58,7 +58,21 @@ beforeEach(async () => {
 });
 afterEach(() => apiChatService.disconnect());
 
+beforeEach(() => get.mockReset());
+
 describe('apiChatService', () => {
+  it('passes RoomUpdated on with the room id until unsubscribed', () => {
+    const listener = jest.fn();
+    const unsubscribe = apiChatService.onRoomUpdated(listener);
+
+    mockHub.handlers.get('RoomUpdated')?.({ orderNumber: 'ORD-1053', orderStatus: 'completed', tripStatus: 'completed', isReadOnly: true });
+    unsubscribe();
+    mockHub.handlers.get('RoomUpdated')?.({ orderNumber: 'ORD-1053', orderStatus: 'completed', tripStatus: 'completed', isReadOnly: true });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith('ORD-1053');
+  });
+
   it('connects to the hub with a fresh token and stops on disconnect', async () => {
     expect(mockHub.url).toBe('http://api.test/api/chat/hub');
     await expect(mockHub.tokenFactory?.()).resolves.toBe('token-1');
@@ -81,22 +95,22 @@ describe('apiChatService', () => {
             unreadCount: 2,
             threadUnread: { [COORDINATOR]: 2 },
             lastMessage: { participantId: COORDINATOR, senderId: COORDINATOR, senderName: 'Nimal Perera', text: 'Call me', sentAt: '2026-12-11T08:00:00Z' },
+            participants: [
+              { userId: COORDINATOR, name: 'Nimal Perera', role: 'coordinator' },
+              { userId: 'cus-1', name: 'Ruwani Fernando', role: 'customer' },
+            ],
           },
         ],
       },
     });
-    get.mockResolvedValueOnce({
-      data: [
-        { userId: COORDINATOR, name: 'Nimal Perera', role: 'coordinator', detail: 'Coordinator', phone: null },
-        { userId: 'cus-1', name: 'Ruwani Fernando', role: 'customer', detail: 'Customer', phone: null },
-      ],
-    });
 
     const [room] = await apiChatService.getRooms();
 
-    expect(get).toHaveBeenLastCalledWith('/chat/rooms/ORD-1053/participants');
+    // One request: participants come with the room list.
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith('/chat/rooms', { params: { pageSize: 100 } });
     expect(room).toMatchObject({ id: 'ORD-1053', tripId: 'TRP-2208', tripStatus: 'In progress', isReadOnly: false, unreadCount: 2 });
-    expect(room.participants.map((p) => p.name)).toEqual(['Nimal Perera']);
+    expect(room.participants).toEqual([{ id: COORDINATOR, name: 'Nimal Perera', role: 'coordinator', subtitle: 'Coordinator' }]);
     expect(room.lastMessage).toMatchObject({ senderId: COORDINATOR, text: 'Call me' });
   });
 

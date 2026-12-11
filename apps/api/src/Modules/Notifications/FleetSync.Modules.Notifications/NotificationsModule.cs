@@ -45,6 +45,9 @@ public static class NotificationsModule
         services.AddSingleton<PushQueue>();
         services.AddHttpClient<IExpoPushClient, ExpoPushClient>(http => http.Timeout = TimeSpan.FromSeconds(15));
         services.AddHostedService<PushDeliveryService>();
+        // One instance: the delivery worker adds tickets, the hosted loop checks their receipts ~15 minutes later.
+        services.AddSingleton<PushReceiptChecker>();
+        services.AddHostedService(sp => sp.GetRequiredService<PushReceiptChecker>());
 
         return services;
     }

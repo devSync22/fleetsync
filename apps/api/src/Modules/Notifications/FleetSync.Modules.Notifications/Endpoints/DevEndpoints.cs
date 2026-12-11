@@ -47,7 +47,8 @@ internal static class DevEndpoints
         NotificationType.ChatMessage => (
             "New message from Coordinator",
             "Please call me when you reach the warehouse.",
-            new NotificationData(ThreadId: Guid.NewGuid(), ParticipantId: Guid.NewGuid())),
+            // The dev chat sample room (POST /api/chat/dev/join), so the web bell and the app can open a real thread.
+            new NotificationData(OrderNumber: "ORD-DEV-1001", ThreadId: Guid.NewGuid(), ParticipantId: Guid.NewGuid())),
         _ => ($"Test notification ({type})", "Sent from the development test endpoint.", new NotificationData()),
     };
 }

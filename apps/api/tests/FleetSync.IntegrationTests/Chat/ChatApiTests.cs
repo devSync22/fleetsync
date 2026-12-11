@@ -2,11 +2,16 @@ using System.Net;
 using System.Net.Http.Json;
 using FleetSync.IntegrationTests.Auth;
 using FleetSync.Modules.Auth.Domain;
+using FleetSync.Modules.Chat.Application;
+using FleetSync.Modules.Chat.Application.Messages;
+using FleetSync.Modules.Chat.Application.Participants;
+using FleetSync.Modules.Chat.Application.Realtime;
 using FleetSync.Modules.Chat.Infrastructure.Persistence;
 using FleetSync.Modules.Notifications.Contracts;
 using FleetSync.Modules.Notifications.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using static FleetSync.IntegrationTests.Auth.AuthTestHelpers;
 using static FleetSync.IntegrationTests.Chat.ChatTestHelpers;
 
@@ -245,5 +250,99 @@ public sealed class ChatApiTests(AuthApiFactory factory)
         var found = await GetJsonAsync(second.Customer, $"/api/chat/rooms?search={second.Number.ToLowerInvariant()}");
         Assert.Equal(1, found.GetProperty("totalCount").GetInt32());
         Assert.Equal(0, (await GetJsonAsync(second.Customer, "/api/chat/rooms?search=no-such-order")).GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_resend_with_the_same_clientMessageId_creates_no_second_notification()
+    {
+        var o = await CreateOrderAsync(factory);
+        var clientMessageId = Guid.NewGuid();
+
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(o.Driver, o.Number, o.Coordinator.Id, "On my way", clientMessageId)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(o.Driver, o.Number, o.Coordinator.Id, "On my way", clientMessageId)).StatusCode);
+
+        Assert.Single(await NotificationsForAsync(o.Coordinator.Id));
+    }
+
+    [Fact]
+    public async Task A_long_message_is_cut_to_a_100_character_preview_in_the_notification()
+    {
+        var o = await CreateOrderAsync(factory);
+        var text = new string('a', 60) + " " + new string('b', 200);
+
+        await SendAsync(o.Coordinator, o.Number, o.Driver.Id, text);
+
+        var body = Assert.Single(await NotificationsForAsync(o.Driver.Id)).Body;
+        Assert.Equal(ChatService.NotificationBodyLength, body.Length);
+        Assert.Equal(text[..99] + "…", body);
+    }
+
+    [Fact]
+    public async Task A_recipient_with_chat_messages_switched_off_gets_no_notification()
+    {
+        var o = await CreateOrderAsync(factory);
+        var off = await o.Mechanic.Client.PutAsJsonAsync("/api/notifications/preferences", new { tripUpdates = true, chatMessages = false });
+        Assert.True(off.IsSuccessStatusCode);
+
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(o.Driver, o.Number, o.Mechanic.Id, "Brakes?")).StatusCode);
+
+        Assert.Empty(await NotificationsForAsync(o.Mechanic.Id));
+    }
+
+    [Fact]
+    public async Task A_failing_notification_never_fails_the_send()
+    {
+        var o = await CreateOrderAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var chat = new ChatService(
+            services.GetRequiredService<ChatDbContext>(),
+            services.GetRequiredService<IChatParticipantResolver>(),
+            new ThrowingNotificationSender(),
+            services.GetRequiredService<ChatEvents>(),
+            TimeProvider.System,
+            NullLogger<ChatService>.Instance);
+
+        var result = await chat.SendAsync(o.Driver.Id, o.Number, o.Coordinator.Id,
+            new SendChatMessageRequest(Guid.NewGuid(), "Still saved"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value.Created);
+        Assert.Equal("Still saved", result.Value.Message.Text);
+    }
+
+    [Fact]
+    public async Task The_room_list_includes_the_people_each_user_may_message()
+    {
+        var o = await CreateOrderAsync(factory);
+
+        var customerRoom = (await GetJsonAsync(o.Customer, "/api/chat/rooms")).GetProperty("items")[0];
+        var onlyCoordinator = Assert.Single(customerRoom.GetProperty("participants").EnumerateArray());
+        Assert.Equal(o.Coordinator.Id, onlyCoordinator.GetProperty("userId").GetGuid());
+        Assert.Equal(o.Coordinator.Name, onlyCoordinator.GetProperty("name").GetString());
+        Assert.Equal("coordinator", onlyCoordinator.GetProperty("role").GetString());
+        Assert.False(onlyCoordinator.TryGetProperty("phone", out _)); // phones stay on GET .../participants
+
+        var driverRoom = (await GetJsonAsync(o.Driver, "/api/chat/rooms")).GetProperty("items")[0];
+        Assert.Equal(
+            new[] { o.Coordinator.Id, o.Mechanic.Id }.Order(),
+            driverRoom.GetProperty("participants").EnumerateArray().Select(p => p.GetProperty("userId").GetGuid()).Order());
+
+        // GET /rooms/{orderNumber} (opened from a notification) carries them too.
+        var single = await GetJsonAsync(o.Driver, $"/api/chat/rooms/{o.Number}");
+        Assert.Equal(2, single.GetProperty("participants").GetArrayLength());
+    }
+
+    private async Task<List<Modules.Notifications.Domain.Notification>> NotificationsForAsync(Guid userId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Notifications
+            .Where(n => n.RecipientUserId == userId).ToListAsync();
+    }
+
+    private sealed class ThrowingNotificationSender : INotificationSender
+    {
+        public Task SendAsync(NotificationRequest request, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Notifications are down.");
     }
 }

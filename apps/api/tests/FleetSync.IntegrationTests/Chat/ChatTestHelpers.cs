@@ -64,7 +64,7 @@ internal static class ChatTestHelpers
 
     /// <summary>A new order with a coordinator (unless left out), customer, driver and mechanic.</summary>
     public static async Task<ChatTestOrder> CreateOrderAsync(
-        AuthApiFactory factory, string orderStatus = "confirmed", string? tripStatus = "in-progress", bool withCoordinator = true)
+        AuthApiFactory factory, string orderStatus = "in-progress", string? tripStatus = "in-progress", bool withCoordinator = true)
     {
         var order = new ChatTestOrder(
             $"ORD-T{Random.Shared.Next(100_000, 999_999)}",
@@ -84,7 +84,7 @@ internal static class ChatTestHelpers
             members.Add(new(order.Coordinator.Id, order.Coordinator.Name, ChatRole.Coordinator, "Coordinator", "077 444 4444"));
         }
 
-        Resolver(factory).Save(new ChatOrder(
+        await Resolver(factory).SaveAsync(new ChatOrder(
             Guid.NewGuid(), order.Number, Guid.NewGuid(), "TRP-T1", "Test Co", "Colombo 10 → Negombo", orderStatus, tripStatus, members));
         return order;
     }
@@ -94,7 +94,7 @@ internal static class ChatTestHelpers
     {
         var resolver = Resolver(factory);
         var order = (await resolver.FindOrderAsync(orderNumber, CancellationToken.None))!;
-        resolver.Save(order with { OrderStatus = orderStatus, TripStatus = tripStatus });
+        await resolver.SaveAsync(order with { OrderStatus = orderStatus, TripStatus = tripStatus });
     }
 
     public static Task<HttpResponseMessage> SendAsync(

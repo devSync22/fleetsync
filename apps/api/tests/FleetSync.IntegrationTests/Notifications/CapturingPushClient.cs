@@ -14,13 +14,17 @@ internal sealed class CapturingPushClient : IExpoPushClient
     /// <summary>Expo will answer DeviceNotRegistered for this token.</summary>
     public void MarkNotRegistered(string token) => _notRegistered[token] = true;
 
-    public Task<IReadOnlyList<string>> SendAsync(IReadOnlyList<ExpoPushMessage> messages, CancellationToken cancellationToken)
+    public Task<ExpoSendResult> SendAsync(IReadOnlyList<ExpoPushMessage> messages, CancellationToken cancellationToken)
     {
         foreach (var message in messages)
         {
             _sent.Enqueue(message);
         }
 
-        return Task.FromResult<IReadOnlyList<string>>(messages.Select(m => m.To).Where(_notRegistered.ContainsKey).ToList());
+        // No tickets: receipts are covered by the unit tests (PushReceiptCheckerTests).
+        return Task.FromResult(new ExpoSendResult(messages.Select(m => m.To).Where(_notRegistered.ContainsKey).ToList(), []));
     }
+
+    public Task<IReadOnlyList<string>> GetNotRegisteredReceiptsAsync(IReadOnlyList<string> ticketIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>([]);
 }

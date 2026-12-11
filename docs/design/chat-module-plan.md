@@ -111,6 +111,7 @@ Lists: `pageSize` default 20, max 100. Sending is rate-limited per user (propose
 | `unreadCount` | int | Across the user's threads in this room |
 | `threadUnread` | object | Unread per thread, keyed by participant id |
 | `lastMessage` | object? | `{ participantId, senderId, senderName, text, sentAt }` — latest in any of the user's threads |
+| `participants` | array | `{ userId, name, role }` — the people the user may message (same set as `/participants`, without `detail` and `phone`), so clients don't load participants per room (KAN-350) |
 
 **ChatParticipantResponse**: `{ userId, name, role, detail, phone? }`. `detail` is the line under the name
 ("Customer · Kandy Builders", "Driver · CP LF-2210", "Mechanic · MEC-009", "Coordinator"). `phone` is only sent to a
@@ -137,7 +138,12 @@ ADR-0003 rules out Supabase Realtime, so live updates use ASP.NET Core SignalR i
 | `RoomUpdated` | `{ orderNumber, orderStatus, tripStatus?, isReadOnly }` — also sent when the room's members change; the client reloads participants | Everyone in the room |
 
 A new message also creates a `chat-message` notification for the recipient (in-app + push, see the notifications
-plan). The mobile app skips showing it while that thread is on screen.
+plan): title "New message from <sender>", body the text cut to 100 characters, data `orderNumber` + `participantId`
+(the sender). Only for a newly stored message, never for a `clientMessageId` retry; a failure is logged and never fails
+the send. The mobile app skips showing it while that thread is on screen.
+
+`RoomUpdated` is sent after the room's status or members are saved. Until the real resolver exists that is the
+in-memory resolver's save (the dev join, and in Development `POST /api/chat/dev/rooms/{orderNumber}/status`).
 
 ## 6. Errors
 
