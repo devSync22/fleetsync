@@ -6,6 +6,10 @@
 // Tests never call the real API: the auth service is swapped for its in-memory test double
 // (mock accounts such as Kasun and Ishara, password MOCK_PASSWORD).
 jest.mock('@/features/auth/services/authApi', () => jest.requireActual('@/features/auth/mocks/authApiMock'));
+// Same for chat: the in-memory rooms and threads (Kasun, Ishara, Nimal) instead of the API and SignalR hub.
+jest.mock('@/features/chat/services/chatService', () => ({
+  chatService: jest.requireActual('@/features/chat/services/mockChatService').mockChatService,
+}));
 
 // In-memory secure storage, emptied before each test.
 const mockSecureStore = new Map<string, string>();
@@ -40,11 +44,11 @@ jest.mock('expo-notifications', () => ({
   setNotificationChannelAsync: jest.fn(async () => null),
   getPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
-  scheduleNotificationAsync: jest.fn(async () => 'notification-id'),
+  getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: 'ExponentPushToken[test]' })),
+  setBadgeCountAsync: jest.fn(async () => true),
   getLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponse: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
-  cancelAllScheduledNotificationsAsync: jest.fn(async () => undefined),
   dismissAllNotificationsAsync: jest.fn(async () => undefined),
 }));
 

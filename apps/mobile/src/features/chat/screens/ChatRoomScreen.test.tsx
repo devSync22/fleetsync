@@ -2,10 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { useLocalSearchParams } from 'expo-router';
 
 import { AuthProvider } from '@/contexts/AuthContext';
+import { ApiError } from '@/services/apiClient';
 import { DRIVER_EMAIL, saveSessionFor } from '@/testing/session';
 
 import { ChatProvider } from '../ChatProvider';
 import { MOCK_FAIL_TAG, mockRooms } from '../mocks/chatMocks';
+import { mockChatService } from '../services/mockChatService';
 import type { Participant } from '../types';
 import { ChatRoomScreen } from './ChatRoomScreen';
 
@@ -73,5 +75,15 @@ describe('Chat room', () => {
     } finally {
       room.members = members;
     }
+  });
+
+  it('explains a send the server refuses (chat.participant_not_allowed)', async () => {
+    jest
+      .spyOn(mockChatService, 'sendMessage')
+      .mockRejectedValueOnce(new ApiError('This person isn’t someone you can chat with on this order.', 403, 'chat.participant_not_allowed'));
+    await send('Are you at the depot?');
+
+    expect(await screen.findByText('This person isn’t someone you can chat with on this order.')).toBeOnTheScreen();
+    expect(screen.getByText('Not sent · Tap to retry')).toBeOnTheScreen();
   });
 });

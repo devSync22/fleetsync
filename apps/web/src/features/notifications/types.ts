@@ -4,11 +4,11 @@ export type NotificationKind =
   | 'new-order'
   | 'payment'
   | 'vehicle-issue'
-  | 'trip-update'
+  | 'trip-updated'
   | 'mail'
   | 'quotation'
   | 'trip-started'
-  | 'message'
+  | 'chat-message'
   | 'payment-received'
   | 'account-application'
   | 'profile-change'
@@ -28,6 +28,9 @@ export type AppNotification = {
   timeLabel: string
   group: 'today' | 'earlier'
   unread: boolean
-  /** Where clicking the notification takes the user. */
-  to: string
+  /** Where clicking the notification takes the user; null when the app has no page for it yet. */
+  to: string | null
 }
+
+/** One page of the bell: newest first, plus the unread count across all pages. */
+export type NotificationPage = { items: AppNotification[]; unreadCount: number }

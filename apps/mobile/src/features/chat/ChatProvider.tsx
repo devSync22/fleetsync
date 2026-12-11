@@ -56,9 +56,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       });
     // Any new message or status change updates unread counts and last messages.
     const unsubscribe = chatService.onMessage(() => setRequest({ quiet: true }));
+    // Back online after a drop: events may have been missed.
+    const unsubscribeReconnect = chatService.onReconnected(() => setRequest({ quiet: true }));
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeReconnect();
       setConnected(false);
       setRooms({ kind: 'loading' });
       chatService.disconnect();

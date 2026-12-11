@@ -39,11 +39,11 @@ const kindStyles: Record<NotificationKind, { icon: LucideIcon; chip: string }> =
   'new-order': { icon: FileText, chip: tone.brand },
   payment: { icon: CreditCard, chip: tone.success },
   'vehicle-issue': { icon: TriangleAlert, chip: tone.pending },
-  'trip-update': { icon: Package, chip: tone.info },
+  'trip-updated': { icon: Package, chip: tone.info },
   mail: { icon: Mail, chip: tone.neutral },
   quotation: { icon: FileText, chip: tone.brand },
   'trip-started': { icon: Truck, chip: tone.info },
-  message: { icon: MessageSquare, chip: tone.neutral },
+  'chat-message': { icon: MessageSquare, chip: tone.neutral },
   'payment-received': { icon: CircleCheck, chip: tone.success },
   'account-application': { icon: UserPlus, chip: tone.brand },
   'profile-change': { icon: Pencil, chip: tone.info },
@@ -56,13 +56,16 @@ const kindStyles: Record<NotificationKind, { icon: LucideIcon; chip: string }> =
   utilisation: { icon: ChartLine, chip: tone.success },
 }
 
+/** For a type the bell doesn't know yet (the API can add types before the web does). */
+const fallbackStyle = { icon: Bell, chip: tone.neutral }
+
 const groups = [
   { id: 'today', label: 'TODAY' },
   { id: 'earlier', label: 'EARLIER' },
 ] as const
 
 function NotificationRow({ item, onOpen }: { item: AppNotification; onOpen: (item: AppNotification) => void }) {
-  const { icon: Icon, chip } = kindStyles[item.kind]
+  const { icon: Icon, chip } = kindStyles[item.kind] ?? fallbackStyle
   return (
     <li>
       <button
@@ -94,10 +97,15 @@ function NotificationRow({ item, onOpen }: { item: AppNotification; onOpen: (ite
 }
 
 /** Top-bar bell with the Notifications panel (457:11263, 457:11636, 457:10753, 457:11995). */
-export function NotificationsBell({ role = 'coordinator' }: { role?: NotificationRole }) {
+export function NotificationsBell({ role }: { role: NotificationRole }) {
   const navigate = useNavigate()
-  const { state, retry, items, unreadCount, markAsRead, markAllAsRead } = useNotifications(role)
+  const { state, retry, reload, items, unreadCount, markAsRead, markAllAsRead } = useNotifications(role)
   const [open, setOpen] = useState(false)
+
+  function onOpenChange(next: boolean) {
+    setOpen(next)
+    if (next) reload()
+  }
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
 
   const shown = filter === 'unread' ? items.filter((n) => n.unread) : items
@@ -105,11 +113,11 @@ export function NotificationsBell({ role = 'coordinator' }: { role?: Notificatio
   const openItem = (item: AppNotification) => {
     if (item.unread) markAsRead([item.id])
     setOpen(false)
-    navigate(item.to)
+    if (item.to) navigate(item.to)
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"

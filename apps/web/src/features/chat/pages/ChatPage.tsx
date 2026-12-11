@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/contexts/AuthContext'
 import { Conversation } from '../components/Conversation'
 import { PeoplePanel } from '../components/PeoplePanel'
 import { RoomList } from '../components/RoomList'
@@ -13,16 +14,9 @@ import type { ChatViewer } from '../types'
 
 type ChatPageRole = 'coordinator' | 'customer'
 
-// TODO: read the signed-in user from AuthContext once sign-in exists
-const viewers: Record<ChatPageRole, { user: ChatViewer; description: string }> = {
-  coordinator: {
-    user: { id: 'co-nimal', role: 'coordinator' },
-    description: 'Every order has its own chat room. Pick an order, then the person you want to talk to.',
-  },
-  customer: {
-    user: { id: 'cu-dilini', role: 'customer' },
-    description: 'Each of your orders has its own chat room. Pick an order, then the person you want to talk to.',
-  },
+const descriptions: Record<ChatPageRole, string> = {
+  coordinator: 'Every order has its own chat room. Pick an order, then the person you want to talk to.',
+  customer: 'Each of your orders has its own chat room. Pick an order, then the person you want to talk to.',
 }
 
 const boxClass = 'flex h-[calc(100vh-232px)] min-h-[560px] overflow-hidden rounded-xl border bg-card'
@@ -30,15 +24,15 @@ const boxClass = 'flex h-[calc(100vh-232px)] min-h-[560px] overflow-hidden round
 /**
  * "Coordinator — Chat" (145:5122) and "Customer — Chat" (164:7038).
  * URL: /<role>/chat/:orderId?with=<personId>. The older ?order= and ?trip= links still open the right room.
- * Customer route, once a customer layout exists: { path: 'chat/:orderId?', element: <ChatPage viewer="customer" /> }
+ * The route sits behind RequireAuth for its role, so the signed-in user is the viewer.
  */
 export function ChatPage({ viewer = 'coordinator' }: { viewer?: ChatPageRole }) {
   const { orderId } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  // shortcut: dev-only `?as=customer` previews the customer view until /customer routes exist; remove then.
-  const previewAs = import.meta.env.DEV && searchParams.get('as') === 'customer' ? 'customer' : null
-  const { user, description } = viewers[previewAs ?? viewer]
+  const { user: authUser } = useAuth()
+  const user: ChatViewer = { id: authUser?.id ?? '', role: viewer }
+  const description = descriptions[viewer]
 
   const chat = useChat(user, {
     orderId: orderId ?? searchParams.get('order'),
@@ -49,7 +43,6 @@ export function ChatPage({ viewer = 'coordinator' }: { viewer?: ChatPageRole }) 
   function open(nextOrderId: string, withId?: string) {
     const query = new URLSearchParams()
     if (withId) query.set('with', withId)
-    if (previewAs) query.set('as', previewAs)
     const search = query.toString()
     navigate(`/${viewer}/chat/${nextOrderId}${search ? `?${search}` : ''}`)
   }
@@ -131,6 +124,7 @@ export function ChatPage({ viewer = 'coordinator' }: { viewer?: ChatPageRole }) 
             onRetryThread={chat.retryThread}
             onSend={chat.send}
             onRetrySend={chat.retrySend}
+            sendError={chat.sendError}
           />
         ) : (
           <div className="flex flex-1 items-center justify-center p-6 text-center text-[13px] text-muted-foreground">

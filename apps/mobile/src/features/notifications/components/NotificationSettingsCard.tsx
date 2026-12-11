@@ -17,7 +17,7 @@ const ROWS: { key: keyof NotificationPrefs; title: string; caption: string }[] =
  * (uppercase label, full-width rows with dividers).
  */
 export function NotificationSettingsCard() {
-  const { permission, prefs, setPref } = useNotifications();
+  const { permission, prefs, setPref, prefsError } = useNotifications();
 
   function openSettings() {
     Linking.openSettings().catch(() => undefined);
@@ -36,6 +36,11 @@ export function NotificationSettingsCard() {
             message="Turn them on in your phone’s settings to hear about new trips and messages."
           />
           <Button label="Open settings" variant="secondary" onPress={openSettings} />
+        </View>
+      ) : null}
+      {prefsError ? (
+        <View style={styles.blocked}>
+          <InfoBanner tone="danger" size="sm" title="Not saved" message={prefsError} />
         </View>
       ) : null}
       {ROWS.map((row, index) => (

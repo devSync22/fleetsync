@@ -1,169 +1,162 @@
-import { ApiError } from '@/services/apiClient'
-import { chatMessagesMock, chatPeopleMock, chatRoomsMock, type MockMessage, type MockRoom } from '../mocks/chatMock'
+import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr'
+import { statusMeta, type DomainStatus } from '@/components/shared/statusTones'
+import { apiClient, getFreshAccessToken } from '@/services/apiClient'
 import { canMessage } from '../permissions'
-import type { ChatEvent, ChatMessage, ChatPerson, ChatService, ChatViewer } from '../types'
+import type { ChatEvent, ChatMessage, ChatPerson, ChatRole, ChatRoom, ChatService, ChatViewer } from '../types'
 
 /*
- * Mocked until the chat API and SignalR hub exist. Swapping means one new ChatService here:
- *   getRooms / getParticipants / getThread → apiClient.get under /chat/rooms
- *   sendMessage / markSeen                 → hub.invoke('SendMessage' | 'MarkSeen', …)
- *   onMessage                              → hub.on('MessageReceived' | 'MessageSeen', …)
- * In dev, add `mock=empty`, `mock=error` or `mock=send-error` to the URL query to preview those states.
+ * Chat on the FleetSync API: REST under /api/chat for reads and writes, and the SignalR hub /api/chat/hub for
+ * live events (server → client only: MessageReceived, MessagesSeen). Tests use mocks/chatServiceMock.ts instead.
  */
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** ChatRoomResponse. */
+type ApiRoom = {
+  orderNumber: string
+  tripNumber: string | null
+  customerName: string
+  route: string
+  orderStatus: string
+  tripStatus: string | null
+  unreadCount: number
+  lastMessage: { participantId: string; senderId: string | null; senderName: string; text: string; sentAt: string } | null
+}
+/** ChatParticipantResponse. `phone` is only sent to a coordinator. */
+type ApiParticipant = { userId: string; name: string; role: ChatRole; detail: string; phone: string | null }
+/** ChatMessageResponse. `senderId` is null for trip events. */
+type ApiMessage = {
+  id: string
+  clientMessageId: string | null
+  senderId: string | null
+  text: string
+  sentAt: string
+  status: 'sent' | 'seen'
+}
+/** Hub events. `participantId` / `readerId` is the other person, from the receiver's side. */
+type MessageReceivedEvent = { orderNumber: string; participantId: string; message: ApiMessage }
+type MessagesSeenEvent = { orderNumber: string; readerId: string; messageIds: string[] }
 
-function scenario() {
-  return import.meta.env.DEV ? new URLSearchParams(window.location.search).get('mock') : null
+// shortcut: the latest 100 rooms / messages (the server's page maximum); add paging with `page` / `before=` when lists grow.
+const PAGE_SIZE = 100
+
+/** "Nimal Perera" → "NP". */
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).map((part, i, all) => (i === 0 || i === all.length - 1 ? part[0] : '')).join('').toUpperCase()
+
+const roomPath = (orderId: string) => `/chat/rooms/${encodeURIComponent(orderId)}`
+const threadPath = (orderId: string, personId: string) => `${roomPath(orderId)}/threads/${encodeURIComponent(personId)}`
+
+/** The trip's status once there is a trip, else the order's; a value the app doesn't know yet shows as Pending. */
+function statusOf(room: ApiRoom): DomainStatus {
+  const status = room.tripStatus ?? room.orderStatus
+  return status in statusMeta ? (status as DomainStatus) : 'pending'
 }
 
-// One shared store, so a message sent as the coordinator shows up for the customer too.
-const store: MockMessage[] = chatMessagesMock.map((m) => ({ ...m }))
-const listeners = new Set<{ viewerId: string; fn: (event: ChatEvent) => void }>()
-const autoReplied = new Set<string>()
-let nextId = 1
-
-const between = (m: MockMessage, a: string, b: string) => (m.senderId === a && m.toId === b) || (m.senderId === b && m.toId === a)
-const toMessage = (m: MockMessage): ChatMessage => ({ id: m.id, senderId: m.senderId, text: m.text, sentAt: m.sentAt, status: m.status })
-
-function emit(m: MockMessage) {
-  for (const l of listeners) {
-    if (l.viewerId === m.senderId) l.fn({ orderId: m.orderId, withId: m.toId, message: toMessage(m) })
-    else if (l.viewerId === m.toId) l.fn({ orderId: m.orderId, withId: m.senderId, message: toMessage(m) })
+function toRoom(room: ApiRoom): ChatRoom {
+  const last = room.lastMessage
+  return {
+    orderId: room.orderNumber,
+    tripId: room.tripNumber,
+    customerName: room.customerName,
+    route: room.route,
+    status: statusOf(room),
+    unread: room.unreadCount,
+    lastMessage: last && {
+      withId: last.participantId,
+      senderId: last.senderId ?? '',
+      senderName: last.senderName,
+      text: last.text,
+      sentAt: last.sentAt,
+    },
   }
 }
 
-// shortcut: fakes the other person (seen after 2 s, one reply per thread) so live updates can be tried; goes with the mock.
-function simulateOtherSide(sent: MockMessage) {
-  setTimeout(() => {
-    sent.status = 'seen'
-    emit(sent)
-  }, 2000)
-  const key = `${sent.orderId}:${sent.senderId}:${sent.toId}`
-  if (autoReplied.has(key)) return
-  autoReplied.add(key)
-  setTimeout(() => {
-    const reply: MockMessage = {
-      id: `mock-${nextId++}`,
-      orderId: sent.orderId,
-      senderId: sent.toId,
-      toId: sent.senderId,
-      text: 'Thanks, noted.',
-      sentAt: new Date().toISOString(),
-      status: 'sent',
-    }
-    store.push(reply)
-    emit(reply)
-  }, 4000)
+function toMessage(message: ApiMessage): ChatMessage {
+  return {
+    id: message.id,
+    clientMessageId: message.clientMessageId ?? undefined,
+    senderId: message.senderId ?? '',
+    text: message.text,
+    sentAt: message.sentAt,
+    status: message.status,
+  }
 }
 
-// Tests only: puts the shared mock store back to the seed data so each test starts fresh.
-export function resetChatMockForTests() {
-  store.splice(0, store.length, ...chatMessagesMock.map((m) => ({ ...m })))
-  listeners.clear()
-  autoReplied.clear()
-  nextId = 1
-}
+export function createChatService(viewer: ChatViewer): ChatService {
+  let connection: HubConnection | null = null
+  const listeners = new Set<(event: ChatEvent) => void>()
+  /** Messages seen so far by id, so a MessagesSeen event (ids only) can be passed on as full messages. */
+  const known = new Map<string, ChatEvent>()
 
-export function createMockChatService(viewer: ChatViewer): ChatService {
-  const myRooms = () => chatRoomsMock.filter((room) => room.memberIds.includes(viewer.id))
-
-  function findRoom(orderId: string) {
-    const room = myRooms().find((r) => r.orderId === orderId)
-    if (!room) throw new ApiError('This chat room doesn’t exist or you’re not in it.', 404)
-    return room
+  function remember(event: ChatEvent) {
+    known.set(event.message.id, event)
+    return event.message
   }
 
-  // Driver and mechanic only count once a trip exists; canMessage decides the rest.
-  function participants(room: MockRoom): ChatPerson[] {
-    return room.memberIds
-      .map((id) => chatPeopleMock[id])
-      .filter((p) => p.id !== viewer.id && canMessage(viewer.role, p.role))
-      .filter((p) => room.tripId !== null || (p.role !== 'driver' && p.role !== 'mechanic'))
-  }
-
-  function assertAllowed(room: MockRoom, personId: string) {
-    if (!participants(room).some((p) => p.id === personId)) {
-      throw new ApiError('You can’t message this person on this order.', 403)
-    }
+  function emit(event: ChatEvent) {
+    remember(event)
+    listeners.forEach((listener) => listener(event))
   }
 
   return {
+    async connect() {
+      const hub = new HubConnectionBuilder()
+        // The hub reads the token from ?access_token= (browsers can't set headers on WebSockets).
+        .withUrl(`${apiClient.defaults.baseURL}/chat/hub`, { accessTokenFactory: async () => (await getFreshAccessToken()) ?? '' })
+        .withAutomaticReconnect()
+        .build()
+      hub.on('MessageReceived', (event: MessageReceivedEvent) =>
+        emit({ orderId: event.orderNumber, withId: event.participantId, message: toMessage(event.message) }),
+      )
+      hub.on('MessagesSeen', (event: MessagesSeenEvent) => {
+        for (const id of event.messageIds) {
+          const seen = known.get(id)
+          if (seen) emit({ ...seen, message: { ...seen.message, status: 'seen' } })
+        }
+      })
+      connection = hub
+      // Live updates are extra: the page still works over REST if the hub can't connect.
+      await hub.start().catch(() => undefined)
+    },
+
+    disconnect() {
+      void connection?.stop()
+      connection = null
+      known.clear()
+    },
+
     async getRooms() {
-      await wait(400)
-      if (scenario() === 'error') {
-        throw new ApiError('Check your connection and try again. If it keeps happening, contact support.')
-      }
-      if (scenario() === 'empty') return []
-      return myRooms()
-        .map((room) => {
-          const ids = participants(room).map((p) => p.id)
-          const mine = store.filter((m) => m.orderId === room.orderId && ids.some((id) => between(m, viewer.id, id)))
-          const last = mine.reduce<MockMessage | null>((a, b) => (!a || b.sentAt > a.sentAt ? b : a), null)
-          return {
-            orderId: room.orderId,
-            tripId: room.tripId,
-            customerName: room.customerName,
-            route: room.route,
-            status: room.status,
-            statusNote: room.statusNote,
-            unread: mine.filter((m) => m.toId === viewer.id && m.status !== 'seen').length,
-            lastMessage: last && {
-              withId: last.senderId === viewer.id ? last.toId : last.senderId,
-              senderId: last.senderId,
-              senderName: chatPeopleMock[last.senderId].name,
-              text: last.text,
-              sentAt: last.sentAt,
-            },
-          }
-        })
-        .sort((a, b) => (b.lastMessage?.sentAt ?? '').localeCompare(a.lastMessage?.sentAt ?? ''))
+      const { data } = await apiClient.get<{ items: ApiRoom[] }>('/chat/rooms', { params: { pageSize: PAGE_SIZE } })
+      return data.items.map(toRoom)
     },
 
     async getParticipants(orderId) {
-      await wait(150)
-      return participants(findRoom(orderId))
+      const { data } = await apiClient.get<ApiParticipant[]>(`${roomPath(orderId)}/participants`)
+      // The server already filters; the app's rule is kept as a second check.
+      return data
+        .filter((p) => canMessage(viewer.role, p.role))
+        .map((p): ChatPerson => ({ id: p.userId, role: p.role, name: p.name, initials: initialsOf(p.name), detail: p.detail, phone: p.phone }))
     },
 
     async getThread(orderId, personId) {
-      await wait(250)
-      assertAllowed(findRoom(orderId), personId)
-      return store
-        .filter((m) => m.orderId === orderId && between(m, viewer.id, personId))
-        .sort((a, b) => a.sentAt.localeCompare(b.sentAt))
-        .map(toMessage)
+      const { data } = await apiClient.get<{ items: ApiMessage[] }>(`${threadPath(orderId, personId)}/messages`, {
+        params: { pageSize: PAGE_SIZE },
+      })
+      return data.items.map((m) => remember({ orderId, withId: personId, message: toMessage(m) }))
     },
 
-    async sendMessage(orderId, personId, text) {
-      await wait(300)
-      assertAllowed(findRoom(orderId), personId)
-      if (!text.trim()) throw new ApiError('Write a message before sending.', 400)
-      if (scenario() === 'send-error') throw new ApiError('Message not sent. Check your connection and try again.')
-      const sent: MockMessage = {
-        id: `mock-${nextId++}`,
-        orderId,
-        senderId: viewer.id,
-        toId: personId,
+    async sendMessage(orderId, personId, text, clientMessageId) {
+      // 201 new, or 200 with the stored message when this clientMessageId was already used (a safe retry).
+      const { data } = await apiClient.post<ApiMessage>(`${threadPath(orderId, personId)}/messages`, {
+        clientMessageId,
         text: text.trim(),
-        sentAt: new Date().toISOString(),
-        status: 'sent',
-      }
-      store.push(sent)
-      simulateOtherSide(sent)
-      return toMessage(sent)
+      })
+      return remember({ orderId, withId: personId, message: toMessage(data) })
     },
 
     async markSeen(orderId, personId) {
-      for (const m of store) {
-        if (m.orderId === orderId && m.senderId === personId && m.toId === viewer.id && m.status !== 'seen') {
-          m.status = 'seen'
-          emit(m)
-        }
-      }
+      await apiClient.post(`${threadPath(orderId, personId)}/seen`)
     },
 
-    onMessage(fn) {
-      const listener = { viewerId: viewer.id, fn }
+    onMessage(listener) {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
