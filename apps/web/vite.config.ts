@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: env.API_PROXY_TARGET ?? 'http://localhost:5215',
           changeOrigin: true,
+          // The chat hub (/api/chat/hub) upgrades to a WebSocket.
+          ws: true,
         },
       },
     },

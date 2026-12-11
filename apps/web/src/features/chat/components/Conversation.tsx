@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { Banner } from '@/components/shared/Banner'
 import { InitialsAvatar } from '@/components/shared/InitialsAvatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -19,6 +20,8 @@ type ConversationProps = {
   onRetryThread: () => void
   onSend: (text: string) => void
   onRetrySend: (message: ChatMessage) => void
+  /** Why the server refused the last send (person not allowed, chat closed, no coordinator yet). */
+  sendError?: string | null
 }
 
 function subtitleOf(room: ChatRoom, person: ChatPerson) {
@@ -33,7 +36,7 @@ function subtitleOf(room: ChatRoom, person: ChatPerson) {
 
 /** Right-hand column: the 1-to-1 conversation between the signed-in user and one person on the order. */
 export function Conversation(props: ConversationProps) {
-  const { room, person, people, onSelectPerson, viewer, thread, onRetryThread, onSend, onRetrySend } = props
+  const { room, person, people, onSelectPerson, viewer, thread, onRetryThread, onSend, onRetrySend, sendError } = props
   const messages = thread.status === 'success' ? thread.data : []
   const firstName = person.name.split(' ')[0]
   const [draft, setDraft] = useState('')
@@ -151,6 +154,8 @@ export function Conversation(props: ConversationProps) {
           })}
         </div>
       </div>
+
+      {sendError && <Banner tone="danger" title="Message not sent" message={sendError} className="mx-5 mb-3" />}
 
       {/* File sending isn't part of KAN-340, so the frame's paperclip is left out. */}
       <form onSubmit={submit} className="flex items-center gap-2.5 border-t px-5 py-3.5">

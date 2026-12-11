@@ -106,6 +106,7 @@ export const router = createBrowserRouter([
           { path: 'quotations/:orderId', element: <FareQuotationPage /> },
           { path: 'payments', element: <PaymentHistoryPage /> },
           { path: 'payments/:paymentId', element: <PaymentResultPage /> },
+          { path: 'chat/:orderId?', element: <ChatPage viewer="customer" /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
