@@ -52,8 +52,11 @@ public static class TripsModule
         services.AddScoped<TripTransactions>();
         services.AddScoped<TripEventPublisher>();
         services.AddScoped<TripBookings>();
-        services.AddScoped<TripAssignedNotifier>();
+        services.AddScoped<AssignmentChecker>();
+        services.AddScoped<TripNotifier>();
         services.AddScoped<TripCreationService>();
+        services.AddScoped<TripQueryService>();
+        services.AddScoped<TripChangeService>();
 
         return services;
     }
@@ -66,6 +69,7 @@ public static class TripsModule
             .RequireAuthorization(FleetSyncPolicies.RequireOperations);
 
         coordinator.MapTripCreationEndpoints();
+        coordinator.MapTripManagementEndpoints();
 
         return endpoints;
     }
