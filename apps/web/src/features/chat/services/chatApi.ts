@@ -6,7 +6,7 @@ import type { ChatEvent, ChatMessage, ChatPerson, ChatRole, ChatRoom, ChatServic
 
 /*
  * Chat on the FleetSync API: REST under /api/chat for reads and writes, and the SignalR hub /api/chat/hub for
- * live events (server → client only: MessageReceived, MessagesSeen). Tests use mocks/chatServiceMock.ts instead.
+ * live events (server → client only: MessageReceived, MessagesSeen, RoomUpdated). Tests use mocks/chatServiceMock.ts instead.
  */
 
 /** ChatRoomResponse. */
@@ -34,6 +34,7 @@ type ApiMessage = {
 /** Hub events. `participantId` / `readerId` is the other person, from the receiver's side. */
 type MessageReceivedEvent = { orderNumber: string; participantId: string; message: ApiMessage }
 type MessagesSeenEvent = { orderNumber: string; readerId: string; messageIds: string[] }
+type RoomUpdatedEvent = { orderNumber: string }
 
 // shortcut: the latest 100 rooms / messages (the server's page maximum); add paging with `page` / `before=` when lists grow.
 const PAGE_SIZE = 100
@@ -83,6 +84,7 @@ function toMessage(message: ApiMessage): ChatMessage {
 export function createChatService(viewer: ChatViewer): ChatService {
   let connection: HubConnection | null = null
   const listeners = new Set<(event: ChatEvent) => void>()
+  const roomListeners = new Set<(orderId: string) => void>()
   /** Messages seen so far by id, so a MessagesSeen event (ids only) can be passed on as full messages. */
   const known = new Map<string, ChatEvent>()
 
@@ -112,6 +114,7 @@ export function createChatService(viewer: ChatViewer): ChatService {
           if (seen) emit({ ...seen, message: { ...seen.message, status: 'seen' } })
         }
       })
+      hub.on('RoomUpdated', (event: RoomUpdatedEvent) => roomListeners.forEach((listener) => listener(event.orderNumber)))
       connection = hub
       // Live updates are extra: the page still works over REST if the hub can't connect.
       await hub.start().catch(() => undefined)
@@ -160,6 +163,13 @@ export function createChatService(viewer: ChatViewer): ChatService {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
+      }
+    },
+
+    onRoomUpdated(listener) {
+      roomListeners.add(listener)
+      return () => {
+        roomListeners.delete(listener)
       }
     },
   }

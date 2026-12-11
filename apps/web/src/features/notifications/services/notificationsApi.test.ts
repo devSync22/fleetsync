@@ -49,6 +49,10 @@ describe('notificationsApi', () => {
     expect(linkFor('trip-updated', { orderNumber: 'ORD-1040', tripNumber: 'TRP-2201' }, 'customer')).toBe('/customer/orders/ORD-1040')
     expect(linkFor('quotation', { orderNumber: 'ORD-1049' }, 'customer')).toBe('/customer/quotations/ORD-1049')
     expect(linkFor('chat-message', { orderNumber: 'ORD-1053' }, 'admin')).toBeNull()
+    // Chat: both chat roles land on their own chat route, in the sender's thread.
+    expect(linkFor('chat-message', { orderNumber: 'ORD-DEV-1001', participantId: 'p-2' }, 'customer')).toBe('/customer/chat/ORD-DEV-1001?with=p-2')
+    expect(linkFor('chat-message', { orderNumber: 'ORD-DEV-1001' }, 'coordinator')).toBe('/coordinator/chat/ORD-DEV-1001')
+    expect(linkFor('chat-message', { participantId: 'p-2' }, 'coordinator')).toBeNull()
     expect(linkFor('utilisation', {}, 'owner')).toBeNull()
   })
 

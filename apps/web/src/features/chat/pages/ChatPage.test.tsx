@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatPeopleMock, chatRoomsMock } from '../mocks/chatMock'
-import { createMockChatService, resetChatMockForTests } from '../mocks/chatServiceMock'
+import { createMockChatService, resetChatMockForTests, updateRoomStatusForTests } from '../mocks/chatServiceMock'
 import { ApiError } from '@/services/apiClient'
 import { ChatPage } from './ChatPage'
 
@@ -183,4 +183,13 @@ describe('ChatPage', () => {
     expect(await screen.findByText('This order is finished, so the chat is read-only.')).toBeInTheDocument()
     expect(screen.getByText(/Not sent/)).toBeInTheDocument()
   })
-});
+
+  it('shows a room’s new status live when RoomUpdated arrives', async () => {
+    renderChat('coordinator', '/coordinator/chat/ORD-1041')
+    expect(await roomButton('ORD-1041')).toHaveTextContent('In progress')
+
+    updateRoomStatusForTests('ORD-1041', 'completed')
+
+    await waitFor(async () => expect(await roomButton('ORD-1041')).toHaveTextContent('Completed'))
+  })
+})

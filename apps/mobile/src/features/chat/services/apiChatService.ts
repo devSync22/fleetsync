@@ -8,7 +8,7 @@ import type { ChatRole, ChatRoom, ChatService, ChatUser, Message, Participant } 
 
 /**
  * The chat service on the FleetSync API: REST under /api/chat for reads and writes, and the SignalR hub
- * /api/chat/hub for live events (server → client only: MessageReceived, MessagesSeen).
+ * /api/chat/hub for live events (server → client only: MessageReceived, MessagesSeen, RoomUpdated).
  *
  * Thread ids: the app uses `<orderNumber>:<otherPersonId>` instead of the server's thread id, because an empty
  * thread has no server id yet and every event names the other person anyway.
@@ -25,9 +25,11 @@ type ApiRoom = {
   unreadCount: number;
   threadUnread: Record<string, number>;
   lastMessage: { senderId: string | null; text: string; sentAt: string } | null;
+  /** The people the user may message (ChatRoomParticipant), embedded so no per-room participants call is needed. */
+  participants: ApiParticipant[];
 };
-/** ChatParticipantResponse. */
-type ApiParticipant = { userId: string; name: string; role: ChatRole; detail: string };
+/** ChatRoomParticipant. */
+type ApiParticipant = { userId: string; name: string; role: ChatRole };
 /** ChatMessageResponse. `senderId` is null for trip events. */
 type ApiMessage = {
   id: string;
@@ -42,6 +44,8 @@ type ApiMessage = {
 /** Hub events. `participantId` / `readerId` is the other person, from the receiver's side. */
 type MessageReceivedEvent = { participantId: string; message: ApiMessage };
 type MessagesSeenEvent = { messageIds: string[] };
+/** The room's status or members changed; the room list is reloaded to pick up both. */
+type RoomUpdatedEvent = { orderNumber: string };
 
 const TRIP_STATUSES: Record<string, TripStatus> = {
   draft: 'Assigned',
@@ -64,6 +68,14 @@ let connection: HubConnection | null = null;
 const known = new Map<string, Message>();
 const messageListeners = new Set<(message: Message) => void>();
 const reconnectListeners = new Set<() => void>();
+const roomListeners = new Set<(roomId: string) => void>();
+
+const ROLE_LABELS: Record<ChatRole, string> = {
+  coordinator: 'Coordinator',
+  customer: 'Customer',
+  driver: 'Driver',
+  mechanic: 'Mechanic',
+};
 
 function toMessage(message: ApiMessage, otherId: string): Message {
   const mapped: Message = {
@@ -90,16 +102,15 @@ function signedIn(): ChatUser {
   return user;
 }
 
-async function getParticipants(orderNumber: string): Promise<Participant[]> {
+function toParticipants(people: ApiParticipant[]): Participant[] {
   const { role } = signedIn();
-  const { data } = await apiClient.get<ApiParticipant[]>(`/chat/rooms/${encodeURIComponent(orderNumber)}/participants`);
   // The server already filters; the app's rule is kept as a second check.
-  return data
+  return people
     .filter((person) => canMessage(role, person.role))
-    .map((person) => ({ id: person.userId, name: person.name, role: person.role, subtitle: person.detail }));
+    .map((person) => ({ id: person.userId, name: person.name, role: person.role, subtitle: ROLE_LABELS[person.role] }));
 }
 
-function toRoom(room: ApiRoom, participants: Participant[]): ChatRoom {
+function toRoom(room: ApiRoom): ChatRoom {
   const last = room.lastMessage;
   return {
     id: room.orderNumber,
@@ -109,7 +120,7 @@ function toRoom(room: ApiRoom, participants: Participant[]): ChatRoom {
     route: room.route,
     tripStatus: TRIP_STATUSES[room.tripStatus ?? ''] ?? 'Assigned',
     isReadOnly: room.isReadOnly,
-    participants,
+    participants: toParticipants(room.participants),
     unreadCount: room.unreadCount,
     threadUnread: room.threadUnread,
     // The list only needs who sent it, the text and the time.
@@ -144,6 +155,7 @@ export const apiChatService: ChatService = {
         emit(seen);
       }
     });
+    hub.on('RoomUpdated', (event: RoomUpdatedEvent) => roomListeners.forEach((listener) => listener(event.orderNumber)));
     hub.onreconnected(() => reconnectListeners.forEach((listener) => listener()));
     connection = hub;
     try {
@@ -163,8 +175,7 @@ export const apiChatService: ChatService = {
   async getRooms() {
     signedIn();
     const { data } = await apiClient.get<{ items: ApiRoom[] }>('/chat/rooms', { params: { pageSize: PAGE_SIZE } });
-    // shortcut: one participants request per room (N+1); fine for a driver's few rooms, ask the API to embed them if lists grow.
-    return Promise.all(data.items.map(async (room) => toRoom(room, await getParticipants(room.orderNumber))));
+    return data.items.map(toRoom);
   },
 
   async getThread(roomId, participantId) {
@@ -201,6 +212,13 @@ export const apiChatService: ChatService = {
     reconnectListeners.add(listener);
     return () => {
       reconnectListeners.delete(listener);
+    };
+  },
+
+  onRoomUpdated(listener) {
+    roomListeners.add(listener);
+    return () => {
+      roomListeners.delete(listener);
     };
   },
 };

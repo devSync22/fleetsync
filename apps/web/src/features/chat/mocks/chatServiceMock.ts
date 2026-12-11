@@ -1,6 +1,7 @@
 import { ApiError } from '@/services/apiClient'
 import { chatMessagesMock, chatPeopleMock, chatRoomsMock, type MockMessage, type MockRoom } from './chatMock'
 import { canMessage } from '../permissions'
+import type { DomainStatus } from '@/components/shared/statusTones'
 import type { ChatEvent, ChatMessage, ChatPerson, ChatService, ChatViewer } from '../types'
 
 /*
@@ -19,6 +20,9 @@ function scenario() {
 const store: MockMessage[] = chatMessagesMock.map((m) => ({ ...m }))
 const listeners = new Set<{ viewerId: string; fn: (event: ChatEvent) => void }>()
 const autoReplied = new Set<string>()
+const roomListeners = new Set<(orderId: string) => void>()
+/** Room statuses changed by updateRoomStatusForTests (the seed data stays untouched). */
+const statusOverrides = new Map<string, DomainStatus>()
 let nextId = 1
 
 const between = (m: MockMessage, a: string, b: string) => (m.senderId === a && m.toId === b) || (m.senderId === b && m.toId === a)
@@ -67,7 +71,15 @@ export function resetChatMockForTests() {
   store.splice(0, store.length, ...chatMessagesMock.map((m) => ({ ...m })))
   listeners.clear()
   autoReplied.clear()
+  roomListeners.clear()
+  statusOverrides.clear()
   nextId = 1
+}
+
+// Tests only: the server changed a room's status, then sent RoomUpdated.
+export function updateRoomStatusForTests(orderId: string, status: DomainStatus) {
+  statusOverrides.set(orderId, status)
+  roomListeners.forEach((listener) => listener(orderId))
 }
 
 export function createMockChatService(viewer: ChatViewer): ChatService {
@@ -114,7 +126,7 @@ export function createMockChatService(viewer: ChatViewer): ChatService {
             tripId: room.tripId,
             customerName: room.customerName,
             route: room.route,
-            status: room.status,
+            status: statusOverrides.get(room.orderId) ?? room.status,
             statusNote: room.statusNote,
             unread: mine.filter((m) => m.toId === viewer.id && m.status !== 'seen').length,
             lastMessage: last && {
@@ -177,6 +189,13 @@ export function createMockChatService(viewer: ChatViewer): ChatService {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
+      }
+    },
+
+    onRoomUpdated(fn) {
+      roomListeners.add(fn)
+      return () => {
+        roomListeners.delete(fn)
       }
     },
   }

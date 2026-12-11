@@ -28,13 +28,13 @@ public sealed class ChatRulesTests
     [Theory]
     [InlineData("pending-review", null, false)]
     [InlineData("quoted", null, false)]
-    [InlineData("confirmed", "in-progress", false)]
+    [InlineData("in-progress", "in-progress", false)]
     [InlineData("completed", null, true)]
     [InlineData("cancelled", null, true)]
     [InlineData("declined", null, true)]
     [InlineData("quotation-expired", null, true)]
-    [InlineData("confirmed", "completed", true)]
-    [InlineData("confirmed", "cancelled", true)]
+    [InlineData("in-progress", "completed", true)]
+    [InlineData("trip-scheduled", "cancelled", true)]
     public void IsReadOnly_when_the_order_or_trip_is_closed(string orderStatus, string? tripStatus, bool readOnly) =>
         Assert.Equal(readOnly, ChatRules.IsReadOnly(orderStatus, tripStatus));
 

@@ -31,9 +31,11 @@ public sealed class ExpoPushClientTests
             """{ "status": "error", "message": "\"token-1\" is not a registered push notification recipient", "details": { "error": "DeviceNotRegistered" } }""",
             """{ "status": "error", "message": "too big", "details": { "error": "MessageTooBig" } }"""));
 
-        var notRegistered = await Client(handler).SendAsync(Messages(3), CancellationToken.None);
+        var result = await Client(handler).SendAsync(Messages(3), CancellationToken.None);
 
-        Assert.Equal(["token-1"], notRegistered);
+        Assert.Equal(["token-1"], result.NotRegistered);
+        // Only accepted pushes get a ticket to check later.
+        Assert.Equal([new PushTicket("1", "token-0")], result.Tickets);
     }
 
     [Fact]
@@ -44,7 +46,7 @@ public sealed class ExpoPushClientTests
             ? Tickets("""{ "status": "error", "details": { "error": "DeviceNotRegistered" } }""")
             : Tickets());
 
-        var notRegistered = await Client(handler).SendAsync(Messages(150), CancellationToken.None);
+        var notRegistered = (await Client(handler).SendAsync(Messages(150), CancellationToken.None)).NotRegistered;
 
         Assert.Equal(["token-100"], notRegistered);
     }
@@ -56,7 +58,7 @@ public sealed class ExpoPushClientTests
             ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
             : Tickets("""{ "status": "error", "details": { "error": "DeviceNotRegistered" } }"""));
 
-        var notRegistered = await Client(handler).SendAsync(Messages(101), CancellationToken.None);
+        var notRegistered = (await Client(handler).SendAsync(Messages(101), CancellationToken.None)).NotRegistered;
 
         Assert.Equal(2, handler.Requests.Count);
         Assert.Equal(["token-100"], notRegistered);
@@ -68,8 +70,10 @@ public sealed class ExpoPushClientTests
         var throwing = new FakeExpoHandler(_ => throw new HttpRequestException("network down"));
         var garbage = new FakeExpoHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>") });
 
-        Assert.Empty(await Client(throwing).SendAsync(Messages(1), CancellationToken.None));
-        Assert.Empty(await Client(garbage).SendAsync(Messages(1), CancellationToken.None));
+        Assert.Empty((await Client(throwing).SendAsync(Messages(1), CancellationToken.None)).NotRegistered);
+        Assert.Empty((await Client(garbage).SendAsync(Messages(1), CancellationToken.None)).NotRegistered);
+        Assert.Empty(await Client(throwing).GetNotRegisteredReceiptsAsync(["t1"], CancellationToken.None));
+        Assert.Empty(await Client(garbage).GetNotRegisteredReceiptsAsync(["t1"], CancellationToken.None));
     }
 
     [Fact]
@@ -90,7 +94,8 @@ public sealed class ExpoPushClientTests
     {
         var handler = new FakeExpoHandler();
 
-        Assert.Empty(await Client(handler, enabled: false).SendAsync(Messages(5), CancellationToken.None));
+        Assert.Empty((await Client(handler, enabled: false).SendAsync(Messages(5), CancellationToken.None)).Tickets);
+        Assert.Empty(await Client(handler, enabled: false).GetNotRegisteredReceiptsAsync(["t1"], CancellationToken.None));
         Assert.Empty(handler.Requests);
     }
 
@@ -118,6 +123,24 @@ public sealed class ExpoPushClientTests
         Assert.False(data.TryGetProperty("tripId", out _));
     }
 
+    [Fact]
+    public async Task Receipts_return_only_the_DeviceNotRegistered_ticket_ids_and_ask_for_at_most_1000_ids()
+    {
+        var handler = new FakeExpoHandler(_ => Json("""
+            { "data": {
+                "ok-1": { "status": "ok" },
+                "gone-1": { "status": "error", "message": "not registered", "details": { "error": "DeviceNotRegistered" } },
+                "big-1": { "status": "error", "details": { "error": "MessageTooBig" } } } }
+            """));
+        var ids = Enumerable.Range(0, 1500).Select(i => $"id-{i}").ToList();
+
+        var notRegistered = await Client(handler).GetNotRegisteredReceiptsAsync(ids, CancellationToken.None);
+
+        Assert.Equal(["gone-1", "gone-1"], notRegistered); // same fake answer for both requests
+        Assert.All(handler.Requests, r => Assert.Equal(ExpoPushClient.ReceiptsUri, r.Uri));
+        Assert.Equal([1000, 500], handler.Requests.Select(r => r.Body.GetProperty("ids").GetArrayLength()));
+    }
+
     // ---- Helpers -----------------------------------------------------------------------------------------------
 
     private static ExpoPushClient Client(FakeExpoHandler handler, bool enabled = true, string? accessToken = null) =>
@@ -130,8 +153,10 @@ public sealed class ExpoPushClientTests
             .Select(i => new ExpoPushMessage($"token-{i}", "Title", "Body", new Dictionary<string, object?>()))
             .ToList();
 
-    private static HttpResponseMessage Tickets(params string[] tickets) =>
-        new(HttpStatusCode.OK) { Content = new StringContent($$"""{ "data": [{{string.Join(",", tickets)}}] }""", Encoding.UTF8, "application/json") };
+    private static HttpResponseMessage Tickets(params string[] tickets) => Json($$"""{ "data": [{{string.Join(",", tickets)}}] }""");
+
+    private static HttpResponseMessage Json(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
     private sealed record RecordedRequest(HttpMethod Method, Uri? Uri, string? Authorization, JsonElement Body);
 

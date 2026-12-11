@@ -58,10 +58,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const unsubscribe = chatService.onMessage(() => setRequest({ quiet: true }));
     // Back online after a drop: events may have been missed.
     const unsubscribeReconnect = chatService.onReconnected(() => setRequest({ quiet: true }));
+    // A room closed or its people changed: the reload updates isReadOnly and participants on open screens too.
+    const unsubscribeRoom = chatService.onRoomUpdated(() => setRequest({ quiet: true }));
     return () => {
       cancelled = true;
       unsubscribe();
       unsubscribeReconnect();
+      unsubscribeRoom();
       setConnected(false);
       setRooms({ kind: 'loading' });
       chatService.disconnect();
