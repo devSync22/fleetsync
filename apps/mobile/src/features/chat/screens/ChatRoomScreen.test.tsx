@@ -1,11 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useLocalSearchParams } from 'expo-router';
 
 import { AuthProvider } from '@/contexts/AuthContext';
+import { ApiError } from '@/services/apiClient';
 import { DRIVER_EMAIL, saveSessionFor } from '@/testing/session';
 
 import { ChatProvider } from '../ChatProvider';
 import { MOCK_FAIL_TAG, mockRooms } from '../mocks/chatMocks';
+import { mockChatService } from '../services/mockChatService';
 import type { Participant } from '../types';
 import { ChatRoomScreen } from './ChatRoomScreen';
 
@@ -73,5 +75,37 @@ describe('Chat room', () => {
     } finally {
       room.members = members;
     }
+  });
+
+  it('explains a send the server refuses (chat.participant_not_allowed)', async () => {
+    jest
+      .spyOn(mockChatService, 'sendMessage')
+      .mockRejectedValueOnce(new ApiError('This person isn’t someone you can chat with on this order.', 403, 'chat.participant_not_allowed'));
+    await send('Are you at the depot?');
+
+    expect(await screen.findByText('This person isn’t someone you can chat with on this order.')).toBeOnTheScreen();
+    expect(screen.getByText('Not sent · Tap to retry')).toBeOnTheScreen();
+  });
+
+  it('turns read-only without a reload when RoomUpdated says the room closed', async () => {
+    let roomUpdated: ((roomId: string) => void) | undefined;
+    jest.spyOn(mockChatService, 'onRoomUpdated').mockImplementation((listener) => {
+      roomUpdated = listener;
+      return () => undefined;
+    });
+    await renderChatRoom();
+    expect(screen.getByLabelText('Message Ishara…')).toBeOnTheScreen();
+
+    // The server closed the room: the next room list says so.
+    const getRooms = mockChatService.getRooms.bind(mockChatService);
+    jest.spyOn(mockChatService, 'getRooms').mockImplementation(async () =>
+      (await getRooms()).map((room) => (room.id === 'ORD-1053' ? { ...room, isReadOnly: true, tripStatus: 'Completed' as const } : room)),
+    );
+    await act(async () => roomUpdated?.('ORD-1053'));
+
+    // The mock's network delay runs on fake timers.
+    await act(() => jest.advanceTimersByTimeAsync(1000));
+    expect(await screen.findByText('This trip is completed. Chat is read-only.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Message Ishara…')).not.toBeOnTheScreen();
   });
 });

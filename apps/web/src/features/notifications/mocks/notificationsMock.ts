@@ -36,7 +36,7 @@ export const notificationsMock: Record<NotificationRole, AppNotification[]> = {
     },
     {
       id: 'co-4',
-      kind: 'trip-update',
+      kind: 'trip-updated',
       title: 'Cargo picked up',
       message: 'TRP-2208 · Kasun Jayasinghe loaded 40 cool boxes.',
       timeLabel: '09:56',
@@ -69,7 +69,7 @@ export const notificationsMock: Record<NotificationRole, AppNotification[]> = {
     },
     {
       id: 'cu-2',
-      kind: 'trip-update',
+      kind: 'trip-updated',
       title: 'Cargo picked up',
       message: 'TRP-2202 for ORD-1040 is on the way to Kurunegala.',
       timeLabel: '08:30',
@@ -89,7 +89,7 @@ export const notificationsMock: Record<NotificationRole, AppNotification[]> = {
     },
     {
       id: 'cu-4',
-      kind: 'message',
+      kind: 'chat-message',
       title: 'Message from Saman (driver)',
       message: '“I’ll reach the gate around 11:30.”',
       timeLabel: 'Yesterday, 18:40',

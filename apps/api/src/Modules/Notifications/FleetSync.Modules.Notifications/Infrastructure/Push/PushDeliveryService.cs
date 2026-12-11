@@ -8,10 +8,11 @@ namespace FleetSync.Modules.Notifications.Infrastructure.Push;
 
 /// <summary>
 /// Reads <see cref="PushQueue"/> and pushes each notification to every active phone of its recipient. Phones Expo
-/// reports as no longer registered are deactivated. A failure is logged and the loop carries on: it never stops the app.
+/// reports as no longer registered are deactivated; accepted pushes are handed to <see cref="PushReceiptChecker"/>. A failure is logged and the loop carries on: it never stops the app.
 /// </summary>
 internal sealed partial class PushDeliveryService(
     PushQueue queue,
+    PushReceiptChecker receipts,
     IServiceScopeFactory scopes,
     ILogger<PushDeliveryService> logger) : BackgroundService
 {
@@ -65,16 +66,21 @@ internal sealed partial class PushDeliveryService(
             return;
         }
 
-        var notRegistered = await expo.SendAsync(messages, cancellationToken);
-        if (notRegistered.Count == 0)
+        var result = await expo.SendAsync(messages, cancellationToken);
+        receipts.Track(result.Tickets);
+        if (result.NotRegistered.Count > 0)
         {
-            return;
+            LogDeactivated(await DeactivateAsync(db, result.NotRegistered, cancellationToken));
         }
+    }
 
-        var stale = await db.DevicePushTokens.Where(d => notRegistered.Contains(d.Token)).ToListAsync(cancellationToken);
+    /// <summary>Marks the phones with these tokens inactive (never deleted); returns how many were found.</summary>
+    public static async Task<int> DeactivateAsync(NotificationsDbContext db, IReadOnlyList<string> tokens, CancellationToken cancellationToken)
+    {
+        var stale = await db.DevicePushTokens.Where(d => tokens.Contains(d.Token) && d.IsActive).ToListAsync(cancellationToken);
         stale.ForEach(d => d.Deactivate());
         await db.SaveChangesAsync(cancellationToken);
-        LogDeactivated(stale.Count);
+        return stale.Count;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not deliver {Count} push notification(s).")]

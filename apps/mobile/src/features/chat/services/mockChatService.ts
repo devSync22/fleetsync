@@ -15,7 +15,7 @@ import type { ChatRoom, ChatService, ChatUser, Message, Participant } from '../t
 import { validateMessage } from '../validation';
 
 /**
- * In-memory stand-in for the chat hub. Behaves like the server: only returns rooms the user is in,
+ * In-memory test double for the chat API and hub (jest.setup.ts swaps `chatService` for it). Behaves like the server: only returns rooms the user is in,
  * only allowed threads, rejects sends that break `canMessage` or go to a read-only room.
  * Reloading the app resets it.
  */
@@ -85,7 +85,7 @@ function allowedParticipants(user: ChatUser, room: MockRoom): Participant[] {
 
 function findParticipant(user: ChatUser, room: MockRoom, participantId: string): Participant {
   const participant = allowedParticipants(user, room).find((member) => member.id === participantId);
-  if (!participant) throw new ApiError('You can’t message this person.', 403);
+  if (!participant) throw new ApiError('You can’t message this person.', 403, 'chat.participant_not_allowed');
   return participant;
 }
 
@@ -109,6 +109,7 @@ const isUnreadFor = (message: Message, userId: string) =>
   message.kind !== 'event' && message.senderId !== userId && message.status !== 'seen';
 
 async function toChatRoom(user: ChatUser, room: MockRoom): Promise<ChatRoom> {
+  const tripStatus = await tripStatusOf(room);
   const participants = allowedParticipants(user, room);
   const threadUnread: Record<string, number> = {};
   let lastMessage: Message | null = null;
@@ -124,7 +125,8 @@ async function toChatRoom(user: ChatUser, room: MockRoom): Promise<ChatRoom> {
     tripId: room.tripId,
     customerName: room.customerName,
     route: room.route,
-    tripStatus: await tripStatusOf(room),
+    tripStatus,
+    isReadOnly: isRoomReadOnly(tripStatus),
     participants,
     unreadCount: Object.values(threadUnread).reduce((sum, count) => sum + count, 0),
     threadUnread,
@@ -181,7 +183,7 @@ export const mockChatService: ChatService = {
     const room = findRoom(user, roomId);
     const participant = findParticipant(user, room, participantId);
     if (isRoomReadOnly(await tripStatusOf(room))) {
-      throw new ApiError('This trip is closed. Chat is read-only.', 409);
+      throw new ApiError('This trip is closed. Chat is read-only.', 409, 'chat.room_closed');
     }
     const error = validateMessage(text);
     if (error) throw new ApiError(error, 422);
@@ -211,6 +213,16 @@ export const mockChatService: ChatService = {
     threadMessages(threadIdFor(room.id, user.id, participantId))
       .filter((message) => message.senderId === participantId && message.status !== 'seen')
       .forEach((message) => save({ ...message, status: 'seen' }));
+  },
+
+  onReconnected() {
+    // The mock never drops its connection.
+    return () => undefined;
+  },
+
+  onRoomUpdated() {
+    // Mock rooms never change status while the app runs.
+    return () => undefined;
   },
 
   onMessage(listener) {

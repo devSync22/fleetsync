@@ -1,7 +1,7 @@
 import { CircleX, Lock, MessageCircle } from 'lucide-react-native';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 
-import { EmptyState } from '@/components/ui';
+import { EmptyState, InfoBanner } from '@/components/ui';
 import { colors, sizes, spacing, typography } from '@/theme';
 
 import { dayLabel } from '../chatDates';
@@ -40,7 +40,7 @@ function toRows(messages: Message[], now: Date): Row[] {
 
 /** One 1-to-1 thread: messages, then the composer (or the read-only note). */
 export function ThreadView({ roomId, participant, currentUserId, readOnlyReason }: ThreadViewProps) {
-  const { state, send, resend, retry } = useThread(roomId, participant.id);
+  const { state, notice, send, resend, retry } = useThread(roomId, participant.id);
   const firstName = participant.name.split(' ')[0];
 
   function renderBody() {
@@ -98,6 +98,11 @@ export function ThreadView({ roomId, participant, currentUserId, readOnlyReason 
   return (
     <View style={styles.flex}>
       <View style={styles.flex}>{renderBody()}</View>
+      {notice ? (
+        <View style={styles.notice}>
+          <InfoBanner tone="danger" size="sm" title="Message not sent" message={notice} />
+        </View>
+      ) : null}
       {readOnlyReason ? (
         <View style={styles.readOnly}>
           <Lock size={sizes.iconXs} color={colors.muted} />
@@ -128,6 +133,10 @@ const styles = StyleSheet.create({
     gap: spacing.ml,
     paddingHorizontal: spacing.xxl,
     paddingVertical: spacing.lg,
+  },
+  notice: {
+    paddingHorizontal: spacing.xxl,
+    paddingBottom: spacing.md,
   },
   readOnly: {
     flexDirection: 'row',

@@ -37,5 +37,8 @@ export function useAsyncData<T>(load: () => Promise<T>) {
     setAttempt((n) => n + 1)
   }, [])
 
-  return { state, retry }
+  /** Loads again while keeping the current data on screen (no loading state); a failure shows the error state. */
+  const reload = useCallback(() => setAttempt((n) => n + 1), [])
+
+  return { state, retry, reload }
 }

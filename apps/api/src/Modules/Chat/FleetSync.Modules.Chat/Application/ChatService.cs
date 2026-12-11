@@ -6,6 +6,7 @@ using FleetSync.Modules.Chat.Domain;
 using FleetSync.Modules.Chat.Infrastructure.Persistence;
 using FleetSync.Modules.Notifications.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace FleetSync.Modules.Chat.Application;
@@ -17,14 +18,18 @@ internal sealed record SentChatMessage(ChatMessageResponse Message, bool Created
 /// Rooms, threads and messages for the signed-in user (chat-module-plan.md §2–§4). Every call starts with the room:
 /// an order the user isn't on is "not found", never "forbidden", so nobody learns which orders exist.
 /// </summary>
-internal sealed class ChatService(
+internal sealed partial class ChatService(
     ChatDbContext db,
     IChatParticipantResolver orders,
     INotificationSender notifications,
     ChatEvents events,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<ChatService> logger)
 {
     private const int MaxPageSize = 100;
+
+    /// <summary>A notification shows a preview, not the whole message (up to 1,000 characters).</summary>
+    public const int NotificationBodyLength = 100;
 
     public async Task<ChatRoomPage> ListRoomsAsync(Guid userId, string? search, int page, int pageSize, CancellationToken cancellationToken)
     {
@@ -192,23 +197,58 @@ internal sealed class ChatService(
             return new SentChatMessage((await FindSentAsync(userId, request.ClientMessageId, cancellationToken))!, Created: false);
         }
 
-        // Never fails the send: delivery problems are logged by the Notifications module (notifications plan §6).
-        await notifications.SendAsync(
-            new NotificationRequest(
-                [participantId],
-                NotificationType.ChatMessage,
-                $"New message from {me.Name}",
-                text,
-                new NotificationData(order.TripId, order.TripNumber, order.OrderId, order.OrderNumber, thread.Id, ParticipantId: userId),
-                NotificationChannels.InApp | NotificationChannels.Push),
-            cancellationToken);
+        // Only after the save succeeded, and never for a retry (the first request already notified and pushed it).
+        await NotifyRecipientAsync(order, me, participantId, thread.Id, text);
 
-        // Only after the save succeeded, and never for a retry (the first request already pushed it).
         var response = ToResponse(message, order.OrderNumber);
         await events.MessageReceivedAsync(response, userId, participantId);
 
         return new SentChatMessage(response, Created: true);
     }
+
+    /// <summary>
+    /// The recipient's chat-message notification (in-app + push; their "chatMessages" switch applies). The data names the
+    /// room and the sender, which is what both apps need to open the thread. A failure is logged and never fails the send:
+    /// the message is already saved.
+    /// </summary>
+    private async Task NotifyRecipientAsync(ChatOrder order, ChatMember sender, Guid recipientId, Guid threadId, string text)
+    {
+        try
+        {
+            // No request CancellationToken: the message is saved, so the notification should go out even if the caller hangs up.
+            await notifications.SendAsync(new NotificationRequest(
+                [recipientId],
+                NotificationType.ChatMessage,
+                $"New message from {sender.Name}",
+                Preview(text),
+                new NotificationData(order.TripId, order.TripNumber, order.OrderId, order.OrderNumber, threadId, ParticipantId: sender.UserId),
+                NotificationChannels.InApp | NotificationChannels.Push));
+        }
+        catch (Exception exception)
+        {
+            LogNotifyFailed(exception, order.OrderNumber);
+        }
+    }
+
+    /// <summary>The text cut to <see cref="NotificationBodyLength"/> characters with "…", never splitting an emoji.</summary>
+    internal static string Preview(string text)
+    {
+        if (text.Length <= NotificationBodyLength)
+        {
+            return text;
+        }
+
+        var cut = NotificationBodyLength - 1;
+        if (char.IsHighSurrogate(text[cut - 1]))
+        {
+            cut--;
+        }
+
+        return text[..cut].TrimEnd() + "…";
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not create the chat-message notification for {OrderNumber}; the message is saved.")]
+    private partial void LogNotifyFailed(Exception exception, string orderNumber);
 
     /// <summary>Marks the participant's messages to the user as seen. Allowed in read-only rooms: it's reading, not sending.</summary>
     public async Task<ChatResult<bool>> MarkSeenAsync(Guid userId, string orderNumber, Guid participantId, CancellationToken cancellationToken)
@@ -333,6 +373,13 @@ internal sealed class ChatService(
 
     private static ChatRoomResponse ToRoom(ChatOrder order, Guid userId, List<ThreadSummary> allThreads)
     {
+        // The same people as GET .../participants (only those the user may message), without details or phones.
+        var me = order.Member(userId)!;
+        var participants = order.Members
+            .Where(m => MayMessage(order, me, m.UserId))
+            .Select(m => new ChatRoomParticipant(m.UserId, m.Name, m.Role))
+            .ToList();
+
         var threads = allThreads.Where(t => t.OrderId == order.OrderId).ToList();
         var latest = threads.Where(t => t.Last is not null).MaxBy(t => t.Last!.SentAt);
 
@@ -352,7 +399,8 @@ internal sealed class ChatService(
             order.IsReadOnly,
             threads.Sum(t => t.Unread),
             threads.ToDictionary(t => t.OtherUserId, t => t.Unread),
-            lastMessage);
+            lastMessage,
+            participants);
     }
 
     /// <summary>Event messages have no sender; someone reassigned off the order is no longer a member.</summary>

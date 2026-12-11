@@ -3,8 +3,31 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatPeopleMock, chatRoomsMock } from '../mocks/chatMock'
-import { createMockChatService, resetChatMockForTests } from '../services/chatApi'
+import { createMockChatService, resetChatMockForTests, updateRoomStatusForTests } from '../mocks/chatServiceMock'
+import { ApiError } from '@/services/apiClient'
 import { ChatPage } from './ChatPage'
+
+// The API layer is swapped for the in-memory double; the signed-in user is whoever the test renders as.
+const signedIn = vi.hoisted(() => ({ id: '' }))
+/** Set by a test to make the next send fail the way the API refuses it. */
+const refuse = vi.hoisted(() => ({ next: null as Error | null }))
+vi.mock('../services/chatApi', async () => {
+  const mock = await import('../mocks/chatServiceMock')
+  return {
+    createChatService: (viewer: Parameters<typeof mock.createChatService>[0]) => {
+      const service = mock.createChatService(viewer)
+      return {
+        ...service,
+        sendMessage: (...args: Parameters<typeof service.sendMessage>) => {
+          const error = refuse.next
+          refuse.next = null
+          return error ? Promise.reject(error) : service.sendMessage(...args)
+        },
+      }
+    },
+  }
+})
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: signedIn.id } }) }))
 
 type Viewer = 'coordinator' | 'customer'
 
@@ -17,6 +40,7 @@ function CurrentLocation() {
 }
 
 function renderChat(viewer: Viewer, path = `/${viewer}/chat`) {
+  signedIn.id = viewerIds[viewer]
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -146,5 +170,26 @@ describe('ChatPage', () => {
 
     await user.click(room)
     await waitFor(async () => expect(await roomButton('ORD-1045')).not.toHaveTextContent(/unread/))
+  })
+  it('explains a send the server refuses (chat.room_closed)', async () => {
+    const user = renderChat('coordinator', '/coordinator/chat/ORD-1041?with=dr-nuwan')
+    const input = await screen.findByRole('textbox', { name: 'Message Nuwan Herath' })
+    await waitFor(() => expect(input).toBeEnabled())
+    refuse.next = new ApiError('This order is finished, so the chat is read-only.', 409, { errorCode: 'chat.room_closed' })
+
+    await user.type(input, 'One more thing')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(await screen.findByText('This order is finished, so the chat is read-only.')).toBeInTheDocument()
+    expect(screen.getByText(/Not sent/)).toBeInTheDocument()
+  })
+
+  it('shows a room’s new status live when RoomUpdated arrives', async () => {
+    renderChat('coordinator', '/coordinator/chat/ORD-1041')
+    expect(await roomButton('ORD-1041')).toHaveTextContent('In progress')
+
+    updateRoomStatusForTests('ORD-1041', 'completed')
+
+    await waitFor(async () => expect(await roomButton('ORD-1041')).toHaveTextContent('Completed'))
   })
 })

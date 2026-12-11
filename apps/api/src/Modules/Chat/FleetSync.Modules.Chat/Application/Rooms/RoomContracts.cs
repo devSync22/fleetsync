@@ -18,7 +18,14 @@ internal sealed record ChatRoomResponse(
     bool IsReadOnly,
     int UnreadCount,
     IReadOnlyDictionary<Guid, int> ThreadUnread,
-    ChatLastMessage? LastMessage);
+    ChatLastMessage? LastMessage,
+    IReadOnlyList<ChatRoomParticipant> Participants);
+
+/// <summary>
+/// Someone the user may message in the room, listed with the room so clients don't ask for participants once per room.
+/// GET .../participants still gives the detail line and phone numbers.
+/// </summary>
+internal sealed record ChatRoomParticipant(Guid UserId, string Name, ChatRole Role);
 
 /// <summary>The latest message in any of the user's threads in a room.</summary>
 internal sealed record ChatLastMessage(

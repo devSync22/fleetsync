@@ -107,7 +107,11 @@ tap handling keeps working:
   `tripUpdates` covers `trip-*`, `chatMessages` covers `chat-message`. A switched-off type is neither pushed nor
   stored in the in-app list. Other types have no switch and are always delivered.
 - A token Expo reports as no longer registered (`DeviceNotRegistered`) is marked inactive and gets no pushes until
-  the phone registers it again. Only push tickets are checked; Expo receipts are left for KAN-350/351.
+  the phone registers it again. Both the push ticket (at send time) and the receipt are checked (KAN-350): each
+  accepted ticket id is kept in memory and ~15 minutes later `POST /--/api/v2/push/getReceipts` is asked (at most
+  1,000 ids per request). Tickets still waiting when the API restarts are not checked (no table: the next push to that
+  phone reports it again); move them to a table if the API runs on more than one instance. `Push:Enabled = false`
+  also stops the receipt calls.
 - Delivery never blocks the request: after the notification is saved it is queued in memory and a background worker
   sends it (at most 100 messages per Expo request). Pushes still queued when the API restarts are lost; the in-app
   notification is kept. An outbox table replaces the queue if that becomes a problem.
