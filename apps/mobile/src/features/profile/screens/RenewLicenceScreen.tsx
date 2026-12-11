@@ -21,7 +21,7 @@ const NEXT_STEPS = [
 /** Driver — Upload renewed licence (Figma 417:14831), opened from the licence banner on Profile. */
 export function RenewLicenceScreen() {
   const { profile, isLoading, loadError, retry } = useProfile();
-  const subtitle = profile
+  const subtitle = profile?.licence.expiresOn
     ? `Current licence expires ${formatFullDate(parseIsoDate(profile.licence.expiresOn))}`
     : undefined;
 

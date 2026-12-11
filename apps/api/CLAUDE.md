@@ -134,13 +134,14 @@ and the matching order change (or odometer reading) run in **one database transa
 pass its `DbTransaction` to the contract method; never save them separately. `Trips.Contracts` holds the trip events
 other modules handle (`ITripEventHandler<T>`). `VehicleType` is the Fleet contract's enum everywhere (Orders imports it
 as a global alias). Coordinator endpoints so far (slice 2): `GET /api/trips/ready-orders`, `GET /api/trips/candidates`,
-`POST /api/trips`. Availability rules live in `Application/Availability` (`AvailabilityRules` for the fixed checks,
+`POST /api/trips`. Driver reads (KAN-309, `RequireDriver`): `GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`.
+Availability rules live in `Application/Availability` (`AvailabilityRules` for the fixed checks,
 `TripBookings` for overlaps with the turnaround buffer and the `pg_advisory_xact_lock` per vehicle, driver and
 mechanic); any new assign or reassign path must lock, then re-check overlaps, inside `TripTransactions`.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
-there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`.
+there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`.
 
 Per ADR-0002, each module owns its own `DbContext`, PostgreSQL schema and migrations history table. Schema names must
 not clash with the schemas Supabase reserves (`auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, …).

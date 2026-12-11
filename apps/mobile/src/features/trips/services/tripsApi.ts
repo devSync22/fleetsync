@@ -1,67 +1,74 @@
 import { formatDistance } from '@/lib/format';
-import { ApiError } from '@/services/apiClient';
+import { ApiError, apiClient } from '@/services/apiClient';
 
-import {
-  MOCK_CANCEL_AFTER_MS,
-  MOCK_SCENARIO,
-  applyMockTripUpdates,
-  createMockTrips,
-  mockWeeklyStats,
-  saveMockTripUpdate,
-} from '../mocks/tripMocks';
-import { canStartTrip, isActiveTrip, isHeadingToDestination, isSameDay } from '../tripStatus';
+import { MOCK_CANCEL_AFTER_MS, MOCK_SCENARIO, saveMockTripUpdate } from '../mocks/tripMocks';
+import { findMockTrip as findTrip, mockRequest } from '../mocks/tripsApiMock';
+import { canStartTrip, isActiveTrip, isHeadingToDestination } from '../tripStatus';
 import type { Trip, TripCompletion, TripLogNote, TripPickup, TripStart, TripStatus, WeeklyStats } from '../types';
 import { validateHandedOverBy, validateSealNumber, validateStartOdometer, validateTripNote } from '../validation';
+import { toTrip, type ApiPage, type ApiTrip } from './apiTrip';
+import { TripCancelledError, TripNotFoundError } from './tripErrors';
+
+export { TripCancelledError, TripNotFoundError };
 
 /**
- * Trips service for the signed-in driver. Every function returns mock data behind the async
- * signature the real API will use, so switching to the backend only changes this file:
- * - GET  /driver/trips/today, /driver/trips/upcoming, /driver/trips/history, /driver/stats/week, /trips/{id}
- * - POST /trips/{id}/start        { startOdometerKm, startedAt }               → Started
+ * Trips service for the signed-in driver.
+ * Reads use the FleetSync API (driver only, own trips only):
+ * - GET /trips/driver/today (204 = none), /trips/driver/upcoming, /trips/driver/history, /trips/driver/stats/week,
+ *   /trips/driver/{tripNumber}
+ * The trip steps below still run on the mocks until KAN-310 connects them:
+ * - POST /trips/{id}/start        { startOdometerKm }                          → Started
  * - POST /trips/{id}/pickup       multipart: fields + loading photos           → Picked up
  * - POST /trips/{id}/notes        { text }
- * - POST /trips/{id}/complete     { endOdometerKm, completedAt }               → Completed
+ * - POST /trips/{id}/complete     { endOdometerKm }                            → Completed
  * (Delivered is set by POST /trips/{id}/proof-of-delivery in the proof-of-delivery feature.)
  * Every status change is rejected with 409 once the coordinator has cancelled the trip.
+ * Tests swap the reads for `mocks/tripsApiMock.ts` (jest.setup.ts).
  */
 
-/** The trip ID doesn't exist or isn't assigned to this driver. */
-export class TripNotFoundError extends ApiError {
-  constructor() {
-    super('This trip doesn’t exist or isn’t assigned to you.', 404);
-    this.name = 'TripNotFoundError';
-  }
+// shortcut: one page of 100 (the API maximum) instead of paging; add "load more" when a driver has more trips.
+const LIST_PARAMS = { page: 1, pageSize: 100 };
+
+async function getTripPage(path: string): Promise<Trip[]> {
+  const { data } = await apiClient.get<ApiPage<ApiTrip>>(path, { params: LIST_PARAMS });
+  return data.items.map(toTrip);
 }
 
-/** The coordinator cancelled the trip; no further actions are allowed. */
-export class TripCancelledError extends ApiError {
-  constructor() {
-    super('The coordinator cancelled this trip.', 409);
-    this.name = 'TripCancelledError';
-  }
+/**
+ * Today's trip: one in progress, otherwise the one assigned today, otherwise the one completed today (shown with
+ * its Completed badge). Cancelled trips are left out. Null when there is none (204).
+ */
+export async function getTodayTrip(): Promise<Trip | null> {
+  const response = await apiClient.get<ApiTrip | ''>('/trips/driver/today');
+  return response.status === 204 || !response.data ? null : toTrip(response.data);
 }
 
-const MOCK_LATENCY_MS = 600;
-
-async function mockRequest() {
-  await new Promise<void>((resolve) => setTimeout(resolve, MOCK_LATENCY_MS));
-  if (MOCK_SCENARIO === 'error') {
-    throw new ApiError('Check your connection and try again.');
-  }
+/** Assigned trips on later days, soonest first. */
+export function getUpcomingTrips(): Promise<Trip[]> {
+  return getTripPage('/trips/driver/upcoming');
 }
 
-function driverTrips(now: Date): Trip[] {
-  const trips = applyMockTripUpdates(createMockTrips(now));
-  if (MOCK_SCENARIO === 'noTripToday') {
-    return trips.filter((trip) => !isSameDay(trip.scheduledStart, now));
-  }
-  return trips;
+/** Trip history: Completed and Cancelled trips, newest first. */
+export function getTripHistory(): Promise<Trip[]> {
+  return getTripPage('/trips/driver/history');
 }
 
-function findTrip(tripId: string): Trip {
-  const trip = driverTrips(new Date()).find((candidate) => candidate.id === tripId);
-  if (!trip) throw new TripNotFoundError();
-  return trip;
+/** Trips completed since Monday and the distance driven. */
+export async function getWeeklyStats(): Promise<WeeklyStats> {
+  const { data } = await apiClient.get<WeeklyStats>('/trips/driver/stats/week');
+  return data;
+}
+
+/** One of the driver's trips by number; TripNotFoundError when it isn't theirs or doesn't exist. */
+export async function getTrip(tripId: string): Promise<Trip> {
+  if (!tripId) throw new TripNotFoundError();
+  try {
+    const { data } = await apiClient.get<ApiTrip>(`/trips/driver/${encodeURIComponent(tripId)}`);
+    return toTrip(data);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) throw new TripNotFoundError();
+    throw error;
+  }
 }
 
 /** Server-side status check for a change: cancelled → 409 TripCancelledError, wrong step → 409. */
@@ -73,54 +80,6 @@ function requireStatus(trip: Trip, allowed: (trip: Trip) => boolean, message: st
 function saveAndReturn(trip: Trip, update: Partial<Trip>): Trip {
   saveMockTripUpdate(trip.id, update);
   return { ...trip, ...update };
-}
-
-const isOpen = (trip: Trip) => trip.status === 'Assigned' || isActiveTrip(trip);
-const byStart = (a: Trip, b: Trip) => a.scheduledStart.localeCompare(b.scheduledStart);
-/** Open trips first, then by start time — so a trip completed earlier today doesn't hide the next one. */
-const openFirst = (a: Trip, b: Trip) => Number(isOpen(b)) - Number(isOpen(a)) || byStart(a, b);
-
-/**
- * Today's trip: the open one (Assigned or mid-trip) if there is one, otherwise the trip completed
- * today (shown with its Completed badge). Cancelled trips are left out. Null when there is none.
- */
-export async function getTodayTrip(): Promise<Trip | null> {
-  await mockRequest();
-  const now = new Date();
-  return (
-    driverTrips(now)
-      .filter((trip) => trip.status !== 'Cancelled' && isSameDay(trip.scheduledStart, now))
-      .sort(openFirst)[0] ?? null
-  );
-}
-
-/** Assigned trips on later days, soonest first. */
-export async function getUpcomingTrips(): Promise<Trip[]> {
-  await mockRequest();
-  const now = new Date();
-  const endOfToday = new Date(now);
-  endOfToday.setHours(23, 59, 59, 999);
-  return driverTrips(now)
-    .filter((trip) => trip.status === 'Assigned' && new Date(trip.scheduledStart) > endOfToday)
-    .sort(byStart);
-}
-
-/** Trip history: Completed and Cancelled trips, newest first (trips finished in the trip flow included). */
-export async function getTripHistory(): Promise<Trip[]> {
-  await mockRequest();
-  return driverTrips(new Date())
-    .filter((trip) => trip.status === 'Completed' || trip.status === 'Cancelled')
-    .sort((a, b) => byStart(b, a));
-}
-
-export async function getWeeklyStats(): Promise<WeeklyStats> {
-  await mockRequest();
-  return mockWeeklyStats;
-}
-
-export async function getTrip(tripId: string): Promise<Trip> {
-  await mockRequest();
-  return findTrip(tripId);
 }
 
 /** Start trip: Assigned (today) → Started, with the starting odometer. */

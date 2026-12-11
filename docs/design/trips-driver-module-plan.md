@@ -66,20 +66,21 @@ Used by every driver read, including the lists (one shape, as the app already ha
 | `customerName` | string | Company name from the order's customer snapshot |
 | `status`, `stage` | enum | §2 |
 | `scheduledStart` | date-time | Planned pickup time (DI-07) |
+| `plannedEnd` | date-time | End of the trip window (DI-07); the app shows it when there is no `deliverBy` |
 | `deliverBy` | date-time? | From the order (optional in Orders) |
 | `distanceKm` | int? | Entered by the coordinator while quoting |
-| `pickup`, `destination` | `Location` | `{ placeName?, address, city, contactName, contactPhone }`. `placeName` is requested from Thamod (DI-36) |
-| `vehicle` | object | `{ id, plate, model, capacityTonnes, lastOdometerKm }` — from Fleet |
+| `pickup`, `destination` | `Location` | `{ placeName?, address, city, contactName?, contactPhone? }`. `placeName` is null until Orders stores it (DI-36, DI-40) |
+| `vehicle` | object? | `{ id, plate, model, capacityTonnes, lastOdometerKm }` — from Fleet; null if the vehicle can't be found |
 | `cargo` | object | `{ cargoType, description, weightKg, unitsCount?, unitsDetail?, handling?, note? }` — from Orders |
 | `coordinatorNote` | string? | Note the coordinator adds when assigning |
-| `people` | `TripPerson[]` | `{ userId, name, role, detail?, phone? }`; role `coordinator`, `mechanic` or `customer`. `detail` = company for a customer, staff number for a mechanic |
+| `people` | `TripPerson[]` | `{ userId?, name?, role, detail?, phone? }`, in the order customer, mechanic, coordinator; role `coordinator`, `mechanic` or `customer`. `detail` = company for a customer. The customer's `userId` and `name` are null until DI-40 is done |
 | `startedAt`, `startOdometerKm` | date-time?, int? | Set by start |
 | `cargoPickedUpAt` | date-time? | Set by pickup |
 | `deliveredAt` | date-time? | Set by proof of delivery |
 | `completedAt`, `endOdometerKm` | date-time?, int? | Set by complete |
 | `cancelledAt` | date-time? | Set by the coordinator |
-| `notes` | `TripNoteResponse[]` | The driver's notes, oldest first |
-| `issueCount` | int | Vehicle issues reported on this trip (from Maintenance, §7) |
+| `notes` | `TripNoteResponse[]` | The driver's notes, oldest first (empty until the notes step, KAN-310) |
+| `issueCount` | int | Vehicle issues reported on this trip (from Maintenance, §7); 0 until then (DI-41) |
 
 `TripNoteResponse` = `{ id, text, createdAt }`.
 
@@ -93,13 +94,16 @@ Policy names are the shared ones from `apps/api/CLAUDE.md` (Prasad is moving the
 
 | Method | Route | Response | Notes |
 |---|---|---|---|
-| GET | `/api/trips/driver/today` | 200 `DriverTripResponse` · 204 none | The open trip scheduled today; otherwise the one completed today. Cancelled trips are left out |
+| GET | `/api/trips/driver/today` | 200 `DriverTripResponse` · 204 none | A trip in progress (whatever day it started); otherwise the assigned trip scheduled today; otherwise the one completed today. Cancelled trips are left out |
 | GET | `/api/trips/driver/upcoming?page=&pageSize=` | 200 paged | `assigned` trips on later days, soonest first |
 | GET | `/api/trips/driver/history?page=&pageSize=` | 200 paged | `completed` and `cancelled`, newest first |
 | GET | `/api/trips/driver/stats/week` | 200 `{ tripCount, distanceKm }` | Completed trips since Monday 00:00 Sri Lanka time |
+| GET | `/api/trips/driver/profile` | 200 `DriverProfileResponse` · 404 `trips.driver_profile_not_found` | Driver — Profile (KAN-309). `{ userId, fullName, email?, phone?, isActive, licenceClass, licenceExpiry?, licenceNumber?, address?, memberSince?, lastSignInAt? }`: account and licence from `IStaffDirectory`; the rest is a draft, null until DI-39 is done. Change requests come from Auth's `GET /api/auth/profile-change-requests/mine` |
 | GET | `/api/trips/driver/{tripNumber}` | 200 `DriverTripResponse` | Separate from the coordinator's trip details, so the two shapes don't clash |
 
-Paged = `{ items, page, pageSize, totalCount }`, default 20, max 100. "Today" uses the Sri Lanka date (UTC+05:30).
+Paged = `{ items, page, pageSize, totalCount }`, default 20, max 100 (outside 1–100, or `page` < 1: 400
+`validation_failed`). "Today" uses the Sri Lanka date (UTC+05:30). **Implemented in KAN-309** (reads only; the steps
+below are KAN-310).
 
 ### Driver steps — `RequireDriver`
 
@@ -157,6 +161,7 @@ RFC 9457 ProblemDetails with `errorCode` and `traceId`, as in the Auth module.
 |---|---|---|
 | `validation_failed` | 400 | `errors` holds messages per field (camelCase) |
 | `trips.not_found` | 404 | Unknown trip, or not assigned to this driver / not this customer's |
+| `trips.driver_profile_not_found` | 404 | `GET /driver/profile` for a token whose account isn't a driver in the staff directory |
 | `trips.cancelled` | 409 | Any driver step after the coordinator cancelled |
 | `trips.invalid_step` | 409 | Step out of order; `detail` names the expected step, `stage` extension holds the current one |
 | `trips.not_today` | 409 | Start on a trip scheduled for another day |

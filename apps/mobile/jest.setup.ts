@@ -11,6 +11,15 @@ jest.mock('@/features/chat/services/chatService', () => ({
   chatService: jest.requireActual('@/features/chat/services/mockChatService').mockChatService,
 }));
 
+// Driver trips and profile: the in-memory mocks (Kasun's TRP-2208…) instead of the API.
+jest.mock('@/features/trips/services/tripsApi', () => ({
+  ...jest.requireActual('@/features/trips/services/tripsApi'),
+  ...jest.requireActual('@/features/trips/mocks/tripsApiMock'),
+}));
+jest.mock('@/features/profile/services/profileService', () =>
+  jest.requireActual('@/features/profile/mocks/profileServiceMock'),
+);
+
 // In-memory secure storage, emptied before each test.
 const mockSecureStore = new Map<string, string>();
 beforeEach(() => mockSecureStore.clear());

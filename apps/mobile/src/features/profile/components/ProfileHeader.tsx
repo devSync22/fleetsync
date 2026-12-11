@@ -22,7 +22,9 @@ export function ProfileHeader({ user, profile }: { user: AuthUser; profile: Driv
         </Text>
         <View style={styles.badges}>
           <StatusBadge label={profile.status} />
-          <StatusBadge label={`Since ${formatMonthYear(profile.memberSince)}`} tone="neutral" />
+          {profile.memberSince ? (
+            <StatusBadge label={`Since ${formatMonthYear(profile.memberSince)}`} tone="neutral" />
+          ) : null}
         </View>
       </View>
     </View>
