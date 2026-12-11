@@ -135,6 +135,8 @@ pass its `DbTransaction` to the contract method; never save them separately. `Tr
 other modules handle (`ITripEventHandler<T>`). `VehicleType` is the Fleet contract's enum everywhere (Orders imports it
 as a global alias). Coordinator endpoints so far (slice 2): `GET /api/trips/ready-orders`, `GET /api/trips/candidates`,
 `POST /api/trips`. Driver reads (KAN-309, `RequireDriver`): `GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`.
+Driver steps (KAN-310, `RequireDriver`): `POST /api/trips/{tripNumber}/{start,pickup,complete}`, checked by the state
+machine `Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged.
 Availability rules live in `Application/Availability` (`AvailabilityRules` for the fixed checks,
 `TripBookings` for overlaps with the turnaround buffer and the `pg_advisory_xact_lock` per vehicle, driver and
 mechanic); any new assign or reassign path must lock, then re-check overlaps, inside `TripTransactions`.

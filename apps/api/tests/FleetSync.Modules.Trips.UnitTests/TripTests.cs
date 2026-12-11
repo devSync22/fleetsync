@@ -275,4 +275,68 @@ public sealed class TripTests
         Assert.Equal(TripErrorCodes.Cancelled, Assert.Throws<TripRuleException>(() => trip.RecordDelivery(Driver, Now)).Code);
         Assert.False(trip.CanBeChanged);
     }
+    // ── The driver's state machine (KAN-310) ────────────────────────────────────────────────────
+
+    public static TheoryData<string, string[]> AllowedSteps => new()
+    {
+        { "draft", [] },
+        { "assigned", ["Start"] },
+        { "started", ["Pickup"] },
+        // Complete from picked-up is the DI-42 shortcut until proof of delivery (KAN-318) exists.
+        { "picked-up", ["Deliver", "Complete"] },
+        { "delivered", ["Complete"] },
+        { "completed", [] },
+        { "cancelled", [] },
+    };
+
+    [Theory]
+    [MemberData(nameof(AllowedSteps))]
+    public void Allows_OnlyTheNextStep(string state, string[] allowed)
+    {
+        var trip = InState(state);
+
+        Assert.Equal(allowed, Enum.GetValues<DriverStep>().Where(trip.Allows).Select(step => step.ToString()));
+    }
+
+    [Fact]
+    public void HasDone_FollowsTheTimestamps()
+    {
+        var trip = PickedUp();
+
+        Assert.True(trip.HasDone(DriverStep.Start));
+        Assert.True(trip.HasDone(DriverStep.Pickup));
+        Assert.False(trip.HasDone(DriverStep.Deliver));
+        Assert.False(trip.HasDone(DriverStep.Complete));
+    }
+
+    [Fact]
+    public void Complete_FromPickedUp_IsAllowedUntilProofOfDeliveryExists()
+    {
+        var trip = PickedUp();
+
+        trip.Complete(Driver, 174_500, Now);
+
+        Assert.Equal(TripStatus.Completed, trip.Status);
+        Assert.Equal(174_500, trip.EndOdometerKm);
+    }
+
+    private static Trip InState(string state)
+    {
+        switch (state)
+        {
+            case "draft": return Draft();
+            case "assigned": return Assigned();
+            case "started": return Started();
+            case "picked-up": return PickedUp();
+            case "delivered": return Delivered();
+            case "completed":
+                var completed = Delivered();
+                completed.Complete(Driver, 174_500, Now);
+                return completed;
+            default:
+                var cancelled = Assigned();
+                cancelled.Cancel(Coordinator, "Customer postponed", Now);
+                return cancelled;
+        }
+    }
 }

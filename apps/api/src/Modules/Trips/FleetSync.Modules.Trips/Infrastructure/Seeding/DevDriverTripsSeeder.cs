@@ -1,6 +1,7 @@
 using FleetSync.Modules.Auth.Contracts;
 using FleetSync.Modules.Fleet.Contracts;
 using FleetSync.Modules.Trips.Application.Common;
+using FleetSync.Modules.Trips.Application.DriverTrips;
 using FleetSync.Modules.Trips.Domain;
 using FleetSync.Modules.Trips.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -142,7 +143,7 @@ internal sealed partial class DevDriverTripsSeeder(
         var start = LocalTime.At(today.AddDays(plan.DayOffset), plan.Start);
         var deliverBy = start.AddHours(3);
         var order = new TripOrder(
-            Guid.CreateVersion7(now), $"ORD-SAMPLE-{tripNumber[4..]}", plan.Customer, plan.Pickup, plan.Destination,
+            Guid.CreateVersion7(now), $"{DriverTripSteps.SampleOrderPrefix}{tripNumber[4..]}", plan.Customer, plan.Pickup, plan.Destination,
             start, deliverBy, plan.Cargo, plan.DistanceKm, VehicleType.Light5t);
 
         // Each step is dated when it would have happened, so history and "this week" read naturally.
