@@ -11,4 +11,7 @@ public static class FleetSyncPolicies
     /// (Orders module plan §5, agreed 2026-11-17).
     /// </summary>
     public const string RequireOperations = "RequireOperations";
+
+    /// <summary>The driver's own trips and profile (auth contract role list; trips-driver-module-plan.md §4).</summary>
+    public const string RequireDriver = "RequireDriver";
 }

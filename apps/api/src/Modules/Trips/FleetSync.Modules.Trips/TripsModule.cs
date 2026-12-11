@@ -2,8 +2,11 @@ using FleetSync.Application.Security;
 using FleetSync.Modules.Trips.Application;
 using FleetSync.Modules.Trips.Application.Availability;
 using FleetSync.Modules.Trips.Application.CoordinatorTrips;
+using FleetSync.Modules.Trips.Application.DriverTrips;
 using FleetSync.Modules.Trips.Endpoints;
+using FleetSync.Modules.Trips.Infrastructure.Drafts;
 using FleetSync.Modules.Trips.Infrastructure.Persistence;
+using FleetSync.Modules.Trips.Infrastructure.Seeding;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -54,11 +57,20 @@ public static class TripsModule
         services.AddScoped<TripBookings>();
         services.AddScoped<TripAssignedNotifier>();
         services.AddScoped<TripCreationService>();
+        services.AddScoped<DriverTripQueries>();
+        services.AddScoped<IDriverProfileDetails, DraftDriverProfileDetails>();
+        services.AddScoped<ITripOrderDetails, DraftTripOrderDetails>();
+
+        // Development only, and only with Trips:SeedDevelopmentData: trips for driver@fleetsync.local.
+        services.AddHostedService<DevDriverTripsSeeder>();
 
         return services;
     }
 
-    /// <summary>Maps the coordinator trip endpoints under <see cref="RoutePrefix"/> (coordinators only).</summary>
+    /// <summary>
+    /// Maps the coordinator trip endpoints under <see cref="RoutePrefix"/> (coordinators only) and the driver reads
+    /// under <c>/driver</c> (drivers only).
+    /// </summary>
     public static IEndpointRouteBuilder MapTripsEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var coordinator = endpoints.MapGroup(RoutePrefix)
@@ -66,6 +78,11 @@ public static class TripsModule
             .RequireAuthorization(FleetSyncPolicies.RequireOperations);
 
         coordinator.MapTripCreationEndpoints();
+
+        endpoints.MapGroup(RoutePrefix + "/driver")
+            .WithTags("Trips (driver)")
+            .RequireAuthorization(FleetSyncPolicies.RequireDriver)
+            .MapDriverTripEndpoints();
 
         return endpoints;
     }
