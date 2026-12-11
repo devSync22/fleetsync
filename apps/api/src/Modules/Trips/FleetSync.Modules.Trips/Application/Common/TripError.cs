@@ -93,6 +93,44 @@ internal static class TripErrors
             : $"{name} can't be assigned ({string.Join(", ", reasons)}).",
         Details(reasons, conflicts));
 
+    public static TripError NotFound(string tripNumber) => new(
+        TripErrorCodes.NotFound,
+        StatusCodes.Status404NotFound,
+        "Trip not found",
+        $"Trip {tripNumber} was not found.");
+
+    /// <summary>The trip's status doesn't allow the change (e.g. reassigning a trip the driver already started).</summary>
+    public static TripError InvalidTransition(string tripNumber, TripStatus status, string action) => new(
+        TripErrorCodes.InvalidTransition,
+        StatusCodes.Status409Conflict,
+        "Not allowed in the trip's current status",
+        $"{tripNumber} is {Kebab(status)}, so it can't be {action}.",
+        new Dictionary<string, object?> { ["currentStatus"] = Kebab(status) });
+
+    /// <summary>Cancelling after the driver picked up the cargo (DI-06).</summary>
+    public static TripError CargoPickedUp(string tripNumber) => new(
+        TripErrorCodes.CargoPickedUp,
+        StatusCodes.Status409Conflict,
+        "Cargo already picked up",
+        $"The cargo of {tripNumber} has been picked up, so the trip can no longer be cancelled.");
+
+    /// <summary>Reassigning an assigned trip needs a reason (FR-TRIP-007).</summary>
+    public static TripError ReasonRequired(string tripNumber) => new(
+        "trips.reason_required",
+        StatusCodes.Status400BadRequest,
+        "Reason required",
+        $"{tripNumber} is already assigned: give a reason for the reassignment.");
+
+    /// <summary>Someone changed the trip (e.g. the driver started it) between loading and saving.</summary>
+    public static TripError TripChanged(string tripNumber) => new(
+        TripErrorCodes.ConcurrentChange,
+        StatusCodes.Status409Conflict,
+        "The trip changed",
+        $"{tripNumber} was changed by someone else just now. Reload it and try again.");
+
+    internal static string Kebab(TripStatus status) =>
+        System.Text.Json.JsonNamingPolicy.KebabCaseLower.ConvertName(status.ToString());
+
     public static TripError ConcurrentChange(string orderNumber) => new(
         TripErrorCodes.ConcurrentChange,
         StatusCodes.Status409Conflict,

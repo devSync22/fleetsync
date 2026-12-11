@@ -133,11 +133,16 @@ through `FleetSync.Modules.Orders.Contracts` (`IOrdersForTrips`) and to Fleet th
 and the matching order change (or odometer reading) run in **one database transaction**: use `TripTransactions` and
 pass its `DbTransaction` to the contract method; never save them separately. `Trips.Contracts` holds the trip events
 other modules handle (`ITripEventHandler<T>`). `VehicleType` is the Fleet contract's enum everywhere (Orders imports it
-as a global alias). Coordinator endpoints so far (slice 2): `GET /api/trips/ready-orders`, `GET /api/trips/candidates`,
-`POST /api/trips`. Driver reads (KAN-309, `RequireDriver`): `GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`.
-Availability rules live in `Application/Availability` (`AvailabilityRules` for the fixed checks,
-`TripBookings` for overlaps with the turnaround buffer and the `pg_advisory_xact_lock` per vehicle, driver and
-mechanic); any new assign or reassign path must lock, then re-check overlaps, inside `TripTransactions`.
+as a global alias). Coordinator endpoints so far (slices 2 and 3): `GET /api/trips/ready-orders`,
+`GET /api/trips/candidates`, `POST /api/trips`, `GET /api/trips` (list, search, status counts),
+`GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `PUT /api/trips/{tripNumber}/assignment` (assign a draft,
+reassign or reschedule; a reason is required once assigned) and `POST /api/trips/{tripNumber}/cancel` (DI-06: refused
+once cargo is picked up). Driver reads (KAN-309, `RequireDriver`):
+`GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`. Availability rules live in
+`Application/Availability` (`AvailabilityRules` for the fixed checks, `TripBookings` for overlaps with the turnaround
+buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `AssignmentChecker` for the shared
+assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
+inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy

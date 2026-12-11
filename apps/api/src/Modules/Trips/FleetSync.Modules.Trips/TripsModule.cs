@@ -55,8 +55,11 @@ public static class TripsModule
         services.AddScoped<TripTransactions>();
         services.AddScoped<TripEventPublisher>();
         services.AddScoped<TripBookings>();
-        services.AddScoped<TripAssignedNotifier>();
+        services.AddScoped<AssignmentChecker>();
+        services.AddScoped<TripNotifier>();
         services.AddScoped<TripCreationService>();
+        services.AddScoped<TripQueryService>();
+        services.AddScoped<TripChangeService>();
         services.AddScoped<DriverTripQueries>();
         services.AddScoped<IDriverProfileDetails, DraftDriverProfileDetails>();
         services.AddScoped<ITripOrderDetails, DraftTripOrderDetails>();
@@ -78,6 +81,7 @@ public static class TripsModule
             .RequireAuthorization(FleetSyncPolicies.RequireOperations);
 
         coordinator.MapTripCreationEndpoints();
+        coordinator.MapTripManagementEndpoints();
 
         endpoints.MapGroup(RoutePrefix + "/driver")
             .WithTags("Trips (driver)")
