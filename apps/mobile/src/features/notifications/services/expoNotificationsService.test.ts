@@ -55,23 +55,36 @@ describe('notification taps', () => {
     return listener;
   }
 
-  it('passes a valid tap with its known fields only', () => {
-    const listener = tapWith({ type: 'trip_assigned', userId: 'usr-drv-014', tripId: 'TRP-2208', extra: 'x', orderId: 7 });
+  it('reads the API’s push data into the app’s tap (trip number and order number as ids)', () => {
+    const listener = tapWith({
+      notificationId: 'n-1',
+      type: 'trip-assigned',
+      userId: 'usr-drv-014',
+      tripId: '0193f000-0000-7000-8000-000000002208',
+      tripNumber: 'TRP-2208',
+      orderNumber: 'ORD-1053',
+      extra: 'x',
+      threadId: 7,
+    });
     expect(listener).toHaveBeenCalledWith({
       id: 'ntf-1',
-      type: 'trip_assigned',
+      type: 'trip-assigned',
       userId: 'usr-drv-014',
-      data: { tripId: 'TRP-2208' },
+      data: { notificationId: 'n-1', tripId: 'TRP-2208', orderId: 'ORD-1053', roomId: 'ORD-1053' },
     });
+  });
+
+  it('ignores the old snake_case type names', () => {
+    expect(tapWith({ type: 'trip_assigned', userId: 'usr-drv-014' })).not.toHaveBeenCalled();
   });
 
   it('ignores a tap with an unknown type or no user', () => {
     expect(tapWith({ type: 'promo', userId: 'usr-drv-014' })).not.toHaveBeenCalled();
-    expect(tapWith({ type: 'trip_assigned' })).not.toHaveBeenCalled();
+    expect(tapWith({ type: 'trip-assigned' })).not.toHaveBeenCalled();
     expect(tapWith(null)).not.toHaveBeenCalled();
   });
 
   it('ignores actions other than opening the notification', () => {
-    expect(tapWith({ type: 'trip_assigned', userId: 'usr-drv-014' }, 'dismiss')).not.toHaveBeenCalled();
+    expect(tapWith({ type: 'trip-assigned', userId: 'usr-drv-014' }, 'dismiss')).not.toHaveBeenCalled();
   });
 });

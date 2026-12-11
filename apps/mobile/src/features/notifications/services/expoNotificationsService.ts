@@ -1,27 +1,54 @@
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import type { NotificationPermission, NotificationsService, NotificationTap, NotificationType } from '../types';
+import { isThreadVisible } from '@/features/chat';
+
+import type { NotificationData, NotificationPermission, NotificationsService, NotificationTap, NotificationType } from '../types';
 
 /**
- * Local notifications with expo-notifications — they work in Expo Go. Remote push (KAN-349) needs a
- * development build; it only has to deliver the same `data` payload so taps keep working.
+ * Remote push from the FleetSync API through Expo's push service. Push needs a development build
+ * (`npx expo run:android`), not Expo Go, and an EAS project id in app.json (`eas init`).
  */
 
 const CHANNEL_ID = 'default';
-const TYPES: readonly NotificationType[] = ['trip_assigned', 'chat_message', 'trip_cancelled', 'trip_updated'];
-const DATA_KEYS = ['tripId', 'orderId', 'roomId', 'threadId', 'participantId'] as const;
+const TYPES: readonly NotificationType[] = ['trip-assigned', 'chat-message', 'trip-cancelled', 'trip-updated'];
+
+const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+
+/** The push `data` the API sends: { notificationId, type, userId, tripNumber, orderNumber, threadId, participantId, … }. */
+function toData(raw: Record<string, unknown>): NotificationData {
+  const data: NotificationData = {
+    notificationId: text(raw.notificationId),
+    tripId: text(raw.tripNumber),
+    orderId: text(raw.orderNumber),
+    roomId: text(raw.orderNumber),
+    threadId: text(raw.threadId),
+    participantId: text(raw.participantId),
+  };
+  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+}
+
+/** A chat push for the thread already on screen is not shown (the server pushes even while the app is open). */
+function isForVisibleThread(notification: Notifications.Notification) {
+  const raw = (notification.request.content.data ?? {}) as Record<string, unknown>;
+  const { roomId, participantId } = toData(raw);
+  return raw.type === 'chat-message' && !!roomId && !!participantId && isThreadVisible(roomId, participantId);
+}
 
 // Show notifications while the app is open too (e.g. a chat reply while on the Home tab).
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    // Android hides the drop-down banner when sound is off.
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const show = !isForVisibleThread(notification);
+    return {
+      shouldShowBanner: show,
+      shouldShowList: show,
+      // Android hides the drop-down banner when sound is off.
+      shouldPlaySound: show,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 function toPermission(response: Notifications.NotificationPermissionsStatus): NotificationPermission {
@@ -38,15 +65,11 @@ async function ensureChannel() {
   });
 }
 
-/** Reads a tap's payload. It will come from the push server later, so every field is checked. */
+/** Reads a tap's payload. It comes from outside the app, so every field is checked. */
 function parseTap(response: Notifications.NotificationResponse): NotificationTap | null {
   const raw = response.notification.request.content.data as Record<string, unknown> | null;
   if (!raw || typeof raw.userId !== 'string' || !TYPES.includes(raw.type as NotificationType)) return null;
-  const data: NotificationTap['data'] = {};
-  for (const key of DATA_KEYS) {
-    if (typeof raw[key] === 'string') data[key] = raw[key];
-  }
-  return { id: response.notification.request.identifier, type: raw.type as NotificationType, userId: raw.userId, data };
+  return { id: response.notification.request.identifier, type: raw.type as NotificationType, userId: raw.userId, data: toData(raw) };
 }
 
 export const expoNotificationsService: NotificationsService = {
@@ -69,21 +92,19 @@ export const expoNotificationsService: NotificationsService = {
     }
   },
 
-  async registerDevice(userId) {
-    // shortcut: fake token until KAN-349; real push needs getExpoPushTokenAsync in a development build.
-    return `ExponentPushToken[mock-${userId}]`;
+  async getPushToken() {
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+    if (!projectId) return null;
+    try {
+      return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    } catch {
+      // Expo Go, a simulator or no network: no push on this phone.
+      return null;
+    }
   },
 
-  async showNotification(notification) {
-    await Notifications.scheduleNotificationAsync({
-      identifier: notification.id,
-      content: {
-        title: notification.title,
-        body: notification.body,
-        data: { ...notification.data, type: notification.type, userId: notification.userId },
-      },
-      trigger: null,
-    });
+  async setBadgeCount(count) {
+    await Notifications.setBadgeCountAsync(count);
   },
 
   onNotificationTapped(listener) {
@@ -105,6 +126,6 @@ export const expoNotificationsService: NotificationsService = {
   },
 
   async clearAll() {
-    await Promise.all([Notifications.cancelAllScheduledNotificationsAsync(), Notifications.dismissAllNotificationsAsync()]);
+    await Promise.all([Notifications.dismissAllNotificationsAsync(), Notifications.setBadgeCountAsync(0)]);
   },
 };
