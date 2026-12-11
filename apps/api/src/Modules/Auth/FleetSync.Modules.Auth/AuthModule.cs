@@ -7,6 +7,8 @@ using FleetSync.Modules.Auth.Application.Passwords;
 using FleetSync.Modules.Auth.Application.Registration;
 using FleetSync.Modules.Auth.Application.ProfileChanges;
 using FleetSync.Modules.Auth.Application.Sessions;
+using FleetSync.Modules.Auth.Application.Staff;
+using FleetSync.Modules.Auth.Contracts;
 using FleetSync.Modules.Auth.Application.Users;
 using FleetSync.Modules.Auth.Domain;
 using FleetSync.Modules.Auth.Endpoints;
@@ -97,6 +99,9 @@ public static class AuthModule
         services.AddScoped<PasswordResetService>();
         services.AddScoped<ProfileChangeService>();
         services.AddScoped<UserAdministrationService>();
+
+        // Public contract for other modules (Trips): read-only staff lookups.
+        services.AddScoped<IStaffDirectory, StaffDirectory>();
 
         services.AddHostedService<DevAdminSeeder>();
         // Development only and opt-in: one sign-in account per role for manual testing.

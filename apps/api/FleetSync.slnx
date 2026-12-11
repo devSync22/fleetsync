@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/Auth/FleetSync.Modules.Auth/FleetSync.Modules.Auth.csproj" />
+    <Project Path="src/Modules/Auth/FleetSync.Modules.Auth.Contracts/FleetSync.Modules.Auth.Contracts.csproj" />
     <Project Path="src/Modules/Chat/FleetSync.Modules.Chat/FleetSync.Modules.Chat.csproj" />
     <Project Path="src/Modules/Fleet/FleetSync.Modules.Fleet/FleetSync.Modules.Fleet.csproj" />
     <Project Path="src/Modules/Fleet/FleetSync.Modules.Fleet.Contracts/FleetSync.Modules.Fleet.Contracts.csproj" />

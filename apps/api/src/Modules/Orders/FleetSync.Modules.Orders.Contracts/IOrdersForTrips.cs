@@ -45,10 +45,14 @@ public interface IOrdersForTrips
         DbTransaction transaction, CancellationToken cancellationToken = default);
 }
 
-/// <summary>An order ready for a trip, with what the trip copies from it.</summary>
+/// <summary>
+/// An order ready for a trip, with what the trip copies from it. <see cref="CustomerUserId"/> is the customer contact
+/// who placed the order: Trips tells them when the trip is scheduled.
+/// </summary>
 public sealed record TripReadyOrder(
     Guid OrderId,
     string OrderNumber,
+    Guid CustomerUserId,
     string CustomerName,
     OrderStop Pickup,
     OrderStop Destination,

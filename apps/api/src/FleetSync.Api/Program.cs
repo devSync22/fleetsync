@@ -138,6 +138,7 @@ app.MapNotificationsEndpoints();
 app.MapChatEndpoints();
 app.MapOrdersEndpoints();
 app.MapFleetEndpoints();
+app.MapTripsEndpoints();
 
 app.Run();
 
