@@ -17,7 +17,7 @@ import { FilterSelect } from '@/components/shared/FilterSelect'
 import { OrderSummaryStrip } from '../components/OrderSummaryStrip'
 import { TripSummaryCard } from '../components/TripSummaryCard'
 import { useCreateTripData } from '../hooks/useCreateTripData'
-import { createTrip } from '../services/tripsApi'
+import { createTrip } from '../services/tripCreationApi'
 import type { DriverCandidate, MechanicCandidate, ReadyOrder, TripCandidates, VehicleCandidate } from '../types'
 
 const TRIPS_PATH = '/coordinator/trips'

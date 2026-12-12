@@ -102,6 +102,31 @@ public sealed class TripManagementApiTests(AuthApiFactory factory)
             && u.GetProperty("driverName").GetString() == team.DriverName);
     }
 
+    [Fact]
+    public async Task Attention_CountsTripsCompletedToday()
+    {
+        var team = await TeamAsync();
+        var (_, tripNumber) = await CreateAssignedAsync(team);
+        using var client = Coordinator();
+        var before = (await GetJsonAsync(client, "/api/trips/attention")).GetProperty("completedToday").GetInt32();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripsDbContext>();
+            var trip = await db.Trips.SingleAsync(t => t.TripNumber == tripNumber);
+            var now = DateTimeOffset.UtcNow.AddMinutes(-10);
+            trip.Start(team.Driver, 50_100, now);
+            trip.RecordPickup(team.Driver, "Dilini Perera", PickupCargoCondition.AllLoaded, null, now.AddMinutes(1));
+            trip.RecordDelivery(team.Driver, now.AddMinutes(2));
+            trip.Complete(team.Driver, 50_300, now.AddMinutes(3));
+            await db.SaveChangesAsync();
+        }
+
+        var after = (await GetJsonAsync(client, "/api/trips/attention")).GetProperty("completedToday").GetInt32();
+
+        Assert.Equal(before + 1, after);
+    }
+
     // ── Details ───────────────────────────────────────────────────────────────────────────────
 
     [Fact]

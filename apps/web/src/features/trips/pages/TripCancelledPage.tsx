@@ -109,7 +109,7 @@ export function TripCancelledPage() {
                 <KeyValueRow label="Cancelled by">{state.data.cancelledBy}</KeyValueRow>
                 <p className="text-[13px] leading-5 text-muted-foreground">Reason: “{state.data.reason}”</p>
                 {state.data.refund !== null && (
-                  <KeyValueRow label="Full refund" mono>{formatLKR(state.data.refund)}</KeyValueRow>
+                  <KeyValueRow label="Full refund due" mono>{formatLKR(state.data.refund)}</KeyValueRow>
                 )}
                 <div className="h-px bg-border" />
                 <KeyValueRow label="Vehicle freed" mono>{state.data.vehiclePlate ?? '—'}</KeyValueRow>

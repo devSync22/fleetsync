@@ -22,7 +22,12 @@ function listOf(items: string[]) {
 
 function consequences(trip: TripDetail) {
   const freed = listOf([trip.vehicle?.plate, trip.driver?.name, trip.mechanic?.name].filter((x): x is string => Boolean(x)))
-  const refund = trip.quotedFare ? ` The customer is refunded ${formatLKR(trip.quotedFare)} in full.` : ''
+  // The refund itself runs once the PayHere gateway exists; until then the order is marked as awaiting it.
+  const refund =
+    trip.paymentStatus === 'paid' && trip.quotedFare ? ` The customer is due a full refund of ${formatLKR(trip.quotedFare)}.` : ''
+  if (trip.status === 'draft') {
+    return `This draft has no vehicle, driver or mechanic yet. Cancelling it also cancels order ${trip.orderId}.${refund} This cannot be undone.`
+  }
   if (trip.status === 'assigned') {
     return `This trip is Assigned and has not started. Cancelling it frees ${freed} for other trips.${refund} This cannot be undone.`
   }

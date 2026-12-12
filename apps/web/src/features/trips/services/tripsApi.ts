@@ -1,302 +1,548 @@
-import { ApiError } from '@/services/apiClient'
-import { readyOrdersMock, tripCandidatesMock } from '../mocks/createTripMock'
-import {
-  attentionMock,
-  driverUpdatesMock,
-  trp2203BeforePickup,
-  trp2203Cancellation,
-  trp2203PickedUp,
-  trp2207,
-  trp2207Creation,
-  tripListMock,
-} from '../mocks/tripsMock'
+import { ApiError, apiClient } from '@/services/apiClient'
+import { dayTime, inSentence, localDay, shortDate, shortDateTime, timeOf } from '@/lib/localTime'
 import type {
-  CreateTripInput,
+  AttentionItem,
+  DriverUpdate,
   LifecycleStep,
-  ReadyOrder,
+  SentNotification,
+  TripActivity,
   TripCancellation,
-  TripCandidates,
-  TripCreation,
   TripDetail,
   TripListItem,
+  TripPaymentStatus,
   TripsOverview,
+  TripStatus,
 } from '../types'
 
 /*
- * Mocked until the trip endpoints exist. Each function keeps the signature the real call will have, e.g.
- *   getTripDetail  → apiClient.get<TripDetail>(`/coordinator/trips/${tripId}`)
- *   cancelTrip     → apiClient.post<TripCancellation>(`/coordinator/trips/${tripId}/cancel`, { reason })
- *   createTrip     → apiClient.post<{ tripId: string }>('/coordinator/trips', input)
- *
- * Trips cancelled or created in this session are kept in memory so the list, details and result pages agree.
- * In dev, add `mock=error` to the URL query to preview the error states, `mock=empty` for empty lists,
- * and `mock=picked-up` to see TRP-2203 after its cargo was picked up.
+ * The coordinator's trip screens, backed by the Trips module (docs/design/trips-availability-plan.md §7):
+ * the Trips list, Trip details and Cancel trip. The API sends ISO dates, numbers and enum values; this file turns
+ * them into the labels the components show, so the components never see the wire format.
+ * Create trip still uses mock data (tripCreationApi.ts) until slice 5b.
  */
 
-const MOCK_LATENCY_MS = 400
-const COORDINATOR_NAME = 'Nimal Perera'
+/** One tab is loaded at a time; the API's maximum page size. */
+export const TRIPS_PAGE_SIZE = 100
 
-const createdTrips: TripListItem[] = []
-const cancellations = new Map<string, TripCancellation>([['TRP-2203', trp2203Cancellation]])
-const cancelledTripIds = new Set<string>()
-const creations = new Map<string, TripCreation>([['TRP-2207', trp2207Creation]])
+// ---- What the API sends ------------------------------------------------------
 
-async function mockRequest(): Promise<string | null> {
-  await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS))
-  const scenario = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('mock') : null
-  if (scenario === 'error') {
-    throw new ApiError('Check your connection and try again. If it keeps happening, contact support.')
+type ApiStage = 'not-started' | 'started' | 'picked-up' | 'delivered'
+type ApiEventType =
+  | 'created'
+  | 'assigned'
+  | 'reassigned'
+  | 'rescheduled'
+  | 'started'
+  | 'picked-up'
+  | 'delivered'
+  | 'completed'
+  | 'cancelled'
+type ApiVehicleType = 'light-5' | 'heavy-9' | 'heavy-14'
+type ApiLicenceClass = 'light' | 'light-lorry' | 'heavy' | 'heavy-trailer'
+type ApiCargoType = 'pallets' | 'bags' | 'cartons' | 'loose-items'
+
+interface ApiPersonRef {
+  userId: string
+  name: string
+}
+
+interface ApiTripListItem {
+  tripId: string
+  tripNumber: string
+  orderNumber: string
+  customerName: string
+  route: string
+  status: TripStatus
+  stage: ApiStage
+  plannedStart: string
+  plannedEnd: string
+  vehicle: { vehicleId: string; plate: string } | null
+  driver: ApiPersonRef | null
+  mechanic: ApiPersonRef | null
+  startedAt: string | null
+  startOdometerKm: number | null
+  cargoPickedUpAt: string | null
+  completedAt: string | null
+  notStartedOnTime: boolean
+  endOdometerMissing: boolean
+  completedToday: boolean
+}
+
+interface ApiTripList {
+  items: ApiTripListItem[]
+  page: number
+  pageSize: number
+  totalCount: number
+  counts: { all: number; draft: number; assigned: number; inProgress: number; completed: number; cancelled: number }
+}
+
+interface ApiAttention {
+  attention: { kind: 'not-started' | 'odometer-missing'; tripNumber: string; title: string; description: string; since: string }[]
+  driverUpdates: { time: string; driverName: string; action: 'started' | 'completed'; tripNumber: string; detail: string }[]
+  completedToday: number
+}
+
+interface ApiStop {
+  address: string
+  city: string
+  contactName: string | null
+  contactPhone: string | null
+}
+
+interface ApiAssignment {
+  vehicle: { vehicleId: string; plate: string }
+  driver: ApiPersonRef
+  mechanic: ApiPersonRef
+  assignedBy: ApiPersonRef
+  assignedAt: string
+  endedAt: string | null
+  reason: string | null
+}
+
+export interface ApiTripDetail {
+  tripId: string
+  tripNumber: string
+  status: TripStatus
+  stage: ApiStage
+  order: {
+    orderId: string
+    orderNumber: string
+    customerName: string
+    contactName: string | null
+    contactPhone: string | null
+    contactEmail: string | null
+    orderStatus: string | null
+    paymentStatus: string | null
+    quotedTotal: number | null
   }
-  return scenario
+  route: string
+  pickup: ApiStop
+  destination: ApiStop
+  deliverBy: string | null
+  cargo: {
+    type: ApiCargoType
+    description: string
+    weightKg: number
+    unitsCount: number
+    unitsDetail: string | null
+    handling: string | null
+    note: string | null
+  }
+  distanceKm: number | null
+  requiredVehicleType: ApiVehicleType
+  plannedStart: string
+  plannedEnd: string
+  vehicle: { vehicleId: string; plate: string; description: string; vehicleType: ApiVehicleType } | null
+  driver: { userId: string; name: string; phone: string | null; licenceClass: ApiLicenceClass | null } | null
+  mechanic: { userId: string; name: string; phone: string | null } | null
+  note: { text: string; addedBy: string } | null
+  createdBy: ApiPersonRef
+  createdAt: string
+  progress: {
+    startedAt: string | null
+    startOdometerKm: number | null
+    cargoPickedUpAt: string | null
+    pickupHandedOverBy: string | null
+    pickupCargoCondition: string | null
+    pickupSealNumber: string | null
+    deliveredAt: string | null
+    completedAt: string | null
+    endOdometerKm: number | null
+  }
+  cancellation: { cancelledAt: string; cancelledBy: ApiPersonRef; reason: string } | null
+  canBeChanged: boolean
+  canBeCancelled: boolean
+  assignments: ApiAssignment[]
+  activity: { type: ApiEventType; occurredAt: string; actorName: string | null; detail: string | null }[]
 }
 
-function nowTime() {
-  return new Date().toTimeString().slice(0, 5)
+export interface ApiTripCancellation {
+  tripId: string
+  tripNumber: string
+  orderNumber: string
+  customerName: string
+  statusWhenCancelled: TripStatus
+  stageWhenCancelled: ApiStage
+  cancelledAt: string
+  cancelledBy: ApiPersonRef
+  reason: string
+  vehiclePlate: string | null
+  driverName: string | null
+  mechanicName: string | null
+  startOdometerKm: number | null
+  awaitsRefund: boolean
+  refundAmount: number | null
+  notified: { userId: string; name: string; role: string }[]
 }
 
-function initialsOf(name: string) {
+// ---- Labels ------------------------------------------------------------------
+
+const km = (value: number) => `${value.toLocaleString('en-LK')} km`
+
+export function initialsOf(name: string) {
   return name
     .split(' ')
-    .map((part) => part[0])
-    .join('')
+    .filter(Boolean)
     .slice(0, 2)
-    .toUpperCase()
+    .map((part) => part[0].toUpperCase())
+    .join('')
 }
 
-function allTrips(): TripListItem[] {
-  return [...createdTrips, ...tripListMock].map((trip) =>
-    cancelledTripIds.has(trip.tripId) ? { ...trip, status: 'cancelled' as const, notStartedOnTime: false } : trip,
-  )
+/** "08:00" for today, "22 Oct 07:00" for another day: the table's Scheduled and Started columns. */
+export function tableTime(iso: string): string {
+  return localDay(iso) === localDay(new Date()) ? timeOf(iso) : `${shortDate(iso)} ${timeOf(iso)}`
 }
 
-/** A details view for trips the frames don't draw in full, built from the list row. */
-function detailFromListItem(trip: TripListItem): TripDetail {
-  const [from, to] = trip.route.split(' → ')
-  const order = ['draft', 'assigned', 'in-progress', 'completed'] as const
-  const reached = trip.status === 'cancelled' ? 1 : order.indexOf(trip.status)
-  const stateAt = (i: number): LifecycleStep['state'] =>
-    trip.status === 'completed' || i < reached ? 'done' : i === reached ? 'current' : 'upcoming'
+/** "22 Oct, 07:00 – 12:30", or both dates when the window crosses midnight. */
+export function windowLabel(start: string, end: string): string {
+  return localDay(start) === localDay(end)
+    ? `${shortDateTime(start)} – ${timeOf(end)}`
+    : `${shortDateTime(start)} – ${shortDateTime(end)}`
+}
 
-  const lifecycle: LifecycleStep[] = [
-    { label: 'Draft', detail: 'Order reviewed', time: null, state: stateAt(0) },
-    {
-      label: 'Assigned',
-      detail: trip.vehiclePlate && trip.driverName ? `${trip.vehiclePlate} · ${trip.driverName}` : 'Waiting for vehicle and driver',
-      time: null,
-      state: stateAt(1),
-    },
-    trip.status === 'cancelled'
-      ? { label: 'Cancelled', detail: 'Trip cancelled', time: null, state: 'current' }
-      : {
-          label: 'In progress',
-          detail: trip.startOdometerKm ? `Started at ${trip.startOdometerKm.toLocaleString('en-LK')} km` : 'Driver has not started',
-          time: trip.startedAt ? `Today, ${trip.startedAt}` : null,
-          state: stateAt(2),
-        },
-  ]
-  if (trip.status !== 'cancelled') {
-    lifecycle.push({
-      label: 'Completed',
-      detail: trip.endOdometerMissing ? 'End odometer not entered yet' : trip.status === 'completed' ? 'Delivered' : 'Waiting for end odometer',
-      time: null,
-      state: stateAt(3),
-    })
-  }
+/** 11500 kg → "11.5 t", 800 kg → "800 kg". */
+export function weightLabel(kg: number): string {
+  if (kg < 1000) return `${kg.toLocaleString('en-LK')} kg`
+  return `${(kg / 1000).toLocaleString('en-LK', { maximumFractionDigits: 1 })} t`
+}
 
+const cargoNouns: Record<ApiCargoType, string> = { pallets: 'pallets', bags: 'bags', cartons: 'cartons', 'loose-items': 'items' }
+
+const vehicleTypeLabels: Record<ApiVehicleType, string> = { 'light-5': 'Light · 5 t', 'heavy-9': 'Heavy · 9 t', 'heavy-14': 'Heavy · 14 t' }
+
+const licenceLabels: Record<ApiLicenceClass, string> = {
+  light: 'light vehicle licence',
+  'light-lorry': 'light lorry licence',
+  heavy: 'heavy vehicle licence',
+  'heavy-trailer': 'heavy trailer licence',
+}
+
+const paymentStatuses: TripPaymentStatus[] = ['not-due', 'awaiting-payment', 'paid', 'payment-failed', 'refunded', 'no-payment']
+
+function paymentStatusOf(value: string | null): TripPaymentStatus | null {
+  return paymentStatuses.find((status) => status === value) ?? null
+}
+
+const place = (stop: ApiStop) => `${stop.address}, ${stop.city}`
+
+const joinDot = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ')
+
+// ---- List and attention ------------------------------------------------------
+
+export function toListItem(item: ApiTripListItem): TripListItem {
   return {
-    tripId: trip.tripId,
-    status: trip.status,
-    orderId: trip.orderId,
-    customerName: trip.customerName,
-    route: trip.route,
-    pickedUpAt: null,
-    pickup: { place: from, note: `Scheduled ${trip.scheduledAt}` },
-    destination: { place: to, note: null },
-    cargo: null,
-    weight: null,
-    distance: null,
-    tripWindow: null,
-    vehicle: trip.vehiclePlate ? { plate: trip.vehiclePlate, description: null } : null,
-    driver: trip.driverName
-      ? { name: trip.driverName, initials: initialsOf(trip.driverName), code: null, licence: null, phone: null }
-      : null,
-    mechanic: trip.mechanicName
-      ? { name: trip.mechanicName, initials: initialsOf(trip.mechanicName), code: null, workshop: null }
-      : null,
-    customerContact: null,
-    paymentStatus: 'paid',
-    quotedFare: null,
-    odometer: { startKm: trip.startOdometerKm, endKm: null },
-    note: null,
-    lifecycle,
-    activity: trip.startedAt
-      ? [
-          {
-            time: trip.startedAt,
-            title: `${trip.driverName} started the trip`,
-            detail: `Start odometer ${trip.startOdometerKm?.toLocaleString('en-LK')} km`,
-          },
-        ]
-      : [],
+    tripId: item.tripNumber,
+    orderId: item.orderNumber,
+    customerName: item.customerName,
+    route: item.route,
+    vehiclePlate: item.vehicle?.plate ?? null,
+    driverName: item.driver?.name ?? null,
+    mechanicName: item.mechanic?.name ?? null,
+    plannedStart: item.plannedStart,
+    scheduledAt: tableTime(item.plannedStart),
+    startedAt: item.startedAt ? tableTime(item.startedAt) : null,
+    startOdometerKm: item.startOdometerKm,
+    status: item.status,
+    notStartedOnTime: item.notStartedOnTime,
+    completedToday: item.completedToday,
+    endOdometerMissing: item.endOdometerMissing,
   }
 }
 
-export async function getTripsOverview(): Promise<TripsOverview> {
-  const scenario = await mockRequest()
-  if (scenario === 'empty') return { trips: [], driverUpdates: [], attention: [] }
-  return { trips: allTrips(), driverUpdates: driverUpdatesMock, attention: attentionMock }
+function toAttentionItem(item: ApiAttention['attention'][number]): AttentionItem {
+  return {
+    kind: item.kind,
+    title: item.title,
+    description: item.description,
+    action:
+      item.kind === 'not-started'
+        ? { label: 'Open chat', to: `/coordinator/chat?trip=${item.tripNumber}` }
+        : { label: 'View trip', to: `/coordinator/trips/${item.tripNumber}` },
+  }
+}
+
+function toDriverUpdate(update: ApiAttention['driverUpdates'][number]): DriverUpdate {
+  return {
+    time: tableTime(update.time),
+    driverName: update.driverName,
+    action: update.action,
+    tripId: update.tripNumber,
+    detail: update.detail,
+  }
+}
+
+/** One tab of the Trips page (newest planned start first), the tab counts, the KPIs and "Needs attention". */
+export async function getTripsOverview(status: TripStatus): Promise<TripsOverview> {
+  const [list, attention] = await Promise.all([
+    apiClient.get<ApiTripList>('/trips', { params: { status, pageSize: TRIPS_PAGE_SIZE } }),
+    apiClient.get<ApiAttention>('/trips/attention'),
+  ])
+  const { counts } = list.data
+  const items = attention.data.attention
+  return {
+    trips: list.data.items.map(toListItem),
+    totalCount: list.data.totalCount,
+    counts: {
+      draft: counts.draft,
+      assigned: counts.assigned,
+      'in-progress': counts.inProgress,
+      completed: counts.completed,
+      cancelled: counts.cancelled,
+    },
+    kpis: {
+      inProgress: counts.inProgress,
+      assigned: counts.assigned,
+      notStartedOnTime: items.filter((a) => a.kind === 'not-started').length,
+      completedToday: attention.data.completedToday,
+      endOdometerMissing: items.filter((a) => a.kind === 'odometer-missing').length,
+    },
+    driverUpdates: attention.data.driverUpdates.map(toDriverUpdate),
+    attention: items.map(toAttentionItem),
+  }
+}
+
+// ---- Details -----------------------------------------------------------------
+
+function lifecycleOf(trip: ApiTripDetail): LifecycleStep[] {
+  const { progress } = trip
+  const firstAssignment = trip.assignments.at(-1) ?? null
+  const current = trip.assignments.find((a) => a.endedAt === null) ?? null
+  const time = (iso: string | null) => (iso ? dayTime(iso) : null)
+
+  const draft: LifecycleStep = { label: 'Draft', detail: `Created by ${trip.createdBy.name}`, time: dayTime(trip.createdAt), state: 'done' }
+  const assigned: LifecycleStep = {
+    label: 'Assigned',
+    detail: current ? `${current.vehicle.plate} · ${current.driver.name}` : 'Waiting for vehicle, driver and mechanic',
+    time: time(firstAssignment?.assignedAt ?? null),
+    state: firstAssignment ? 'done' : 'upcoming',
+  }
+  const started: LifecycleStep = {
+    label: 'In progress',
+    detail: progress.startOdometerKm !== null ? `Started at ${km(progress.startOdometerKm)}` : 'Driver has not started',
+    time: progress.startedAt ? dayTime(progress.startedAt) : dayTime(trip.plannedStart),
+    state: progress.startedAt ? 'done' : 'upcoming',
+  }
+  const pickedUp: LifecycleStep = {
+    label: 'Cargo picked up',
+    detail: progress.cargoPickedUpAt
+      ? joinDot(progress.pickupHandedOverBy ? `Handed over by ${progress.pickupHandedOverBy}` : null,
+          progress.pickupSealNumber ? `seal ${progress.pickupSealNumber}` : null) || 'Cargo loaded'
+      : 'Not picked up yet',
+    time: time(progress.cargoPickedUpAt),
+    state: progress.cargoPickedUpAt ? 'done' : 'upcoming',
+  }
+
+  if (trip.status === 'cancelled') {
+    const reached = [draft, assigned, started, pickedUp].filter((step) => step.state === 'done')
+    return [
+      ...reached,
+      {
+        label: 'Cancelled',
+        detail: trip.cancellation ? `By ${trip.cancellation.cancelledBy.name}` : 'Trip cancelled',
+        time: time(trip.cancellation?.cancelledAt ?? null),
+        state: 'current',
+      },
+    ]
+  }
+
+  const completed: LifecycleStep = {
+    label: 'Completed',
+    detail:
+      progress.endOdometerKm !== null
+        ? `End odometer ${km(progress.endOdometerKm)}`
+        : progress.deliveredAt
+          ? 'Delivered · waiting for end odometer'
+          : 'Waiting for delivery',
+    time: time(progress.completedAt),
+    state: progress.completedAt ? 'done' : 'upcoming',
+  }
+
+  const steps = [draft, assigned, started, pickedUp, completed]
+  // The first step not done yet is the current one (the trip is waiting on it).
+  const next = steps.findIndex((step) => step.state !== 'done')
+  return next === -1 ? steps : steps.map((step, i) => (i === next - 1 ? { ...step, state: 'current' as const } : step))
+}
+
+function activityOf(trip: ApiTripDetail): TripActivity[] {
+  return trip.activity.map((event) => {
+    const actor = event.actorName ?? 'FleetSync'
+    const assignment = trip.assignments.find((a) => a.assignedAt === event.occurredAt)
+    const team = assignment ? `${assignment.vehicle.plate}, ${assignment.driver.name} and ${assignment.mechanic.name}` : null
+    const odometer = (prefix: string) => {
+      const value = Number.parseInt(event.detail ?? '', 10)
+      return Number.isNaN(value) ? '' : `${prefix} ${km(value)}`
+    }
+    const rescheduledTo = () => {
+      const [start, end] = (event.detail ?? '').split(' – ')
+      return start && end && !Number.isNaN(Date.parse(start)) && !Number.isNaN(Date.parse(end))
+        ? `New window ${windowLabel(start, end)}`
+        : ''
+    }
+
+    const lines: Record<ApiEventType, [string, string]> = {
+      created: [`${actor} created the trip`, `For ${trip.order.orderNumber}`],
+      assigned: [`${actor} assigned the trip`, team ? `Assigned ${team}` : ''],
+      reassigned: [`${actor} changed the assignment`, joinDot(team ? `Now ${team}` : null, event.detail ? `Reason: ${event.detail}` : null)],
+      rescheduled: [`${actor} changed the trip window`, rescheduledTo()],
+      started: [`${actor} started the trip`, odometer('Start odometer')],
+      'picked-up': [`${actor} picked up the cargo`, 'Driver app'],
+      delivered: [`${actor} delivered the cargo`, 'Driver app'],
+      completed: [`${actor} completed the trip`, odometer('End odometer')],
+      cancelled: [`${actor} cancelled the trip`, event.detail ? `Reason: ${event.detail}` : ''],
+    }
+    const [title, detail] = lines[event.type] ?? [`${actor} updated the trip`, event.detail ?? '']
+    return { time: dayTime(event.occurredAt), title, detail }
+  })
+}
+
+export function toTripDetail(trip: ApiTripDetail): TripDetail {
+  const { order, progress, cargo } = trip
+  const deliverBy = trip.deliverBy ? `Deliver by ${shortDateTime(trip.deliverBy)}` : null
+  return {
+    tripId: trip.tripNumber,
+    status: trip.status,
+    orderId: order.orderNumber,
+    customerName: order.customerName,
+    route: trip.route,
+    pickedUpAt: progress.cargoPickedUpAt ? inSentence(dayTime(progress.cargoPickedUpAt)) : null,
+    pickup: { place: place(trip.pickup), note: `Scheduled ${shortDateTime(trip.plannedStart)}` },
+    destination: {
+      place: place(trip.destination),
+      note: joinDot(deliverBy, trip.destination.contactName) || null,
+    },
+    cargo: `${cargo.description}, ${cargo.unitsCount} ${cargoNouns[cargo.type] ?? 'units'}`,
+    weight: weightLabel(cargo.weightKg),
+    distance: trip.distanceKm !== null ? km(trip.distanceKm) : null,
+    tripWindow: windowLabel(trip.plannedStart, trip.plannedEnd),
+    vehicle: trip.vehicle
+      ? { plate: trip.vehicle.plate, description: joinDot(trip.vehicle.description, vehicleTypeLabels[trip.vehicle.vehicleType]) }
+      : null,
+    driver: trip.driver
+      ? {
+          name: trip.driver.name,
+          initials: initialsOf(trip.driver.name),
+          code: null,
+          licence: trip.driver.licenceClass ? licenceLabels[trip.driver.licenceClass] : null,
+          phone: trip.driver.phone,
+        }
+      : null,
+    mechanic: trip.mechanic
+      ? { name: trip.mechanic.name, initials: initialsOf(trip.mechanic.name), code: null, workshop: null }
+      : null,
+    customerContact: joinDot(order.contactName, order.contactPhone) || null,
+    paymentStatus: paymentStatusOf(order.paymentStatus),
+    quotedFare: order.quotedTotal,
+    odometer: { startKm: progress.startOdometerKm, endKm: progress.endOdometerKm },
+    note: trip.note ? { text: trip.note.text, addedBy: `Added by ${trip.note.addedBy}` } : null,
+    canCancel: trip.canBeCancelled,
+    lifecycle: lifecycleOf(trip),
+    activity: activityOf(trip),
+  }
+}
+
+async function getApiTrip(tripId: string): Promise<ApiTripDetail> {
+  const { data } = await apiClient.get<ApiTripDetail>(`/trips/${encodeURIComponent(tripId)}`)
+  return data
 }
 
 export async function getTripDetail(tripId: string): Promise<TripDetail> {
-  const scenario = await mockRequest()
-  let detail: TripDetail | undefined
-  if (tripId === 'TRP-2203') detail = scenario === 'picked-up' ? trp2203PickedUp : trp2203BeforePickup
-  else if (tripId === 'TRP-2207') detail = trp2207
-  else {
-    const row = allTrips().find((trip) => trip.tripId === tripId)
-    if (row) detail = detailFromListItem(row)
-  }
-  if (!detail) throw new ApiError(`Trip ${tripId} was not found.`, 404)
-  if (!cancelledTripIds.has(tripId)) return detail
+  return toTripDetail(await getApiTrip(tripId))
+}
+
+// ---- Cancel ------------------------------------------------------------------
+
+/** "Assigned", "In progress, before pickup" or "Draft": what the page says the trip was when it was cancelled. */
+function statusWhenCancelledLabel(status: TripStatus, stage: ApiStage): string {
+  if (status === 'in-progress' || stage !== 'not-started') return 'In progress, before pickup'
+  return status === 'assigned' ? 'Assigned' : 'Draft'
+}
+
+const sentTo: Record<string, string> = { driver: 'Driver app', mechanic: 'Mechanic app', customer: 'In-app and email' }
+const roleLabels: Record<string, string> = { driver: 'Driver', mechanic: 'Mechanic', customer: 'Customer' }
+
+function notificationsOf(people: { name: string; role: string }[], at: string): SentNotification[] {
+  return people.map((person) => ({
+    name: person.name,
+    initials: initialsOf(person.name),
+    role: roleLabels[person.role] ?? person.role,
+    sentTo: sentTo[person.role] ?? 'In-app',
+    sentAt: timeOf(at),
+    // Read status isn't tracked for trip notifications yet, so the page says they were sent.
+    status: 'sent',
+  }))
+}
+
+function driverPreview(tripNumber: string, reason: string) {
   return {
-    ...detail,
-    status: 'cancelled',
-    lifecycle: [
-      ...detail.lifecycle.filter((step) => step.state === 'done'),
-      { label: 'Cancelled', detail: cancellations.get(tripId)?.cancelledBy ?? 'Trip cancelled', time: null, state: 'current' },
-    ],
+    title: `Trip cancelled · ${tripNumber}`,
+    body: `${reason} Stop the trip and contact your coordinator for next steps.`,
   }
 }
 
-/** Only assigned trips, and in-progress trips before pickup, can be cancelled. Both trigger a full refund. */
-export function canCancel(trip: Pick<TripDetail, 'status' | 'pickedUpAt'>) {
-  return trip.status === 'assigned' || (trip.status === 'in-progress' && !trip.pickedUpAt)
-}
-
-export async function cancelTrip(tripId: string, reason: string): Promise<TripCancellation> {
-  const trip = await getTripDetail(tripId)
-  if (!canCancel(trip)) {
-    throw new ApiError('This trip can no longer be cancelled because the cargo has been picked up.', 409)
-  }
-  const time = nowTime()
-  const contactName = trip.customerContact?.split(' · ')[0]
-  const firstSentence = reason.trim().split(/(?<=\.)\s/)[0]
-  const cancellation: TripCancellation = {
-    tripId,
-    orderId: trip.orderId,
-    customerName: trip.customerName,
+/** The POST /cancel response, as the Trip cancelled page shows it. */
+export function toCancellation(data: ApiTripCancellation): TripCancellation {
+  return {
+    tripId: data.tripNumber,
+    orderId: data.orderNumber,
+    customerName: data.customerName,
     pickedUp: false,
-    statusWhenCancelled: trip.status === 'assigned' ? 'Assigned' : 'In progress, before pickup',
-    cancelledBy: `${COORDINATOR_NAME} · ${time}`,
-    reason: reason.trim(),
-    vehiclePlate: trip.vehicle?.plate ?? null,
-    driverName: trip.driver?.name ?? null,
-    mechanicName: trip.mechanic?.name ?? null,
-    startOdometerKm: trip.odometer.startKm,
-    refund: trip.quotedFare,
-    notifications: [
-      ...(trip.driver
-        ? [{ name: trip.driver.name, initials: trip.driver.initials, role: ['Driver', trip.driver.code].filter(Boolean).join(' · '), sentTo: 'Driver app', sentAt: time, status: 'not-opened' as const }]
-        : []),
-      ...(trip.mechanic
-        ? [{ name: trip.mechanic.name, initials: trip.mechanic.initials, role: ['Mechanic', trip.mechanic.code].filter(Boolean).join(' · '), sentTo: 'Mechanic app', sentAt: time, status: 'not-opened' as const }]
-        : []),
-      {
-        name: trip.customerName,
-        initials: initialsOf(trip.customerName),
-        role: contactName ? `Customer · ${contactName}` : 'Customer',
-        sentTo: 'Email and app',
-        sentAt: time,
-        status: 'delivered',
-      },
-    ],
-    driverPreview: {
-      title: `Trip cancelled · ${tripId}`,
-      body: `${firstSentence} Stop the trip and call ${COORDINATOR_NAME.split(' ')[0]} for next steps.`,
-    },
+    statusWhenCancelled: statusWhenCancelledLabel(data.statusWhenCancelled, data.stageWhenCancelled),
+    cancelledBy: `${data.cancelledBy.name} · ${inSentence(dayTime(data.cancelledAt))}`,
+    reason: data.reason,
+    vehiclePlate: data.vehiclePlate,
+    driverName: data.driverName,
+    mechanicName: data.mechanicName,
+    startOdometerKm: data.startOdometerKm,
+    refund: data.awaitsRefund ? data.refundAmount : null,
+    notifications: notificationsOf(data.notified, data.cancelledAt),
+    driverPreview: driverPreview(data.tripNumber, data.reason),
   }
-  cancellations.set(tripId, cancellation)
-  cancelledTripIds.add(tripId)
-  return cancellation
-}
-
-export async function getTripCancellation(tripId: string): Promise<TripCancellation> {
-  await mockRequest()
-  const cancellation = cancellations.get(tripId)
-  if (!cancellation) throw new ApiError(`Trip ${tripId} has not been cancelled.`, 404)
-  return cancellation
 }
 
 /**
- * Paid orders that don't have a trip yet ("Ready for a trip"). The frames disagree here (ORD-1045 is ready in
- * Create trip but already has TRP-2207 in Trips), so only trips created in this session take an order off the list.
+ * A cancelled trip's details, as the Trip cancelled page shows it (the page can be reloaded, so it doesn't rely
+ * on the POST response). The people told are the ones the API notifies: the driver, mechanic and customer.
  */
-export async function getReadyOrders(): Promise<ReadyOrder[]> {
-  const scenario = await mockRequest()
-  if (scenario === 'empty') return []
-  const withTrip = new Set(createdTrips.map((trip) => trip.orderId))
-  return readyOrdersMock.filter((order) => !withTrip.has(order.orderId))
-}
-
-/** Vehicles, drivers and mechanics free for the whole trip window of the order. */
-export async function getTripCandidates(): Promise<TripCandidates> {
-  await mockRequest()
-  const highest = Math.max(...allTrips().map((trip) => Number(trip.tripId.slice(4))))
-  return { ...tripCandidatesMock, nextTripId: `TRP-${highest + 1}` }
-}
-
-export async function createTrip(input: CreateTripInput): Promise<{ tripId: string }> {
-  const [orders, candidates] = await Promise.all([getReadyOrders(), getTripCandidates()])
-  const order = orders.find((o) => o.orderId === input.orderId)
-  const vehicle = candidates.vehicles.find((v) => v.plate === input.vehiclePlate)
-  const driver = candidates.drivers.find((d) => d.code === input.driverCode)
-  const mechanic = candidates.mechanics.find((m) => m.code === input.mechanicCode)
-  if (!order || !vehicle || !driver || !mechanic) {
-    throw new ApiError('That order, vehicle or person is no longer available. Refresh and try again.', 409)
+export function cancellationFromDetail(trip: ApiTripDetail): TripCancellation {
+  const cancellation = trip.cancellation
+  if (trip.status !== 'cancelled' || !cancellation) {
+    throw new ApiError(`Trip ${trip.tripNumber} has not been cancelled.`, 404)
   }
 
-  const tripId = candidates.nextTripId
-  const time = nowTime()
-  createdTrips.unshift({
-    tripId,
-    orderId: order.orderId,
-    customerName: order.customerName,
-    route: order.route,
-    vehiclePlate: vehicle.plate,
-    driverName: driver.name,
-    mechanicName: mechanic.name,
-    scheduledAt: order.pickupLabel.replace(',', ''),
-    startedAt: null,
-    startOdometerKm: null,
-    status: 'assigned',
-  })
-  creations.set(tripId, {
-    tripId,
-    orderId: order.orderId,
-    customerName: order.customerName,
-    route: order.route,
-    startLabel: order.pickupLabel.replace(', ', ' at '),
-    tripWindow: order.tripWindow.replace(' · ', ', '),
-    cargo: order.cargoLabel,
-    vehiclePlate: vehicle.plate,
-    driverName: driver.name,
-    mechanicName: mechanic.name,
-    createdBy: `${COORDINATOR_NAME} · ${time}`,
-    notifications: [
-      { name: driver.name, initials: driver.initials, role: `Driver · ${driver.code}`, sentTo: 'Driver app', sentAt: time, status: 'not-opened' },
-      { name: mechanic.name, initials: mechanic.initials, role: `Mechanic · ${mechanic.code}`, sentTo: 'Mechanic app', sentAt: time, status: 'not-opened' },
-    ],
-    driverPreview: {
-      title: `New trip assigned · ${tripId}`,
-      body: `${order.route} · ${order.pickupLabel} · Vehicle ${vehicle.plate}. Tap to view the trip.`,
-    },
-  })
-  return { tripId }
+  const current = trip.assignments.find((a) => a.endedAt === null) ?? trip.assignments[0] ?? null
+  const stage: ApiStage = trip.progress.startedAt ? 'started' : 'not-started'
+  const status: TripStatus = trip.progress.startedAt ? 'in-progress' : current ? 'assigned' : 'draft'
+  const people = [
+    ...(current ? [{ name: current.driver.name, role: 'driver' }, { name: current.mechanic.name, role: 'mechanic' }] : []),
+    { name: trip.order.customerName, role: 'customer' },
+  ]
+
+  return {
+    tripId: trip.tripNumber,
+    orderId: trip.order.orderNumber,
+    customerName: trip.order.customerName,
+    pickedUp: false,
+    statusWhenCancelled: statusWhenCancelledLabel(status, stage),
+    cancelledBy: `${cancellation.cancelledBy.name} · ${inSentence(dayTime(cancellation.cancelledAt))}`,
+    reason: cancellation.reason,
+    vehiclePlate: current?.vehicle.plate ?? null,
+    driverName: current?.driver.name ?? null,
+    mechanicName: current?.mechanic.name ?? null,
+    startOdometerKm: trip.progress.startOdometerKm,
+    refund: trip.order.paymentStatus === 'paid' ? trip.order.quotedTotal : null,
+    notifications: notificationsOf(people, cancellation.cancelledAt),
+    driverPreview: driverPreview(trip.tripNumber, cancellation.reason),
+  }
 }
 
-export async function getTripCreation(tripId: string): Promise<TripCreation> {
-  await mockRequest()
-  const creation = creations.get(tripId)
-  if (!creation) throw new ApiError(`No new trip ${tripId} was found.`, 404)
-  return creation
+/** Cancels the trip and its order (refused once the cargo is picked up: `trips.cargo_picked_up`). */
+export async function cancelTrip(tripId: string, reason: string): Promise<TripCancellation> {
+  const { data } = await apiClient.post<ApiTripCancellation>(`/trips/${encodeURIComponent(tripId)}/cancel`, {
+    reason: reason.trim(),
+  })
+  return toCancellation(data)
+}
+
+export async function getTripCancellation(tripId: string): Promise<TripCancellation> {
+  return cancellationFromDetail(await getApiTrip(tripId))
 }
