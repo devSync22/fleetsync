@@ -7,8 +7,8 @@ import { MOCK_SCENARIO, applyMockTripUpdates, createMockTrips, mockWeeklyStats }
 
 /**
  * Test double for the trip reads in `services/tripsApi.ts`: the same signatures over the in-memory mock trips.
- * `jest.setup.ts` swaps it in, so screen tests never call the API. The trip steps (start, pickup, notes,
- * complete) still run on these mocks in the app too, until KAN-310 connects them.
+ * `jest.setup.ts` swaps it in, so screen tests never call the API. The trip steps (start, pickup, notes)
+ * still run on these mocks in the app too, until KAN-310 connects them.
  */
 
 const MOCK_LATENCY_MS = 600;

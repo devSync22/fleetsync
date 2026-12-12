@@ -45,6 +45,22 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: null })),
 }));
 
+// Photo compression without the native module: the saved JPEG gets a "-compressed.jpg" URI.
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' },
+  ImageManipulator: {
+    manipulate: jest.fn((uri: string) => {
+      const context: { resize: jest.Mock; renderAsync: jest.Mock } = {
+        resize: jest.fn(() => context),
+        renderAsync: jest.fn(async () => ({
+          saveAsync: jest.fn(async () => ({ uri: uri.replace(/\.\w+$/, '-compressed.jpg'), width: 0, height: 0 })),
+        })),
+      };
+      return context;
+    }),
+  },
+}));
+
 // Permission granted by default; tests change `getPermissionsAsync` / `requestPermissionsAsync` per case.
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 4 },
