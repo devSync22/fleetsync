@@ -1,0 +1,200 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
+using FleetSync.IntegrationTests.Auth;
+using FleetSync.Modules.Auth.Domain;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR.Client;
+using static FleetSync.IntegrationTests.Auth.AuthTestHelpers;
+using static FleetSync.IntegrationTests.Chat.ChatTestHelpers;
+
+namespace FleetSync.IntegrationTests.Chat;
+
+/// <summary>
+/// The chat SignalR hub (chat-module-plan.md §5) with a real SignalR client. It connects like a browser: WebSockets with
+/// the token in ?access_token=, which is the path the hub's JWT hook has to handle.
+/// </summary>
+[Collection(DatabaseCollection.Name)]
+public sealed class ChatHubTests(AuthApiFactory factory)
+{
+    // Events are pushed before the REST call returns but arrive asynchronously; this is how long "nothing arrived" waits.
+    private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
+
+    [Fact]
+    public async Task Connecting_without_a_token_is_refused_with_401()
+    {
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => ConnectAsync(token: null));
+        Assert.Equal(HttpStatusCode.Unauthorized, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task Roles_that_cannot_chat_are_refused_with_403()
+    {
+        var owner = await CreateUserAsync(factory, AuthRoles.Owner);
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => ConnectAsync(owner));
+        Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_new_message_reaches_both_people_in_the_thread_and_nobody_else()
+    {
+        var o = await CreateOrderAsync(factory);
+        await using var driver = await ConnectAsync(o.Driver);
+        await using var coordinator = await ConnectAsync(o.Coordinator);
+        await using var mechanic = await ConnectAsync(o.Mechanic);
+        await using var customer = await ConnectAsync(o.Customer);
+
+        var sent = await ReadJsonAsync(await SendAsync(o.Coordinator, o.Number, o.Driver.Id, "Load at gate 3"));
+
+        var received = await driver.NextAsync("MessageReceived");
+        Assert.Equal(o.Number, received.GetProperty("orderNumber").GetString());
+        Assert.Equal(o.Coordinator.Id, received.GetProperty("participantId").GetGuid());
+        var message = received.GetProperty("message");
+        Assert.Equal(sent.GetProperty("id").GetGuid(), message.GetProperty("id").GetGuid());
+        Assert.Equal("Load at gate 3", message.GetProperty("text").GetString());
+        Assert.Equal("sent", message.GetProperty("status").GetString()); // kebab-case enums, like REST
+
+        // The sender's devices get it too, with the participant seen from their side.
+        Assert.Equal(o.Driver.Id, (await coordinator.NextAsync("MessageReceived")).GetProperty("participantId").GetGuid());
+
+        // Same order, not in this thread.
+        await Task.Delay(Quiet);
+        Assert.Empty(mechanic.Events);
+        Assert.Empty(customer.Events);
+    }
+
+    [Fact]
+    public async Task A_retried_send_is_not_pushed_again()
+    {
+        var o = await CreateOrderAsync(factory);
+        await using var driver = await ConnectAsync(o.Driver);
+        var clientMessageId = Guid.NewGuid();
+
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(o.Coordinator, o.Number, o.Driver.Id, clientMessageId: clientMessageId)).StatusCode);
+        await driver.NextAsync("MessageReceived");
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(o.Coordinator, o.Number, o.Driver.Id, clientMessageId: clientMessageId)).StatusCode);
+
+        await Task.Delay(Quiet);
+        Assert.Empty(driver.Events);
+    }
+
+    [Fact]
+    public async Task MessagesSeen_reaches_the_author_but_not_the_readers_other_threads()
+    {
+        var o = await CreateOrderAsync(factory);
+        var fromDriver = await ReadJsonAsync(await SendAsync(o.Driver, o.Number, o.Coordinator.Id, "Arrived"));
+        await SendAsync(o.Mechanic, o.Number, o.Coordinator.Id, "Brakes checked"); // the coordinator's other, unread thread
+
+        await using var driver = await ConnectAsync(o.Driver);
+        await using var mechanic = await ConnectAsync(o.Mechanic);
+        await using var coordinator = await ConnectAsync(o.Coordinator);
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await o.Coordinator.Client.PostAsync($"/api/chat/rooms/{o.Number}/threads/{o.Driver.Id}/seen", null)).StatusCode);
+
+        var seen = await driver.NextAsync("MessagesSeen");
+        Assert.Equal(o.Coordinator.Id, seen.GetProperty("readerId").GetGuid());
+        Assert.Equal(fromDriver.GetProperty("threadId").GetGuid(), seen.GetProperty("threadId").GetGuid());
+        Assert.Equal([fromDriver.GetProperty("id").GetGuid()], seen.GetProperty("messageIds").EnumerateArray().Select(id => id.GetGuid()));
+
+        await Task.Delay(Quiet);
+        Assert.Empty(mechanic.Events);
+        Assert.Empty(coordinator.Events);
+    }
+
+    [Fact]
+    public async Task RoomUpdated_reaches_everyone_in_the_room_when_its_status_changes()
+    {
+        var o = await CreateOrderAsync(factory);
+        var other = await CreateOrderAsync(factory);
+        var listeners = new[]
+        {
+            await ConnectAsync(o.Coordinator), await ConnectAsync(o.Customer), await ConnectAsync(o.Driver), await ConnectAsync(o.Mechanic),
+        };
+        await using var outsider = await ConnectAsync(other.Driver);
+
+        await SetStatusAsync(factory, o.Number, "completed", "completed");
+
+        foreach (var listener in listeners)
+        {
+            var updated = await listener.NextAsync("RoomUpdated");
+            Assert.Equal(o.Number, updated.GetProperty("orderNumber").GetString());
+            Assert.Equal("completed", updated.GetProperty("orderStatus").GetString());
+            Assert.Equal("completed", updated.GetProperty("tripStatus").GetString());
+            Assert.True(updated.GetProperty("isReadOnly").GetBoolean());
+            await listener.DisposeAsync();
+        }
+
+        await Task.Delay(Quiet);
+        Assert.Empty(outsider.Events);
+    }
+
+    [Fact]
+    public async Task Saving_a_room_without_changes_sends_no_RoomUpdated()
+    {
+        var o = await CreateOrderAsync(factory);
+        await using var driver = await ConnectAsync(o.Driver);
+
+        await SetStatusAsync(factory, o.Number, "in-progress", "in-progress"); // the same as CreateOrderAsync
+
+        await Task.Delay(Quiet);
+        Assert.Empty(driver.Events);
+    }
+
+    private Task<HubListener> ConnectAsync(ChatTestUser user) =>
+        ConnectAsync(user.Client.DefaultRequestHeaders.Authorization!.Parameter);
+
+    private async Task<HubListener> ConnectAsync(string? token)
+    {
+        var server = factory.Server;
+        var query = token is null ? "" : $"?access_token={Uri.EscapeDataString(token)}";
+        var connection = new HubConnectionBuilder()
+            .WithUrl(new Uri(server.BaseAddress, "/api/chat/hub" + query), options =>
+            {
+                options.Transports = HttpTransportType.WebSockets;
+                options.HttpMessageHandlerFactory = _ => server.CreateHandler();
+                options.WebSocketFactory = (context, cancellationToken) =>
+                    new ValueTask<System.Net.WebSockets.WebSocket>(server.CreateWebSocketClient().ConnectAsync(context.Uri, cancellationToken));
+            })
+            .Build();
+
+        var listener = new HubListener(connection);
+        await connection.StartAsync();
+        return listener;
+    }
+
+    /// <summary>Records every hub event a connection receives.</summary>
+    private sealed class HubListener : IAsyncDisposable
+    {
+        private readonly HubConnection _connection;
+
+        public HubListener(HubConnection connection)
+        {
+            _connection = connection;
+            foreach (var name in new[] { "MessageReceived", "MessagesSeen", "RoomUpdated" })
+            {
+                connection.On<JsonElement>(name, payload => Events.Enqueue((name, payload)));
+            }
+        }
+
+        public ConcurrentQueue<(string Name, JsonElement Payload)> Events { get; } = new();
+
+        /// <summary>Takes the next event, which must be <paramref name="name"/>; fails after 5 seconds.</summary>
+        public async Task<JsonElement> NextAsync(string name)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            (string Name, JsonElement Payload) next;
+            while (!Events.TryDequeue(out next))
+            {
+                Assert.True(DateTime.UtcNow < deadline, $"No {name} event arrived.");
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(name, next.Name);
+            return next.Payload;
+        }
+
+        public ValueTask DisposeAsync() => _connection.DisposeAsync();
+    }
+}
