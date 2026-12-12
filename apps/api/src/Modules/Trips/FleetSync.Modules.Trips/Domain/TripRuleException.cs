@@ -44,4 +44,18 @@ internal static class TripErrorCodes
     public const string OdometerJumpTooLarge = "trips.odometer_jump_too_large";
 
     public const string ConcurrentChange = "trips.concurrent_change";
+
+    /// <summary>Complete before the proof of delivery was submitted (KAN-318).</summary>
+    public const string ProofOfDeliveryRequired = "trips.pod_required";
+
+    /// <summary>A second proof of delivery for the same trip.</summary>
+    public const string ProofOfDeliveryExists = "trips.proof_of_delivery_exists";
+
+    public const string ProofOfDeliveryNotFound = "trips.proof_of_delivery_not_found";
+
+    /// <summary>A delivery photo that isn't JPEG, PNG or WebP by content, is too large, or one too many.</summary>
+    public const string InvalidPhoto = "trips.invalid_photo";
+
+    /// <summary>No evidence file storage in this environment (only the Development draft exists, DI-44).</summary>
+    public const string StorageUnavailable = "trips.storage_unavailable";
 }

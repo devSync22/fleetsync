@@ -127,9 +127,8 @@ internal sealed class Trip
         DriverStep.Start => Status == TripStatus.Assigned,
         DriverStep.Pickup => Status == TripStatus.InProgress && Stage == TripStage.Started,
         DriverStep.Deliver => Status == TripStatus.InProgress && Stage == TripStage.PickedUp,
-        // shortcut: complete also accepts picked-up because proof of delivery isn't built yet; require Delivered only
-        // once KAN-318 records the delivery (DI-42).
-        DriverStep.Complete => Status == TripStatus.InProgress && Stage is TripStage.PickedUp or TripStage.Delivered,
+        // Only after the proof of delivery (KAN-318, DI-42 resolved).
+        DriverStep.Complete => Status == TripStatus.InProgress && Stage == TripStage.Delivered,
         _ => false,
     };
 
@@ -275,7 +274,7 @@ internal sealed class Trip
         Record(TripEventType.PickedUp, now, driverUserId);
     }
 
-    /// <summary>The driver submitted the proof of delivery (the record itself belongs to the driver side).</summary>
+    /// <summary>The driver submitted the proof of delivery; called by <see cref="ProofOfDelivery.Submit"/>.</summary>
     public void RecordDelivery(Guid driverUserId, DateTimeOffset now)
     {
         RequireDriverStep(driverUserId, Allows(DriverStep.Deliver), "record the delivery");

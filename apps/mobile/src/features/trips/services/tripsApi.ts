@@ -1,10 +1,9 @@
-import { formatDistance } from '@/lib/format';
 import { ApiError, apiClient } from '@/services/apiClient';
 
 import { MOCK_CANCEL_AFTER_MS, MOCK_SCENARIO, saveMockTripUpdate } from '../mocks/tripMocks';
 import { findMockTrip as findTrip, mockRequest } from '../mocks/tripsApiMock';
-import { canStartTrip, isActiveTrip, isHeadingToDestination } from '../tripStatus';
-import type { Trip, TripCompletion, TripLogNote, TripPickup, TripStart, TripStatus, WeeklyStats } from '../types';
+import { canStartTrip, isActiveTrip } from '../tripStatus';
+import type { Trip, TripCompletion, TripLogNote, TripPickup, TripStart, WeeklyStats } from '../types';
 import { validateHandedOverBy, validateSealNumber, validateStartOdometer, validateTripNote } from '../validation';
 import { toTrip, type ApiPage, type ApiTrip } from './apiTrip';
 import { TripCancelledError, TripNotFoundError } from './tripErrors';
@@ -16,11 +15,11 @@ export { TripCancelledError, TripNotFoundError };
  * Reads use the FleetSync API (driver only, own trips only):
  * - GET /trips/driver/today (204 = none), /trips/driver/upcoming, /trips/driver/history, /trips/driver/stats/week,
  *   /trips/driver/{tripNumber}
- * The trip steps below still run on the mocks until KAN-310 connects them:
+ * - POST /trips/{tripNumber}/complete { endOdometerKm } → Completed (KAN-318: only after the proof of delivery)
+ * The steps below still run on the mocks until KAN-310 connects them:
  * - POST /trips/{id}/start        { startOdometerKm }                          → Started
  * - POST /trips/{id}/pickup       multipart: fields + loading photos           → Picked up
  * - POST /trips/{id}/notes        { text }
- * - POST /trips/{id}/complete     { endOdometerKm }                            → Completed
  * (Delivered is set by POST /trips/{id}/proof-of-delivery in the proof-of-delivery feature.)
  * Every status change is rejected with 409 once the coordinator has cancelled the trip.
  * Tests swap the reads for `mocks/tripsApiMock.ts` (jest.setup.ts).
@@ -123,16 +122,6 @@ export async function addTripNote(tripId: string, text: string): Promise<TripLog
 }
 
 /**
- * Mock only: marks the trip Delivered when the proof-of-delivery service accepts a submission. With the
- * real API the backend does this itself, so this function is removed and screens just reload the trip.
- */
-export async function recordTripDelivered(tripId: string, deliveredAt: string): Promise<TripStatus> {
-  const trip = findTrip(tripId);
-  requireStatus(trip, isHeadingToDestination, 'Proof of delivery can only be sent after the cargo is picked up.');
-  return saveAndReturn(trip, { status: 'Delivered', deliveredAt }).status;
-}
-
-/**
  * Mock only: counts a vehicle issue on the trip when the vehicle-issues service accepts a report
  * ("Issues" on Complete trip and Trip history). With the real API the backend counts it; remove this then.
  */
@@ -142,13 +131,23 @@ export async function recordTripIssue(tripId: string): Promise<Trip> {
   return saveAndReturn(trip, { issueCount: trip.issueCount + 1 });
 }
 
-/** Complete trip: Delivered → Completed, with an ending odometer above the starting one. */
+/** What the driver sees for complete's `errorCode`s; others show the server's own message. */
+const COMPLETE_ERRORS: Record<string, string> = {
+  'trips.pod_required': 'Send the proof of delivery before completing the trip.',
+};
+
+/** Complete trip: Delivered → Completed, with an ending odometer above the starting one (checked by the API). */
 export async function completeTrip(tripId: string, completion: TripCompletion): Promise<Trip> {
-  await mockRequest();
-  const trip = findTrip(tripId);
-  requireStatus(trip, (t) => t.status === 'Delivered', 'Send the proof of delivery before completing the trip.');
-  if (trip.startOdometerKm !== undefined && completion.endOdometerKm <= trip.startOdometerKm) {
-    throw new ApiError(`The ending odometer must be more than ${formatDistance(trip.startOdometerKm)}.`, 422);
+  try {
+    const { data } = await apiClient.post<ApiTrip>(`/trips/${encodeURIComponent(tripId)}/complete`, {
+      endOdometerKm: completion.endOdometerKm,
+    });
+    return toTrip(data);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.code === 'trips.cancelled') throw new TripCancelledError();
+    if (error.code === 'trips.not_found') throw new TripNotFoundError();
+    const message = error.code ? COMPLETE_ERRORS[error.code] : undefined;
+    throw message ? new ApiError(message, error.status, error.code, error.extensions) : error;
   }
-  return saveAndReturn(trip, { status: 'Completed', ...completion });
 }
