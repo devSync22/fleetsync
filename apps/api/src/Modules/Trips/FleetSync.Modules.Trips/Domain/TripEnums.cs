@@ -42,6 +42,14 @@ internal enum PickupCargoCondition
     Damaged,
 }
 
+/// <summary>How the cargo arrived, as the receiver confirmed it on the proof of delivery (plan §4).</summary>
+internal enum DeliveredCargoCondition
+{
+    AllReceived,
+    SomeMissing,
+    Damaged,
+}
+
 /// <summary>Something that happened to a trip: the coordinator's Activity list and lifecycle steps (DI-38).</summary>
 internal enum TripEventType
 {

@@ -9,7 +9,7 @@
 **/bin/
 **/obj/
 **/TestResults/
-# Uploaded files stored locally by the API (staff application documents)
+# Uploaded files stored locally by the API (staff application documents, Development trip evidence photos)
 **/App_Data/
 .vs/
 *.user

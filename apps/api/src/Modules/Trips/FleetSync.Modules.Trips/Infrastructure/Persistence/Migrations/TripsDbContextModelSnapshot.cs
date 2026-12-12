@@ -26,6 +26,79 @@ namespace FleetSync.Modules.Trips.Infrastructure.Persistence.Migrations
             modelBuilder.HasSequence("trip_number_seq")
                 .StartsAt(2300L);
 
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.ProofOfDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CargoCondition")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("RecipientName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId")
+                        .IsUnique();
+
+                    b.ToTable("ProofsOfDelivery", "trips");
+                });
+
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.ProofOfDeliveryPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProofOfDeliveryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProofOfDeliveryId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("ProofOfDeliveryPhotos", "trips");
+                });
+
             modelBuilder.Entity("FleetSync.Modules.Trips.Domain.Trip", b =>
                 {
                     b.Property<Guid>("Id")
@@ -232,6 +305,51 @@ namespace FleetSync.Modules.Trips.Infrastructure.Persistence.Migrations
                     b.ToTable("TripEvents", "trips");
                 });
 
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.ProofOfDelivery", b =>
+                {
+                    b.HasOne("FleetSync.Modules.Trips.Domain.Trip", null)
+                        .WithOne()
+                        .HasForeignKey("FleetSync.Modules.Trips.Domain.ProofOfDelivery", "TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsOne("FleetSync.Modules.Trips.Domain.DeliverySignature", "Signature", b1 =>
+                        {
+                            b1.Property<Guid>("ProofOfDeliveryId");
+
+                            b1.Property<int>("PadHeight");
+
+                            b1.Property<int>("PadWidth");
+
+                            b1.PrimitiveCollection<string>("Paths")
+                                .IsRequired();
+
+                            b1.Property<DateTimeOffset>("SignedAt");
+
+                            b1.HasKey("ProofOfDeliveryId");
+
+                            b1.ToTable("ProofsOfDelivery", "trips");
+
+                            b1
+                                .ToJson("Signature")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProofOfDeliveryId");
+                        });
+
+                    b.Navigation("Signature");
+                });
+
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.ProofOfDeliveryPhoto", b =>
+                {
+                    b.HasOne("FleetSync.Modules.Trips.Domain.ProofOfDelivery", null)
+                        .WithMany("Photos")
+                        .HasForeignKey("ProofOfDeliveryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FleetSync.Modules.Trips.Domain.Trip", b =>
                 {
                     b.OwnsOne("FleetSync.Modules.Trips.Domain.TripStop", "Destination", b1 =>
@@ -364,6 +482,11 @@ namespace FleetSync.Modules.Trips.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TripId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.ProofOfDelivery", b =>
+                {
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("FleetSync.Modules.Trips.Domain.Trip", b =>

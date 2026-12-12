@@ -5,6 +5,7 @@ using FleetSync.Modules.Fleet.Contracts;
 using FleetSync.Modules.Notifications.Contracts;
 using FleetSync.Modules.Orders.Contracts;
 using FleetSync.Modules.Trips.Application.Common;
+using FleetSync.Modules.Trips.Application.ProofsOfDelivery;
 using FleetSync.Modules.Trips.Contracts;
 using FleetSync.Modules.Trips.Domain;
 using FleetSync.Modules.Trips.Infrastructure.Persistence;
@@ -17,8 +18,8 @@ using Microsoft.Extensions.Options;
 namespace FleetSync.Modules.Trips.Application.DriverTrips;
 
 /// <summary>
-/// The driver's trip steps (trips-driver-module-plan.md §4, KAN-310): start with the starting odometer, cargo pickup,
-/// and complete with the ending odometer. Each step:
+/// The driver's trip steps (trips-driver-module-plan.md §4): start with the starting odometer, cargo pickup (KAN-310),
+/// proof of delivery (KAN-317/318) and complete with the ending odometer. Each step:
 /// <list type="number">
 /// <item>finds the trip among the driver's own (another driver's trip is 404);</item>
 /// <item>returns the current trip when the step was already done (a retry is not an error and adds no rows);</item>
@@ -34,6 +35,8 @@ internal sealed partial class DriverTripSteps(
     IOrdersForTrips orders,
     TripTransactions transactions,
     DriverTripQueries queries,
+    ProofOfDeliveryQueries proofs,
+    ITripEvidenceStore evidence,
     INotificationSender notifications,
     TripEventPublisher events,
     IOptions<TripsOptions> options,
@@ -81,6 +84,7 @@ internal sealed partial class DriverTripSteps(
             sideEffects: async (trip, transaction) =>
                 await RecordOdometerAsync(trip, startOdometerKm, OdometerSource.TripStart, transaction, cancellationToken)
                 ?? await MoveOrderAsync(trip, transaction, orders.MarkInProgressAsync, cancellationToken),
+            current: () => queries.GetTripAsync(driverUserId, tripNumber, cancellationToken),
             cancellationToken);
 
     public Task<Result<DriverTripResponse>> PickupAsync(
@@ -92,6 +96,7 @@ internal sealed partial class DriverTripSteps(
             change: (trip, now) => trip.RecordPickup(
                 driverUserId, form.HandedOverBy!, PickupTripForm.Conditions[form.CargoCondition!], form.SealNumber, now),
             sideEffects: (_, _) => Task.FromResult<TripError?>(null),
+            current: () => queries.GetTripAsync(driverUserId, tripNumber, cancellationToken),
             cancellationToken);
 
     public Task<Result<DriverTripResponse>> CompleteAsync(
@@ -113,9 +118,90 @@ internal sealed partial class DriverTripSteps(
             sideEffects: async (trip, transaction) =>
                 await RecordOdometerAsync(trip, endOdometerKm, OdometerSource.TripEnd, transaction, cancellationToken)
                 ?? await MoveOrderAsync(trip, transaction, orders.MarkCompletedAsync, cancellationToken),
+            current: () => queries.GetTripAsync(driverUserId, tripNumber, cancellationToken),
             cancellationToken);
 
-    private async Task<Result<DriverTripResponse>> RunAsync(
+    /// <summary>
+    /// Proof of delivery (plan §4): stage picked-up only, once per trip (a second one is 409, not a repeat). Photos are
+    /// checked before anything is stored, saved just before the transaction, and deleted again if it fails.
+    /// </summary>
+    public async Task<Result<ProofOfDeliveryResponse>> SubmitProofOfDeliveryAsync(
+        Guid driverUserId, string tripNumber, ProofOfDeliveryForm form, IReadOnlyList<UploadedPhoto> photos,
+        CancellationToken cancellationToken)
+    {
+        // Never pretend: without real storage nothing is accepted (DI-44).
+        if (!evidence.IsAvailable)
+        {
+            return ProofOfDeliveryErrors.StorageUnavailable;
+        }
+
+        if (photos.Count > ProofOfDelivery.MaxPhotos)
+        {
+            return ProofOfDeliveryErrors.TooManyPhotos(photos.Count);
+        }
+
+        var checkedPhotos = new List<(UploadedPhoto Photo, string ContentType, string Extension)>();
+        foreach (var photo in photos)
+        {
+            if (photo.Length is 0 or > EvidencePhotos.MaxBytes)
+            {
+                return ProofOfDeliveryErrors.InvalidPhoto($"{photo.FileName} must be between 1 byte and 5 MB.");
+            }
+
+            await using var stream = photo.OpenReadStream();
+            if (await EvidencePhotos.DetectAsync(stream, cancellationToken) is not { } type)
+            {
+                return ProofOfDeliveryErrors.InvalidPhoto($"{photo.FileName} isn't a JPEG, PNG or WebP image.");
+            }
+
+            checkedPhotos.Add((photo, type.ContentType, type.Extension));
+        }
+
+        SignatureJson.TryParse(form.Signature, out var signature, out _); // already validated by the endpoint filter
+        List<EvidenceFile>? stored = null;
+
+        var result = await RunAsync(
+            driverUserId, tripNumber, DriverStep.Deliver,
+            repeat: trip => ProofOfDeliveryErrors.AlreadySubmitted(trip),
+            check: async _ =>
+            {
+                // Once, even if the step is retried after a race.
+                stored ??= await StorePhotosAsync(checkedPhotos, cancellationToken);
+                return null;
+            },
+            change: (trip, now) => db.ProofsOfDelivery.Add(ProofOfDelivery.Submit(
+                trip, driverUserId, form.RecipientName!, ProofOfDeliveryForm.Conditions[form.CargoCondition!],
+                form.Notes, signature, stored!, now)),
+            sideEffects: (_, _) => Task.FromResult<TripError?>(null),
+            current: () => proofs.GetAsync(tripNumber, driverUserId, cancellationToken),
+            cancellationToken);
+
+        if (!result.IsSuccess && stored is not null)
+        {
+            foreach (var file in stored)
+            {
+                await evidence.DeleteAsync(file.StorageKey, CancellationToken.None);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<List<EvidenceFile>> StorePhotosAsync(
+        List<(UploadedPhoto Photo, string ContentType, string Extension)> photos, CancellationToken cancellationToken)
+    {
+        var stored = new List<EvidenceFile>();
+        foreach (var (photo, contentType, extension) in photos)
+        {
+            await using var stream = photo.OpenReadStream();
+            var key = await evidence.SaveAsync(stream, extension, cancellationToken);
+            stored.Add(new EvidenceFile(key, EvidencePhotos.CleanFileName(photo.FileName, extension), contentType, photo.Length));
+        }
+
+        return stored;
+    }
+
+    private async Task<Result<T>> RunAsync<T>(
         Guid driverUserId,
         string tripNumber,
         DriverStep step,
@@ -123,6 +209,7 @@ internal sealed partial class DriverTripSteps(
         Func<Trip, Task<TripError?>> check,
         Action<Trip, DateTimeOffset> change,
         Func<Trip, DbTransaction, Task<TripError?>> sideEffects,
+        Func<Task<Result<T>>> current,
         CancellationToken cancellationToken,
         bool retried = false)
     {
@@ -141,9 +228,7 @@ internal sealed partial class DriverTripSteps(
         // Idempotent: the step's timestamp is already set, so nothing is saved again (no second reading, no event).
         if (trip.HasDone(step))
         {
-            return repeat(trip) is { } mismatch
-                ? mismatch
-                : await queries.GetTripAsync(driverUserId, tripNumber, cancellationToken);
+            return repeat(trip) is { } mismatch ? mismatch : await current();
         }
 
         if (!trip.Allows(step))
@@ -177,8 +262,8 @@ internal sealed partial class DriverTripSteps(
 
         if (ReferenceEquals(outcome, Raced) && !retried)
         {
-            return await RunAsync(driverUserId, tripNumber, step, repeat, check, change, sideEffects, cancellationToken,
-                retried: true);
+            return await RunAsync(driverUserId, tripNumber, step, repeat, check, change, sideEffects, current,
+                cancellationToken, retried: true);
         }
 
         if (outcome is not null)
@@ -188,7 +273,7 @@ internal sealed partial class DriverTripSteps(
 
         await NotifyCoordinatorAsync(trip, step, cancellationToken);
         await PublishAsync(trip, step, cancellationToken);
-        return await queries.GetTripAsync(driverUserId, tripNumber, cancellationToken);
+        return await current();
     }
 
     private async Task<TripError?> RecordOdometerAsync(
@@ -231,6 +316,8 @@ internal sealed partial class DriverTripSteps(
                 $"The driver started {trip.Pickup.City} → {trip.Destination.City} at {Km(trip.StartOdometerKm)}."),
             DriverStep.Pickup => ($"Cargo picked up · {trip.TripNumber}",
                 $"{trip.OrderNumber} is loaded, handed over by {trip.PickupHandedOverBy}."),
+            DriverStep.Deliver => ($"Delivered · {trip.TripNumber}",
+                $"Proof of delivery for {trip.OrderNumber} was sent from {trip.Destination.City}. Open the trip to see it."),
             _ => ($"Trip completed · {trip.TripNumber}",
                 $"{trip.OrderNumber} delivered in {trip.Destination.City}; ended at {Km(trip.EndOdometerKm)} " +
                 $"({Km(trip.EndOdometerKm - trip.StartOdometerKm)} driven)."),
@@ -269,6 +356,9 @@ internal sealed partial class DriverTripSteps(
             DriverStep.Pickup => events.PublishAsync(
                 new CargoPickedUp(trip.Id, trip.TripNumber, trip.OrderId, trip.OrderNumber, driver, trip.MechanicUserId,
                     trip.CargoPickedUpAt!.Value), cancellationToken),
+            DriverStep.Deliver => events.PublishAsync(
+                new TripDelivered(trip.Id, trip.TripNumber, trip.OrderId, trip.OrderNumber, driver, trip.MechanicUserId,
+                    trip.DeliveredAt!.Value), cancellationToken),
             _ => events.PublishAsync(
                 new TripCompleted(trip.Id, trip.TripNumber, trip.OrderId, trip.OrderNumber, driver, trip.MechanicUserId,
                     trip.CompletedAt!.Value), cancellationToken),
@@ -289,15 +379,19 @@ internal static class DriverStepErrors
         TripErrorCodes.Cancelled, StatusCodes.Status409Conflict, "Trip cancelled",
         $"The coordinator cancelled {trip.TripNumber}.");
 
-    public static TripError InvalidStep(Trip trip, DriverStep step) => new(
-        TripErrorCodes.InvalidStep, StatusCodes.Status409Conflict, "Not the next step",
-        step switch
-        {
-            DriverStep.Start => $"{trip.TripNumber} isn't ready to start.",
-            DriverStep.Pickup => $"Start {trip.TripNumber} before confirming the cargo pickup.",
-            _ => $"Confirm the cargo pickup of {trip.TripNumber} before completing it.",
-        },
-        Stage(trip));
+    public static TripError InvalidStep(Trip trip, DriverStep step) =>
+        step == DriverStep.Complete && trip.Stage == TripStage.PickedUp
+            ? new(TripErrorCodes.ProofOfDeliveryRequired, StatusCodes.Status409Conflict, "Proof of delivery needed",
+                $"Send the proof of delivery for {trip.TripNumber} before completing it.", Stage(trip))
+            : new(TripErrorCodes.InvalidStep, StatusCodes.Status409Conflict, "Not the next step",
+                step switch
+                {
+                    DriverStep.Start => $"{trip.TripNumber} isn't ready to start.",
+                    DriverStep.Pickup => $"Start {trip.TripNumber} before confirming the cargo pickup.",
+                    DriverStep.Deliver => $"Confirm the cargo pickup of {trip.TripNumber} before the proof of delivery.",
+                    _ => $"Confirm the cargo pickup of {trip.TripNumber} before completing it.",
+                },
+                Stage(trip));
 
     /// <summary>A repeat of a step that already happened, but with different data (another odometer reading).</summary>
     public static TripError AlreadyDone(Trip trip, string detail) => new(

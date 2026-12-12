@@ -282,8 +282,8 @@ public sealed class TripTests
         { "draft", [] },
         { "assigned", ["Start"] },
         { "started", ["Pickup"] },
-        // Complete from picked-up is the DI-42 shortcut until proof of delivery (KAN-318) exists.
-        { "picked-up", ["Deliver", "Complete"] },
+        // Complete needs the proof of delivery first (KAN-318, DI-42 resolved).
+        { "picked-up", ["Deliver"] },
         { "delivered", ["Complete"] },
         { "completed", [] },
         { "cancelled", [] },
@@ -310,14 +310,13 @@ public sealed class TripTests
     }
 
     [Fact]
-    public void Complete_FromPickedUp_IsAllowedUntilProofOfDeliveryExists()
+    public void Complete_BeforeTheProofOfDelivery_IsRefused()
     {
         var trip = PickedUp();
 
-        trip.Complete(Driver, 174_500, Now);
-
-        Assert.Equal(TripStatus.Completed, trip.Status);
-        Assert.Equal(174_500, trip.EndOdometerKm);
+        Assert.Equal(TripErrorCodes.InvalidStep,
+            Assert.Throws<TripRuleException>(() => trip.Complete(Driver, 174_500, Now)).Code);
+        Assert.Equal(TripStatus.InProgress, trip.Status);
     }
 
     private static Trip InState(string state)

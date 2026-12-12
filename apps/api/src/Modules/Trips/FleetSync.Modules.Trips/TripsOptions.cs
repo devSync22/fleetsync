@@ -17,6 +17,12 @@ internal sealed class TripsOptions
     /// </summary>
     public int MaxOdometerJumpKm { get; set; } = 2000;
 
+    /// <summary>
+    /// Development only: where the draft evidence store keeps delivery photos, relative to the API's content root
+    /// (App_Data is gitignored). Outside Development there is no store yet (DI-44).
+    /// </summary>
+    public string EvidenceStoragePath { get; set; } = "App_Data/trip-evidence";
+
     /// <summary>Development only: seed trips for the dev driver account (driver@fleetsync.local).</summary>
     public bool SeedDevelopmentData { get; set; }
 }

@@ -4,6 +4,10 @@ using FleetSync.Modules.Trips.Application.Availability;
 using FleetSync.Modules.Trips.Application.CoordinatorTrips;
 using FleetSync.Modules.Trips.Application.DriverTrips;
 using FleetSync.Modules.Trips.Endpoints;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Hosting;
+using FleetSync.Modules.Trips.Contracts;
+using FleetSync.Modules.Trips.Application.ProofsOfDelivery;
 using FleetSync.Modules.Trips.Infrastructure.Drafts;
 using FleetSync.Modules.Trips.Infrastructure.Persistence;
 using FleetSync.Modules.Trips.Infrastructure.Seeding;
@@ -62,6 +66,19 @@ public static class TripsModule
         services.AddScoped<TripChangeService>();
         services.AddScoped<DriverTripQueries>();
         services.AddScoped<DriverTripSteps>();
+        services.AddScoped<ProofOfDeliveryQueries>();
+        services.AddScoped<ITripProofOfDelivery>(sp => sp.GetRequiredService<ProofOfDeliveryQueries>());
+
+        // shortcut: replace with Documents contract (Aravindi) – only DraftTripEvidenceStore. Development only (DI-44).
+        services.AddSingleton<ITripEvidenceStore>(sp =>
+        {
+            var environment = sp.GetRequiredService<IHostEnvironment>();
+            var path = Path.Combine(environment.ContentRootPath, sp.GetRequiredService<IOptions<TripsOptions>>().Value.EvidenceStoragePath);
+            return new DraftTripEvidenceStore(path, environment.IsDevelopment());
+        });
+
+        services.AddAuthorizationBuilder().AddPolicy(TripsPolicies.ProofOfDeliveryReader,
+            policy => policy.RequireAuthenticatedUser().RequireRole(TripsPolicies.ProofOfDeliveryReaderRoles));
         services.AddScoped<IDriverProfileDetails, DraftDriverProfileDetails>();
         services.AddScoped<ITripOrderDetails, DraftTripOrderDetails>();
 
@@ -94,6 +111,16 @@ public static class TripsModule
             .WithTags("Trips (driver)")
             .RequireAuthorization(FleetSyncPolicies.RequireDriver)
             .MapDriverTripStepEndpoints();
+
+        endpoints.MapGroup(RoutePrefix)
+            .WithTags("Trips (driver)")
+            .RequireAuthorization(FleetSyncPolicies.RequireDriver)
+            .MapProofOfDeliverySubmit();
+
+        endpoints.MapGroup(RoutePrefix)
+            .WithTags("Trips (proof of delivery)")
+            .RequireAuthorization(TripsPolicies.ProofOfDeliveryReader)
+            .MapProofOfDeliveryReads();
 
         return endpoints;
     }

@@ -27,7 +27,7 @@ namespace FleetSync.IntegrationTests.Trips;
 /// coordinator's notification; every out-of-order step; the odometer rules; ownership and roles; idempotent repeats.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
-public sealed class DriverTripStepApiTests(AuthApiFactory factory)
+public sealed partial class DriverTripStepApiTests(AuthApiFactory factory)
 {
     private const int VehicleKm = 50_000;
 
@@ -49,6 +49,7 @@ public sealed class DriverTripStepApiTests(AuthApiFactory factory)
         var pickedUp = await PostOkAsync(client, $"/api/trips/{trip}/pickup", PickupForm());
         Assert.Equal("picked-up", pickedUp.GetProperty("stage").GetString());
         Assert.Equal(JsonValueKind.String, pickedUp.GetProperty("cargoPickedUpAt").ValueKind);
+        await DeliverAsync(client, trip);
 
         var completed = await PostOkAsync(client, $"/api/trips/{trip}/complete", new { endOdometerKm = 50_216 });
         Assert.Equal("completed", completed.GetProperty("status").GetString());
@@ -128,6 +129,7 @@ public sealed class DriverTripStepApiTests(AuthApiFactory factory)
         using var client = DriverClient(driver);
         await PostOkAsync(client, $"/api/trips/{trip}/start", new { startOdometerKm = 50_010 });
         await PostOkAsync(client, $"/api/trips/{trip}/pickup", PickupForm());
+        await DeliverAsync(client, trip);
         await PostOkAsync(client, $"/api/trips/{trip}/complete", new { endOdometerKm = 50_100 });
 
         await AssertProblemAsync(await PostAsync(client, $"/api/trips/{trip}/start", new { startOdometerKm = 50_200 }),
@@ -177,6 +179,7 @@ public sealed class DriverTripStepApiTests(AuthApiFactory factory)
         using var client = DriverClient(driver);
         await PostOkAsync(client, $"/api/trips/{trip}/start", new { startOdometerKm = 50_100 });
         await PostOkAsync(client, $"/api/trips/{trip}/pickup", PickupForm());
+        await DeliverAsync(client, trip);
 
         await AssertProblemAsync(await PostAsync(client, $"/api/trips/{trip}/complete", new { endOdometerKm = km }),
             HttpStatusCode.BadRequest, errorCode);
