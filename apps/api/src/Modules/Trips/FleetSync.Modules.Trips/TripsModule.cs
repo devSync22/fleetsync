@@ -33,6 +33,9 @@ public static class TripsModule
     /// <summary>Route prefix for the trip endpoints (coordinator and driver).</summary>
     public const string RoutePrefix = "/api/trips";
 
+    /// <summary>Route prefix for the availability schedule (coordinators only).</summary>
+    public const string AvailabilityRoutePrefix = "/api/availability";
+
     /// <summary>Registers the module: database, trip numbers, the shared transaction, availability and the coordinator flows.</summary>
     public static IServiceCollection AddTripsModule(
         this IServiceCollection services,
@@ -65,6 +68,7 @@ public static class TripsModule
         services.AddScoped<TripCreationService>();
         services.AddScoped<TripQueryService>();
         services.AddScoped<TripChangeService>();
+        services.AddScoped<AvailabilityDayService>();
         services.AddScoped<DriverTripQueries>();
         services.AddScoped<DriverTripSteps>();
         services.AddScoped<ProofOfDeliveryQueries>();
@@ -116,6 +120,11 @@ public static class TripsModule
 
         coordinator.MapTripCreationEndpoints();
         coordinator.MapTripManagementEndpoints();
+
+        endpoints.MapGroup(AvailabilityRoutePrefix)
+            .WithTags("Availability")
+            .RequireAuthorization(FleetSyncPolicies.RequireOperations)
+            .MapAvailabilityEndpoints();
 
         endpoints.MapGroup(RoutePrefix + "/driver")
             .WithTags("Trips (driver)")
