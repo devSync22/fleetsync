@@ -1,3 +1,4 @@
+using FleetSync.Application.Drafts;
 using FleetSync.Modules.Notifications.Application;
 using FleetSync.Modules.Notifications.Application.Sending;
 using FleetSync.Modules.Notifications.Contracts;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Notifications;
 
@@ -49,6 +51,10 @@ public static class NotificationsModule
         services.AddSingleton<PushReceiptChecker>();
         services.AddHostedService(sp => sp.GetRequiredService<PushReceiptChecker>());
 
+        services.AddSingleton(new ActiveDraft(
+            "Notifications: sample notification to yourself for seeded accounts (POST /api/notifications/dev/test)",
+            "real events from Trips, Orders and Maintenance as those modules send them"));
+
         return services;
     }
 
@@ -59,8 +65,8 @@ public static class NotificationsModule
 
         group.MapNotificationRoutes();
 
-        // Never mapped outside Development, so the route doesn't exist in tests or production.
-        if (endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment())
+        // Only with Drafts:Enabled; otherwise the route doesn't exist (404).
+        if (endpoints.ServiceProvider.GetRequiredService<IOptions<DraftsOptions>>().Value.Enabled)
         {
             group.MapDevEndpoints();
         }

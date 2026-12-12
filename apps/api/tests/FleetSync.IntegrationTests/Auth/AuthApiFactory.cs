@@ -52,6 +52,10 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
             services.AddSingleton<Modules.Orders.Application.Abstractions.IOrderEmailSender>(OrderEmails);
             services.RemoveAll<Modules.Notifications.Infrastructure.Push.IExpoPushClient>();
             services.AddSingleton<Modules.Notifications.Infrastructure.Push.IExpoPushClient>(Pushes);
+            // Delivery photos go to the temp folder (outside Development the real draft store refuses, DI-44).
+            services.RemoveAll<Modules.Trips.Application.ProofsOfDelivery.ITripEvidenceStore>();
+            services.AddSingleton<Modules.Trips.Application.ProofsOfDelivery.ITripEvidenceStore>(
+                new Modules.Trips.Infrastructure.Drafts.DraftTripEvidenceStore(Path.Combine(_documentsPath, "trip-evidence"), isAvailable: true));
         });
     }
 

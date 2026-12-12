@@ -11,7 +11,6 @@ export {
   getTripHistory,
   getUpcomingTrips,
   getWeeklyStats,
-  recordTripDelivered,
   recordTripIssue,
   startTrip,
   TripCancelledError,

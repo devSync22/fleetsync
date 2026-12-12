@@ -117,7 +117,23 @@ returns the updated `DriverTripResponse` unless stated.
 | POST | `/api/trips/{tripNumber}/notes` | `{ text }` (1–500, trimmed) | status `in-progress` | 201 `TripNoteResponse` |
 | POST | `/api/trips/{tripNumber}/complete` | `{ endOdometerKm }` | stage `delivered`; whole km **> `startOdometerKm`** | 200. Status `completed`; records an odometer reading (source TripEnd); calls Orders `MarkCompleted`; triggers the trip completion email (§7) |
 
-Photos (pickup and proof of delivery): JPEG or PNG, checked by content not extension, at most 5 MB each (proposed).
+**Implemented in KAN-310:** start, pickup and complete (notes are not built yet). A step is checked against one state
+machine (`Trip.Allows`). **Repeating a step that is already done returns the trip as it is** (200, no new reading,
+order change or notification); the same step with a different odometer reading is `trips.invalid_step`. Two identical
+requests at once: the trip row's `xmin` lets one save, and the other retries and finds it done. Until proof of
+delivery exists, `complete` also runs from `picked-up`, and pickup photos aren't stored (DI-42, DI-43). After each
+step the coordinator (the trip's creator) gets an in-app `trip-updated` notification, and Trips publishes
+`TripStarted`, `CargoPickedUp` or `TripCompleted`; proof of delivery and the completion email hook in as handlers.
+
+**Implemented in KAN-315/317/318:** proof of delivery (submit and the two reads below). Submitting is the `Deliver`
+step of the same state machine (stage `picked-up` only; a second one is 409, not a repeat), and `complete` again
+needs stage `delivered` (`trips.pod_required`, DI-42 resolved). Photos go to `ITripEvidenceStore`, a Development-only
+draft until Documents has a contract (DI-44); elsewhere submit and photo downloads answer 503. Reads are for the
+trip's driver and coordinators (module policy `RequireTripProofOfDeliveryReader`); the customer read comes with the
+customer side. Other modules use `ITripProofOfDelivery` (Trips.Contracts). No location is recorded (no GPS).
+
+Photos (pickup and proof of delivery): JPEG, PNG or WebP, checked by content not extension, at most 5 MB each, at most 3
+(proposed).
 
 ### Proof of delivery
 
@@ -167,7 +183,10 @@ RFC 9457 ProblemDetails with `errorCode` and `traceId`, as in the Auth module.
 | `trips.not_today` | 409 | Start on a trip scheduled for another day |
 | `trips.odometer_below_last` | 400 | Start reading < vehicle's last reading; extension `lastOdometerKm` |
 | `trips.odometer_not_above_start` | 400 | End reading ≤ start reading; extension `startOdometerKm` |
-| `trips.invalid_photo` | 400 | Not JPEG/PNG, too large, or more than 3 |
+| `trips.odometer_jump_too_large` | 400 | Start more than `Trips:MaxOdometerJumpKm` (2,000) above the vehicle's last reading, or end that far above the start; extensions `fromOdometerKm`, `maxJumpKm` (DI-43) |
+| `trips.invalid_photo` | 400 | Not JPEG/PNG/WebP by content, empty or over 5 MB, or more than 3; `detail` says which |
+| `trips.pod_required` | 409 | `complete` before the proof of delivery (KAN-318) |
+| `trips.storage_unavailable` | 503 | Submit or photo download where no evidence storage exists yet (DI-44) |
 | `trips.proof_of_delivery_exists` | 409 | A second submission for the same trip |
 | `trips.proof_of_delivery_not_found` | 404 | GET before it was submitted |
 

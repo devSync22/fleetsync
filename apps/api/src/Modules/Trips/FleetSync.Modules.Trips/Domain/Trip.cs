@@ -118,6 +118,30 @@ internal sealed class Trip
         : StartedAt is not null ? TripStage.Started
         : TripStage.NotStarted;
 
+    /// <summary>
+    /// The driver's state machine (driver plan §2): assigned → start → pickup → proof of delivery → complete. A step
+    /// is allowed only from the state before it; cancelled and completed trips allow none.
+    /// </summary>
+    public bool Allows(DriverStep step) => step switch
+    {
+        DriverStep.Start => Status == TripStatus.Assigned,
+        DriverStep.Pickup => Status == TripStatus.InProgress && Stage == TripStage.Started,
+        DriverStep.Deliver => Status == TripStatus.InProgress && Stage == TripStage.PickedUp,
+        // Only after the proof of delivery (KAN-318, DI-42 resolved).
+        DriverStep.Complete => Status == TripStatus.InProgress && Stage == TripStage.Delivered,
+        _ => false,
+    };
+
+    /// <summary>The step already happened (its timestamp is set): a repeat of it changes nothing.</summary>
+    public bool HasDone(DriverStep step) => step switch
+    {
+        DriverStep.Start => StartedAt is not null,
+        DriverStep.Pickup => CargoPickedUpAt is not null,
+        DriverStep.Deliver => DeliveredAt is not null,
+        DriverStep.Complete => CompletedAt is not null,
+        _ => false,
+    };
+
     /// <summary>Assigned or in progress: the trip holds its vehicle, driver and mechanic (§5).</summary>
     public bool IsActive => Status is TripStatus.Assigned or TripStatus.InProgress;
 
@@ -227,7 +251,7 @@ internal sealed class Trip
     /// </summary>
     public void Start(Guid driverUserId, int startOdometerKm, DateTimeOffset now)
     {
-        RequireDriverStep(driverUserId, Status == TripStatus.Assigned, "start");
+        RequireDriverStep(driverUserId, Allows(DriverStep.Start), "start");
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(startOdometerKm);
 
         StartedAt = now;
@@ -240,7 +264,7 @@ internal sealed class Trip
     public void RecordPickup(
         Guid driverUserId, string handedOverBy, PickupCargoCondition condition, string? sealNumber, DateTimeOffset now)
     {
-        RequireDriverStep(driverUserId, Status == TripStatus.InProgress && Stage == TripStage.Started, "pick up the cargo");
+        RequireDriverStep(driverUserId, Allows(DriverStep.Pickup), "pick up the cargo");
         ArgumentException.ThrowIfNullOrWhiteSpace(handedOverBy);
 
         CargoPickedUpAt = now;
@@ -250,10 +274,10 @@ internal sealed class Trip
         Record(TripEventType.PickedUp, now, driverUserId);
     }
 
-    /// <summary>The driver submitted the proof of delivery (the record itself belongs to the driver side).</summary>
+    /// <summary>The driver submitted the proof of delivery; called by <see cref="ProofOfDelivery.Submit"/>.</summary>
     public void RecordDelivery(Guid driverUserId, DateTimeOffset now)
     {
-        RequireDriverStep(driverUserId, Status == TripStatus.InProgress && Stage == TripStage.PickedUp, "record the delivery");
+        RequireDriverStep(driverUserId, Allows(DriverStep.Deliver), "record the delivery");
 
         DeliveredAt = now;
         Record(TripEventType.Delivered, now, driverUserId);
@@ -262,7 +286,7 @@ internal sealed class Trip
     /// <summary>The driver closes the trip with the ending odometer, which must be above the start.</summary>
     public void Complete(Guid driverUserId, int endOdometerKm, DateTimeOffset now)
     {
-        RequireDriverStep(driverUserId, Status == TripStatus.InProgress && Stage == TripStage.Delivered, "complete");
+        RequireDriverStep(driverUserId, Allows(DriverStep.Complete), "complete");
         if (endOdometerKm <= StartOdometerKm)
         {
             throw new TripRuleException(TripErrorCodes.OdometerNotAboveStart, TripNumber, Status,

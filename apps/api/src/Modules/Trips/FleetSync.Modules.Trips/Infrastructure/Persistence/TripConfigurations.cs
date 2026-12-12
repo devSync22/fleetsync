@@ -94,3 +94,37 @@ internal sealed class TripEventConfiguration : IEntityTypeConfiguration<TripEven
         builder.HasIndex(e => new { e.TripId, e.OccurredAt });
     }
 }
+
+internal sealed class ProofOfDeliveryConfiguration : IEntityTypeConfiguration<ProofOfDelivery>
+{
+    public void Configure(EntityTypeBuilder<ProofOfDelivery> builder)
+    {
+        builder.ToTable("ProofsOfDelivery");
+        builder.HasKey(p => p.Id);
+
+        // One per trip (DI-35: trip 1–0..1). Also the database's answer to two submissions at once.
+        builder.HasIndex(p => p.TripId).IsUnique();
+        builder.HasOne<Trip>().WithOne().HasForeignKey<ProofOfDelivery>(p => p.TripId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property(p => p.RecipientName).HasMaxLength(80).IsRequired();
+        builder.Property(p => p.Notes).HasMaxLength(500);
+
+        // DI-35: the strokes as JSON, never an uploaded image.
+        builder.OwnsOne(p => p.Signature, signature => signature.ToJson());
+
+        builder.HasMany(p => p.Photos).WithOne().HasForeignKey(f => f.ProofOfDeliveryId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ProofOfDeliveryPhotoConfiguration : IEntityTypeConfiguration<ProofOfDeliveryPhoto>
+{
+    public void Configure(EntityTypeBuilder<ProofOfDeliveryPhoto> builder)
+    {
+        builder.ToTable("ProofOfDeliveryPhotos");
+        builder.HasKey(f => f.Id);
+        builder.HasIndex(f => new { f.ProofOfDeliveryId, f.Position }).IsUnique();
+        builder.Property(f => f.StorageKey).HasMaxLength(200).IsRequired();
+        builder.Property(f => f.FileName).HasMaxLength(255).IsRequired();
+        builder.Property(f => f.ContentType).HasMaxLength(50).IsRequired();
+    }
+}

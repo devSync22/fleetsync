@@ -11,6 +11,12 @@ internal sealed class TripsOptions
     /// <summary>How many overlapping trips one mechanic can support (DI-09).</summary>
     public int MaxTripsPerMechanic { get; set; } = 3;
 
+    /// <summary>
+    /// The most an odometer reading may move in one step (vehicle's last reading → start, start → end). Catches an extra
+    /// digit typed by mistake; Sri Lanka's longest road trip and back is well under this.
+    /// </summary>
+    public int MaxOdometerJumpKm { get; set; } = 2000;
+
     /// <summary>Development only: seed trips for the dev driver account (driver@fleetsync.local).</summary>
     public bool SeedDevelopmentData { get; set; }
 }

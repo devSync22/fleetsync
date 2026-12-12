@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- Only the public contract: Chat never touches the Notifications tables (ADR-0002). -->
     <ProjectReference Include="..\..\Notifications\FleetSync.Modules.Notifications.Contracts\FleetSync.Modules.Notifications.Contracts.csproj" />
+    <!-- Shared kernel: DraftsOptions (Drafts:Enabled). -->
+    <ProjectReference Include="..\..\..\FleetSync.Application\FleetSync.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>

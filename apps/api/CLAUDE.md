@@ -141,7 +141,11 @@ once cargo is picked up). Availability page (slice 4, `RequireOperations`): `GET
 vehicle, active driver and active mechanic with their trips on one Sri Lankan day (UTC instants plus `HH:mm` clipped
 to the day), the mechanic's peak overlapping trips, and an all-day `service` block for a vehicle under maintenance or
 out of service from today on (`AvailabilityDayService`). Driver reads (KAN-309, `RequireDriver`):
-`GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`. Availability rules live in
+`GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`. Driver steps (KAN-310,
+`RequireDriver`): `POST /api/trips/{tripNumber}/{start,pickup,complete}`, checked by the state machine
+`Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged. Proof of delivery (KAN-315/317/318):
+`POST /api/trips/{tripNumber}/proof-of-delivery` (driver, multipart) and `GET …/proof-of-delivery[/photos/{photoId}]`
+(driver of the trip or coordinator); `complete` needs it. Photos go through `ITripEvidenceStore` (draft behind `Drafts:Enabled`, DI-44). Availability rules live in
 `Application/Availability` (`AvailabilityRules` for the fixed checks, `TripBookings` for overlaps with the turnaround
 buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `AssignmentChecker` for the shared
 assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
