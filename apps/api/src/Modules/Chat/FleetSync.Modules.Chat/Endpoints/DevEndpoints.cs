@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FleetSync.Application.Drafts;
 using FleetSync.Modules.Chat.Application.Participants;
 using FleetSync.Modules.Chat.Domain;
 using FleetSync.Modules.Chat.Infrastructure.Participants;
@@ -10,8 +11,9 @@ using Microsoft.AspNetCore.Routing;
 namespace FleetSync.Modules.Chat.Endpoints;
 
 /// <summary>
-/// Development only (mapped only in Development): puts the signed-in seeded account on three sample orders, so chat can be
-/// tried before the Orders and Trips modules exist. Chat can't read Auth's tables (ADR-0002), so each account joins itself.
+/// Draft (mapped only with Drafts:Enabled): puts the signed-in seeded account (…@fleetsync.local) on three sample orders, so
+/// chat can be tried before the Orders and Trips modules exist. Chat can't read Auth's tables (ADR-0002), so each account
+/// joins itself. Real accounts get 403: sample rooms are never shown to real users.
 /// </summary>
 internal static class DevEndpoints
 {
@@ -32,12 +34,12 @@ internal static class DevEndpoints
     public static void MapDevEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/dev/join", JoinAsync)
-            .WithSummary("Development only: put yourself on the sample chat orders")
+            .WithSummary("Draft: put your seeded test account on the sample chat orders")
             .WithDescription("ORD-DEV-1001 (open, all roles), ORD-DEV-1002 (completed, read-only), ORD-DEV-1003 (no coordinator, customer only). "
                              + "Call once per account after each API restart. Joining replaces an earlier account with the same role.");
 
         group.MapPost("/dev/rooms/{orderNumber}/status", SetStatusAsync)
-            .WithSummary("Development only: change a sample room's order and trip status")
+            .WithSummary("Draft: change a sample room's order and trip status")
             .WithDescription("Stands in for the Orders/Trips status change, so RoomUpdated and read-only rooms can be tried. "
                              + "Example: { \"orderStatus\": \"completed\", \"tripStatus\": \"completed\" } closes the room.");
     }
@@ -59,9 +61,15 @@ internal static class DevEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Ok<string[]>> JoinAsync(
+    private static async Task<Results<Ok<string[]>, ForbidHttpResult>> JoinAsync(
         ClaimsPrincipal user, InMemoryChatParticipantResolver orders, CancellationToken cancellationToken)
     {
+        // Sample rooms only for the seeded test accounts; status changes need a member, so this guards both routes.
+        if (!DraftsOptions.IsSampleAccount(user.FindFirstValue("email")))
+        {
+            return TypedResults.Forbid();
+        }
+
         // The group policy already limits this to the four chat roles.
         var role = Enum.Parse<ChatRole>(user.FindFirstValue("role")!, ignoreCase: true);
         var me = new ChatMember(

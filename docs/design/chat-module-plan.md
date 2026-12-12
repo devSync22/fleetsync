@@ -89,7 +89,7 @@ All routes require one of the roles `coordinator`, `customer`, `driver`, `mechan
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/messages` | `SendChatMessageRequest { clientMessageId, text }` | 201 `ChatMessageResponse` (200 with the stored message when `clientMessageId` was already used) |
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/seen` | — | 204. Marks the participant's messages to the user as seen |
 
-**Development only:** `POST /api/chat/dev/join` puts the signed-in seeded account on three sample orders
+**Draft, only with `Drafts:Enabled`:** `POST /api/chat/dev/join` puts the signed-in seeded account (`…@fleetsync.local`; real accounts get 403) on three sample orders
 (`ORD-DEV-1001` open, `ORD-DEV-1002` completed, `ORD-DEV-1003` without a coordinator), because the participant resolver
 is in memory until the Orders and Trips contracts exist. Call it once per account after each API restart.
 
@@ -143,7 +143,7 @@ plan): title "New message from <sender>", body the text cut to 100 characters, d
 the send. The mobile app skips showing it while that thread is on screen.
 
 `RoomUpdated` is sent after the room's status or members are saved. Until the real resolver exists that is the
-in-memory resolver's save (the dev join, and in Development `POST /api/chat/dev/rooms/{orderNumber}/status`).
+in-memory resolver's save (the dev join, and with `Drafts:Enabled` `POST /api/chat/dev/rooms/{orderNumber}/status`).
 
 ## 6. Errors
 

@@ -1,3 +1,4 @@
+using FleetSync.Application.Drafts;
 using FleetSync.Application.Security;
 using FleetSync.Modules.Trips.Application;
 using FleetSync.Modules.Trips.Application.Availability;
@@ -69,18 +70,33 @@ public static class TripsModule
         services.AddScoped<ProofOfDeliveryQueries>();
         services.AddScoped<ITripProofOfDelivery>(sp => sp.GetRequiredService<ProofOfDeliveryQueries>());
 
-        // shortcut: replace with Documents contract (Aravindi) – only DraftTripEvidenceStore. Development only (DI-44).
+        // shortcut: replace with Documents contract (Aravindi) – only DraftTripEvidenceStore. Only with Drafts:Enabled (DI-44).
         services.AddSingleton<ITripEvidenceStore>(sp =>
         {
-            var environment = sp.GetRequiredService<IHostEnvironment>();
-            var path = Path.Combine(environment.ContentRootPath, sp.GetRequiredService<IOptions<TripsOptions>>().Value.EvidenceStoragePath);
-            return new DraftTripEvidenceStore(path, environment.IsDevelopment());
+            var drafts = sp.GetRequiredService<IOptions<DraftsOptions>>().Value;
+            // An absolute Drafts:EvidencePath (a Docker volume) wins over the content root.
+            var path = Path.Combine(sp.GetRequiredService<IHostEnvironment>().ContentRootPath, drafts.EvidencePath);
+            return new DraftTripEvidenceStore(path, drafts.Enabled);
         });
 
         services.AddAuthorizationBuilder().AddPolicy(TripsPolicies.ProofOfDeliveryReader,
             policy => policy.RequireAuthenticatedUser().RequireRole(TripsPolicies.ProofOfDeliveryReaderRoles));
         services.AddScoped<IDriverProfileDetails, DraftDriverProfileDetails>();
         services.AddScoped<ITripOrderDetails, DraftTripOrderDetails>();
+
+        // Listed in the host's startup warning when Drafts:Enabled is on.
+        services.AddSingleton(new ActiveDraft(
+            "Trips: sample licence number and address on seeded drivers' profiles (DraftDriverProfileDetails)",
+            "driver-profile contract, Driver & Vehicle Availability KAN-301 / Auth (DI-39)"));
+        services.AddSingleton(new ActiveDraft(
+            "Trips: sample customer contact and place names on sample trips (DraftTripOrderDetails)",
+            "Orders.Contracts lookup, trip-order integration KAN-294 (DI-40)"));
+        services.AddSingleton(new ActiveDraft(
+            "Trips: proof-of-delivery photos on local disk at Drafts:EvidencePath (DraftTripEvidenceStore)",
+            "Documents contract, M10 (DI-44)"));
+        services.AddSingleton(new ActiveDraft(
+            "Trips: sample trips (ORD-SAMPLE-*) skip the Orders status move (DriverTripSteps)",
+            "dev seeder using real orders, KAN-294 (DI-42)"));
 
         // Development only, and only with Trips:SeedDevelopmentData: trips for driver@fleetsync.local.
         services.AddHostedService<DevDriverTripsSeeder>();

@@ -1,22 +1,35 @@
+using FleetSync.Application.Drafts;
+using FleetSync.Modules.Auth.Contracts;
 using FleetSync.Modules.Trips.Application.DriverTrips;
-using Microsoft.Extensions.Hosting;
+using FleetSync.Modules.Trips.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Trips.Infrastructure.Drafts;
 
-// Never fake data outside Development: there these return "unknown" and the app shows "Not available yet".
-// Development values say "(sample)" so nobody mistakes them for real records.
+// Never fake data for real users: with Drafts:Enabled off, or for anyone but the seeded test accounts and their sample
+// trips, these return "unknown" and the app shows "Not available yet". Sample values are labelled so nobody mistakes
+// them for real records.
 
 /// <summary>
 /// shortcut: draft of the driver profile details (licence number, address, member since, last sign-in) — replace with
 /// the driver-profile contract from Driver &amp; Vehicle Availability (KAN-301, Thamod; the account fields live in
 /// Auth, Prasad) when it is merged. DI-39.
 /// </summary>
-internal sealed class DraftDriverProfileDetails(IHostEnvironment environment) : IDriverProfileDetails
+internal sealed class DraftDriverProfileDetails(IOptions<DraftsOptions> drafts, IStaffDirectory staff) : IDriverProfileDetails
 {
-    private static readonly DriverProfileDetails Sample = new("B3318772 (sample)", "Kadawatha (sample)", null, null);
+    internal static readonly DriverProfileDetails Sample = new("SAMPLE-B3318772", "Kadawatha (sample)", null, null);
 
-    public Task<DriverProfileDetails> FindAsync(Guid driverUserId, CancellationToken cancellationToken) =>
-        Task.FromResult(environment.IsDevelopment() ? Sample : DriverProfileDetails.Unknown);
+    public async Task<DriverProfileDetails> FindAsync(Guid driverUserId, CancellationToken cancellationToken)
+    {
+        if (!drafts.Value.Enabled)
+        {
+            return DriverProfileDetails.Unknown;
+        }
+
+        var driver = await staff.FindDriverAsync(driverUserId, cancellationToken);
+        return DraftsOptions.IsSampleAccount(driver?.Email) ? Sample : DriverProfileDetails.Unknown;
+    }
 }
 
 /// <summary>
@@ -24,14 +37,25 @@ internal sealed class DraftDriverProfileDetails(IHostEnvironment environment) : 
 /// Orders.Contracts lookup from the trip ↔ order integration (KAN-294, Thamod; place names need the DI-36 Orders
 /// migration) when it is merged. DI-40.
 /// </summary>
-internal sealed class DraftTripOrderDetails(IHostEnvironment environment) : ITripOrderDetails
+internal sealed class DraftTripOrderDetails(IOptions<DraftsOptions> drafts, TripsDbContext db) : ITripOrderDetails
 {
-    private static readonly TripOrderDetails Sample =
-        new("Customer contact (sample)", "Pickup warehouse (sample)", "Delivery store (sample)");
+    internal static readonly TripOrderDetails Sample =
+        new("SAMPLE contact", "SAMPLE pickup warehouse", "SAMPLE delivery store");
 
-    public Task<IReadOnlyDictionary<Guid, TripOrderDetails>> FindAsync(
-        IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyDictionary<Guid, TripOrderDetails>>(environment.IsDevelopment()
-            ? orderIds.Distinct().ToDictionary(id => id, _ => Sample)
-            : new Dictionary<Guid, TripOrderDetails>());
+    public async Task<IReadOnlyDictionary<Guid, TripOrderDetails>> FindAsync(
+        IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken)
+    {
+        if (!drafts.Value.Enabled || orderIds.Count == 0)
+        {
+            return new Dictionary<Guid, TripOrderDetails>();
+        }
+
+        // Only the dev seeder's sample trips (ORD-SAMPLE-*, for the seeded driver): a real order never gets a sample.
+        var sampleOrderIds = await db.Trips.AsNoTracking()
+            .Where(t => orderIds.Contains(t.OrderId) && t.OrderNumber.StartsWith(DriverTripSteps.SampleOrderPrefix))
+            .Select(t => t.OrderId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        return sampleOrderIds.ToDictionary(id => id, _ => Sample);
+    }
 }
