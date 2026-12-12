@@ -38,7 +38,7 @@ public static class TripsModule
 
         services.AddOptions<TripsOptions>()
             .Bind(configuration.GetSection(TripsOptions.SectionName))
-            .Validate(o => o.TurnaroundMinutes >= 0 && o.MaxTripsPerMechanic >= 1, "Trips settings are out of range.")
+            .Validate(o => o.TurnaroundMinutes >= 0 && o.MaxTripsPerMechanic >= 1 && o.MaxOdometerJumpKm >= 1, "Trips settings are out of range.")
             .ValidateOnStart();
 
         services.AddDbContext<TripsDbContext>(options => TripsDbContextOptions.Configure(options, connectionString));
@@ -61,6 +61,7 @@ public static class TripsModule
         services.AddScoped<TripQueryService>();
         services.AddScoped<TripChangeService>();
         services.AddScoped<DriverTripQueries>();
+        services.AddScoped<DriverTripSteps>();
         services.AddScoped<IDriverProfileDetails, DraftDriverProfileDetails>();
         services.AddScoped<ITripOrderDetails, DraftTripOrderDetails>();
 
@@ -87,6 +88,12 @@ public static class TripsModule
             .WithTags("Trips (driver)")
             .RequireAuthorization(FleetSyncPolicies.RequireDriver)
             .MapDriverTripEndpoints();
+
+        // The driver's steps sit beside the coordinator routes (/api/trips/{tripNumber}/start…), but for drivers only.
+        endpoints.MapGroup(RoutePrefix)
+            .WithTags("Trips (driver)")
+            .RequireAuthorization(FleetSyncPolicies.RequireDriver)
+            .MapDriverTripStepEndpoints();
 
         return endpoints;
     }

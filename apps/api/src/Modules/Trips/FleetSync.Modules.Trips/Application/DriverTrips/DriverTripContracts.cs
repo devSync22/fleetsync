@@ -104,3 +104,68 @@ internal sealed class DriverTripPageQueryValidator : AbstractValidator<DriverTri
         RuleFor(q => q.PageSize).InclusiveBetween(1, DriverTripPageQuery.MaxPageSize);
     }
 }
+
+// ── Driver steps (KAN-310, plan §4) ────────────────────────────────────────────────────────────
+
+/// <summary>The most an odometer can show: 7 digits, like the app's keypad.</summary>
+internal static class OdometerLimits
+{
+    public const int MaxKm = 9_999_999;
+}
+
+/// <summary>POST /{tripNumber}/start. Whole km.</summary>
+internal sealed record StartTripRequest(int? StartOdometerKm);
+
+/// <summary>POST /{tripNumber}/complete. Whole km.</summary>
+internal sealed record CompleteTripRequest(int? EndOdometerKm);
+
+/// <summary>
+/// POST /{tripNumber}/pickup, multipart (plan §4). shortcut: the <c>photos</c> parts are not read until Documents
+/// offers trip photo storage (DI-43); add an IFormFileCollection then.
+/// </summary>
+// Properties, not a positional record: the form mapper treats every constructor parameter as required (even with a
+// default), so a missing optional field would fail binding instead of reaching the validator.
+internal sealed class PickupTripForm
+{
+    public string? HandedOverBy { get; init; }
+
+    public string? CargoCondition { get; init; }
+
+    public string? SealNumber { get; init; }
+
+    /// <summary>The API values of <see cref="PickupCargoCondition"/>.</summary>
+    public static readonly IReadOnlyDictionary<string, PickupCargoCondition> Conditions =
+        new Dictionary<string, PickupCargoCondition>(StringComparer.Ordinal)
+        {
+            ["all-loaded"] = PickupCargoCondition.AllLoaded,
+            ["fewer-than-ordered"] = PickupCargoCondition.FewerThanOrdered,
+            ["damaged"] = PickupCargoCondition.Damaged,
+        };
+}
+
+internal sealed class StartTripRequestValidator : AbstractValidator<StartTripRequest>
+{
+    public StartTripRequestValidator() =>
+        RuleFor(r => r.StartOdometerKm).NotNull().WithMessage("Enter the starting odometer reading.")
+            .InclusiveBetween(1, OdometerLimits.MaxKm).WithMessage("Enter the reading as a whole number of km.");
+}
+
+internal sealed class CompleteTripRequestValidator : AbstractValidator<CompleteTripRequest>
+{
+    public CompleteTripRequestValidator() =>
+        RuleFor(r => r.EndOdometerKm).NotNull().WithMessage("Enter the ending odometer reading.")
+            .InclusiveBetween(1, OdometerLimits.MaxKm).WithMessage("Enter the reading as a whole number of km.");
+}
+
+internal sealed class PickupTripFormValidator : AbstractValidator<PickupTripForm>
+{
+    public PickupTripFormValidator()
+    {
+        RuleFor(f => f.HandedOverBy).Must(v => v?.Trim().Length is >= 2 and <= 80)
+            .WithMessage("Enter who handed over the cargo (2–80 characters).");
+        RuleFor(f => f.CargoCondition).Must(v => v is not null && PickupTripForm.Conditions.ContainsKey(v))
+            .WithMessage("Choose all-loaded, fewer-than-ordered or damaged.");
+        RuleFor(f => f.SealNumber).Matches("^\\s*[A-Za-z0-9-]{0,20}\\s*$")
+            .WithMessage("Use up to 20 letters, numbers and dashes.");
+    }
+}

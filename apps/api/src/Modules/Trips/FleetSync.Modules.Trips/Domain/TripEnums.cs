@@ -25,6 +25,15 @@ internal enum TripStage
     Delivered,
 }
 
+/// <summary>A driver step: the transitions of the driver's state machine (<see cref="Trip.Allows"/>).</summary>
+internal enum DriverStep
+{
+    Start,
+    Pickup,
+    Deliver,
+    Complete,
+}
+
 /// <summary>How the cargo looked when the driver loaded it (driver plan, pickup step).</summary>
 internal enum PickupCargoCondition
 {

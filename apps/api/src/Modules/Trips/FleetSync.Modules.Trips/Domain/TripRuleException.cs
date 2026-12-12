@@ -32,7 +32,16 @@ internal static class TripErrorCodes
     /// <summary>Cancelling after the driver picked up the cargo (DI-06).</summary>
     public const string CargoPickedUp = "trips.cargo_picked_up";
 
+    /// <summary>Start on a trip scheduled for another (Sri Lankan) day.</summary>
+    public const string NotToday = "trips.not_today";
+
+    /// <summary>The starting reading is below the vehicle's last one.</summary>
+    public const string OdometerBelowLast = "trips.odometer_below_last";
+
     public const string OdometerNotAboveStart = "trips.odometer_not_above_start";
+
+    /// <summary>A reading further from the previous one than <c>Trips:MaxOdometerJumpKm</c>: most likely a typo.</summary>
+    public const string OdometerJumpTooLarge = "trips.odometer_jump_too_large";
 
     public const string ConcurrentChange = "trips.concurrent_change";
 }
