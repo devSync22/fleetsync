@@ -1,4 +1,4 @@
-using FleetSync.Modules.Auth.Contracts;
+﻿using FleetSync.Modules.Auth.Contracts;
 using FleetSync.Modules.Fleet.Contracts;
 using FleetSync.Modules.Orders.Contracts;
 using FleetSync.Modules.Trips.Application.Availability;
@@ -22,9 +22,10 @@ internal sealed class TripCreationService(
     IVehicleDirectory vehicles,
     IStaffDirectory staff,
     TripBookings bookings,
+    AssignmentChecker checker,
     TripTransactions transactions,
     ITripNumbers tripNumbers,
-    TripAssignedNotifier notifier,
+    TripNotifier notifier,
     TimeProvider clock)
 {
     /// <summary>Accepted, paid orders that have no trip yet — not even a draft — earliest pickup first.</summary>
@@ -131,7 +132,8 @@ internal sealed class TripCreationService(
         Assignment? assignment = null;
         if (request is { VehicleId: { } vehicleId, DriverUserId: { } driverId, MechanicUserId: { } mechanicId })
         {
-            var checkedAssignment = await CheckAssignmentAsync(order, vehicleId, driverId, mechanicId, end, cancellationToken);
+            var checkedAssignment = await checker.CheckAsync(
+                order.VehicleType, order.Cargo.WeightKg, vehicleId, driverId, mechanicId, end, cancellationToken);
             if (!checkedAssignment.IsSuccess)
             {
                 return checkedAssignment.Error;
@@ -145,15 +147,7 @@ internal sealed class TripCreationService(
             {
                 if (assignment is not null)
                 {
-                    await bookings.LockAsync(
-                        [
-                            (TripBookings.Resource.Vehicle, assignment.Vehicle.Id),
-                            (TripBookings.Resource.Driver, assignment.Driver.UserId),
-                            (TripBookings.Resource.Mechanic, assignment.Mechanic.UserId),
-                        ],
-                        cancellationToken);
-
-                    var clash = await FindClashAsync(assignment, start, end, cancellationToken);
+                    var clash = await checker.LockAndFindClashAsync(assignment, start, end, excludeTripId: null, cancellationToken);
                     if (clash is not null)
                     {
                         return clash;
@@ -207,7 +201,7 @@ internal sealed class TripCreationService(
         var created = outcome.Value;
         var notified = assignment is null
             ? []
-            : await notifier.NotifyAsync(created, order.CustomerUserId, assignment, cancellationToken);
+            : await notifier.NotifyAssignedAsync(created, order.CustomerUserId, assignment, cancellationToken);
 
         return new CreatedTripResponse(
             created.Id,
@@ -244,83 +238,6 @@ internal sealed class TripCreationService(
         return hasTrip ? null : order;
     }
 
-    /// <summary>The fixed rules (§5) for the chosen vehicle, driver and mechanic, before any lock is taken.</summary>
-    private async Task<Result<Assignment>> CheckAssignmentAsync(
-        TripReadyOrder order, Guid vehicleId, Guid driverId, Guid mechanicId, DateTimeOffset end,
-        CancellationToken cancellationToken)
-    {
-        var vehicle = await vehicles.FindVehicleAsync(vehicleId, cancellationToken);
-        if (vehicle is null)
-        {
-            return TripErrors.VehicleNotFound(vehicleId);
-        }
-
-        var vehicleReasons = VehicleReasons(vehicle, order.VehicleType, order.Cargo.WeightKg);
-        if (vehicleReasons.Any(Reasons.VehicleSize.Contains))
-        {
-            return TripErrors.VehicleTooSmall(vehicle.Plate, vehicleReasons);
-        }
-
-        if (vehicleReasons.Count > 0)
-        {
-            return TripErrors.VehicleUnavailable(vehicle.Plate, vehicleReasons, []);
-        }
-
-        var driver = await staff.FindDriverAsync(driverId, cancellationToken);
-        if (driver is null)
-        {
-            return TripErrors.DriverUnavailable("This person", ["not-a-driver"], []);
-        }
-
-        var driverReasons = DriverReasons(driver, vehicle.VehicleType, end);
-        if (driverReasons.Contains(Reasons.AccountInactive))
-        {
-            return TripErrors.DriverUnavailable(driver.FullName, driverReasons, []);
-        }
-
-        if (driverReasons.Count > 0)
-        {
-            return TripErrors.LicenceNotValid(driver.FullName, driverReasons);
-        }
-
-        var mechanic = await staff.FindMechanicAsync(mechanicId, cancellationToken);
-        if (mechanic is null)
-        {
-            return TripErrors.MechanicUnavailable("This person", ["not-a-mechanic"], []);
-        }
-
-        var mechanicReasons = MechanicReasons(mechanic);
-        if (mechanicReasons.Count > 0)
-        {
-            return TripErrors.MechanicUnavailable(mechanic.FullName, mechanicReasons, []);
-        }
-
-        return new Assignment(vehicle, driver, mechanic);
-    }
-
-    /// <summary>Re-checks overlaps once the locks are held, so the answer can't change before the save.</summary>
-    private async Task<TripError?> FindClashAsync(
-        Assignment assignment, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
-    {
-        var booked = await bookings.OverlappingAsync(start, end, excludeTripId: null, cancellationToken);
-
-        var vehicleClash = Conflicts(booked, b => b.VehicleId == assignment.Vehicle.Id);
-        if (vehicleClash.Count > 0)
-        {
-            return TripErrors.VehicleUnavailable(assignment.Vehicle.Plate, [Reasons.Booked], vehicleClash);
-        }
-
-        var driverClash = Conflicts(booked, b => b.DriverUserId == assignment.Driver.UserId);
-        if (driverClash.Count > 0)
-        {
-            return TripErrors.DriverUnavailable(assignment.Driver.FullName, [Reasons.Booked], driverClash);
-        }
-
-        var mechanicTrips = Conflicts(booked, b => b.MechanicUserId == assignment.Mechanic.UserId);
-        return mechanicTrips.Count >= bookings.MaxTripsPerMechanic
-            ? TripErrors.MechanicUnavailable(assignment.Mechanic.FullName, [Reasons.FullyBooked], mechanicTrips)
-            : null;
-    }
 
     /// <summary>When each driver last finished a trip, and how many trips they have this (Sri Lankan) week.</summary>
     private async Task<Dictionary<Guid, DriverStats>> DriverStatsAsync(List<Guid> driverIds, CancellationToken cancellationToken)
@@ -402,6 +319,3 @@ internal sealed class TripCreationService(
 
     private sealed record DriverStats(DateTimeOffset? LastTripEndedAt, int TripsThisWeek);
 }
-
-/// <summary>The vehicle, driver and mechanic chosen for a trip, after the fixed rules passed.</summary>
-internal sealed record Assignment(VehicleInfo Vehicle, StaffDriver Driver, StaffMechanic Mechanic);

@@ -34,6 +34,29 @@ internal sealed class OrdersForTrips(OrdersDbContext db, TimeProvider clock) : I
         return order is null ? null : ToReadyOrder(order);
     }
 
+    public async Task<TripOrderFacts?> GetOrderFactsAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await db.Orders.AsNoTracking()
+            .Include(o => o.Quotations)
+            .SingleOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+        if (order is null)
+        {
+            return null;
+        }
+
+        return new TripOrderFacts(
+            order.Id,
+            order.OrderNumber,
+            order.CustomerUserId,
+            order.Customer.CompanyName,
+            order.Customer.ContactName,
+            order.Customer.ContactPhone,
+            order.Customer.ContactEmail,
+            JsonNamingPolicy.KebabCaseLower.ConvertName(order.Status.ToString()),
+            JsonNamingPolicy.KebabCaseLower.ConvertName(order.PaymentStatus.ToString()),
+            order.CurrentQuotation?.Total);
+    }
+
     public Task<OrderTripResult> MarkTripScheduledAsync(
         Guid orderId, Guid tripId, string tripNumber, Guid coordinatorUserId,
         DbTransaction transaction, CancellationToken cancellationToken = default) =>

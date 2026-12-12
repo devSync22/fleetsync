@@ -23,6 +23,12 @@ public interface IOrdersForTrips
     /// <summary>One order by number if it is accepted, paid and not yet scheduled, otherwise null.</summary>
     Task<TripReadyOrder?> GetTripReadyOrderAsync(string orderNumber, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The order facts a trip page shows (customer contact, payment, fare), whatever the order's status; null if the
+    /// order doesn't exist.
+    /// </summary>
+    Task<TripOrderFacts?> GetOrderFactsAsync(Guid orderId, CancellationToken cancellationToken = default);
+
     /// <summary>A trip was created for the order with a full assignment: the order becomes <c>trip-scheduled</c>.</summary>
     Task<OrderTripResult> MarkTripScheduledAsync(
         Guid orderId, Guid tripId, string tripNumber, Guid coordinatorUserId,
@@ -63,6 +69,22 @@ public sealed record TripReadyOrder(
     VehicleType VehicleType,
     decimal QuotedTotal,
     Guid? ReviewedByUserId);
+
+/// <summary>
+/// An order as a trip page shows it. <see cref="Status"/> and <see cref="PaymentStatus"/> are the Orders API values
+/// (<c>trip-scheduled</c>, <c>paid</c>…). <see cref="QuotedTotal"/> is the current quotation's total, if any.
+/// </summary>
+public sealed record TripOrderFacts(
+    Guid OrderId,
+    string OrderNumber,
+    Guid CustomerUserId,
+    string CompanyName,
+    string ContactName,
+    string? ContactPhone,
+    string ContactEmail,
+    string Status,
+    string PaymentStatus,
+    decimal? QuotedTotal);
 
 /// <summary>A pickup or destination. No coordinates: FleetSync has no GPS or maps.</summary>
 public sealed record OrderStop(string Address, string City, string? ContactName, string? ContactPhone);
