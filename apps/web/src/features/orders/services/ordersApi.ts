@@ -1,6 +1,6 @@
 import { apiClient } from '@/services/apiClient'
 import { vehicleClassOf } from '../fareRates'
-import { dayLabel, dayTime, fromLocalInput, inSentence, localDay, longDateTime, shortDate, shortDateTime, timeOf, toLocalInput } from '../format'
+import { dayLabel, dayTime, fromLocalInput, inSentence, localDay, longDateTime, shortDate, shortDateTime, timeOf, toLocalInput } from '@/lib/localTime'
 import type {
   FareLine,
   FareRate,

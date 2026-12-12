@@ -14,7 +14,7 @@ export function OrderCustomerCard({ trip }: { trip: TripDetail }) {
         <KeyValueRow label="Customer">{trip.customerName}</KeyValueRow>
         <KeyValueRow label="Contact">{trip.customerContact ?? '—'}</KeyValueRow>
         <KeyValueRow label="Payment">
-          <StatusBadge status={trip.paymentStatus} />
+          {trip.paymentStatus ? <StatusBadge status={trip.paymentStatus} /> : '—'}
         </KeyValueRow>
         <KeyValueRow label="Quoted fare" mono>
           {trip.quotedFare === null ? '—' : formatLKR(trip.quotedFare)}

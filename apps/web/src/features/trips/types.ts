@@ -1,3 +1,5 @@
+import type { SentNotification } from '@/components/shared/NotificationsTable'
+
 export type TripStatus = 'draft' | 'assigned' | 'in-progress' | 'completed' | 'cancelled'
 
 /** One row of the "All trips" table. Draft trips have no vehicle, driver or mechanic yet. */
@@ -9,6 +11,9 @@ export interface TripListItem {
   vehiclePlate: string | null
   driverName: string | null
   mechanicName: string | null
+  /** ISO planned start, for sorting. */
+  plannedStart: string
+  /** "08:00" today, "22 Oct 07:00" another day. */
   scheduledAt: string
   startedAt: string | null
   startOdometerKm: number | null
@@ -34,11 +39,24 @@ export interface AttentionItem {
   action: { label: string; to?: string }
 }
 
+/** The Trips page: one status tab of trips, the counts for every tab, the KPIs and the side cards. */
 export interface TripsOverview {
   trips: TripListItem[]
+  /** Trips in the loaded tab; more than `trips.length` when the tab has over one page. */
+  totalCount: number
+  counts: Record<TripStatus, number>
+  kpis: {
+    inProgress: number
+    assigned: number
+    notStartedOnTime: number
+    completedToday: number
+    endOdometerMissing: number
+  }
   driverUpdates: DriverUpdate[]
   attention: AttentionItem[]
 }
+
+export type TripPaymentStatus = 'not-due' | 'awaiting-payment' | 'paid' | 'payment-failed' | 'refunded' | 'no-payment'
 
 export interface LifecycleStep {
   label: string
@@ -77,24 +95,18 @@ export interface TripDetail {
   driver: (TripPerson & { licence: string | null; phone: string | null }) | null
   mechanic: (TripPerson & { workshop: string | null }) | null
   customerContact: string | null
-  paymentStatus: 'paid' | 'awaiting-payment'
+  /** Null when the order can't be read. */
+  paymentStatus: TripPaymentStatus | null
   quotedFare: number | null
   odometer: { startKm: number | null; endKm: number | null }
   note: { text: string; addedBy: string } | null
+  /** From the API: draft, assigned, or in progress before pickup (DI-06). */
+  canCancel: boolean
   lifecycle: LifecycleStep[]
   activity: TripActivity[]
 }
 
-export type NotificationStatus = 'opened' | 'not-opened' | 'delivered'
-
-export interface SentNotification {
-  name: string
-  initials: string
-  role: string
-  sentTo: string
-  sentAt: string
-  status: NotificationStatus
-}
+export type { SentNotification }
 
 /** What the Trip cancelled page shows. */
 export interface TripCancellation {

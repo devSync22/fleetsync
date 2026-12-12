@@ -17,7 +17,6 @@ import { RouteCargoCard } from '../components/RouteCargoCard'
 import { TripActivityCard } from '../components/TripActivityCard'
 import { TripNotesCard } from '../components/TripNotesCard'
 import { useTripDetail } from '../hooks/useTripDetail'
-import { canCancel } from '../services/tripsApi'
 import type { TripDetail } from '../types'
 
 function cancelNote(trip: TripDetail) {
@@ -78,10 +77,10 @@ export function TripDetailsPage() {
   }
 
   const trip = state.data
-  const cancellable = canCancel(trip)
+  const cancellable = trip.canCancel
   if (cancelling && !cancellable) return <Navigate to={detailsPath} replace />
   const note = cancelNote(trip)
-  const running = trip.status === 'assigned' || trip.status === 'in-progress'
+  const running = trip.status === 'draft' || trip.status === 'assigned' || trip.status === 'in-progress'
 
   return (
     <div className="flex flex-col gap-6">
