@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
+using FleetSync.Application.Drafts;
 using FleetSync.Modules.Fleet.Contracts;
 using FleetSync.Modules.Notifications.Contracts;
 using FleetSync.Modules.Orders.Contracts;
@@ -11,7 +12,6 @@ using FleetSync.Modules.Trips.Domain;
 using FleetSync.Modules.Trips.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -40,11 +40,11 @@ internal sealed partial class DriverTripSteps(
     INotificationSender notifications,
     TripEventPublisher events,
     IOptions<TripsOptions> options,
-    IHostEnvironment environment,
+    IOptions<DraftsOptions> drafts,
     TimeProvider clock,
     ILogger<DriverTripSteps> logger)
 {
-    /// <summary>Order numbers of the Development sample trips (DevDriverTripsSeeder): no real order exists behind them.</summary>
+    /// <summary>Order numbers of the sample trips (DevDriverTripsSeeder): no real order exists behind them.</summary>
     internal const string SampleOrderPrefix = "ORD-SAMPLE-";
 
     /// <summary>The trip row changed under us (xmin): the step is retried once, which usually finds it already done.</summary>
@@ -294,9 +294,9 @@ internal sealed partial class DriverTripSteps(
         Func<Guid, Guid, DbTransaction, CancellationToken, Task<OrderTripResult>> move,
         CancellationToken cancellationToken)
     {
-        // shortcut: the Development sample trips have no order, so the order isn't moved; remove when the dev seeder
-        // creates trips for real orders (trip ↔ order integration, KAN-294).
-        if (environment.IsDevelopment() && trip.OrderNumber.StartsWith(SampleOrderPrefix, StringComparison.Ordinal))
+        // shortcut: the sample trips have no order, so the order isn't moved (only with Drafts:Enabled); remove when the
+        // dev seeder creates trips for real orders (trip ↔ order integration, KAN-294). DI-42.
+        if (drafts.Value.Enabled && trip.OrderNumber.StartsWith(SampleOrderPrefix, StringComparison.Ordinal))
         {
             return null;
         }

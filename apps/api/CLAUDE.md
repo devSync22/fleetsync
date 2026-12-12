@@ -142,7 +142,7 @@ once cargo is picked up). Driver reads (KAN-309, `RequireDriver`):
 `RequireDriver`): `POST /api/trips/{tripNumber}/{start,pickup,complete}`, checked by the state machine
 `Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged. Proof of delivery (KAN-315/317/318):
 `POST /api/trips/{tripNumber}/proof-of-delivery` (driver, multipart) and `GET …/proof-of-delivery[/photos/{photoId}]`
-(driver of the trip or coordinator); `complete` needs it. Photos go through `ITripEvidenceStore` (Development-only draft, DI-44). Availability rules live in
+(driver of the trip or coordinator); `complete` needs it. Photos go through `ITripEvidenceStore` (draft behind `Drafts:Enabled`, DI-44). Availability rules live in
 `Application/Availability` (`AvailabilityRules` for the fixed checks, `TripBookings` for overlaps with the turnaround
 buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `AssignmentChecker` for the shared
 assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`

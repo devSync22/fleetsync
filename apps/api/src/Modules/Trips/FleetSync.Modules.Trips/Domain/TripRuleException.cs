@@ -56,6 +56,6 @@ internal static class TripErrorCodes
     /// <summary>A delivery photo that isn't JPEG, PNG or WebP by content, is too large, or one too many.</summary>
     public const string InvalidPhoto = "trips.invalid_photo";
 
-    /// <summary>No evidence file storage in this environment (only the Development draft exists, DI-44).</summary>
+    /// <summary>No evidence file storage here (the draft store runs only with Drafts:Enabled, DI-44).</summary>
     public const string StorageUnavailable = "trips.storage_unavailable";
 }

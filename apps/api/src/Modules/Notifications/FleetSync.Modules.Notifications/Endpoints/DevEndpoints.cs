@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FleetSync.Application.Drafts;
 using FleetSync.Modules.Notifications.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -11,23 +12,28 @@ namespace FleetSync.Modules.Notifications.Endpoints;
 internal sealed record DevTestNotificationRequest(NotificationType? Type);
 
 /// <summary>
-/// Development only (mapped only when the environment is Development): sends a sample notification to the signed-in
-/// user through <see cref="INotificationSender"/>, so the inbox can be tried with the seeded accounts.
+/// Draft (mapped only with Drafts:Enabled): sends a sample notification to the signed-in seeded account (…@fleetsync.local)
+/// through <see cref="INotificationSender"/>, so the inbox can be tried. Real accounts get 403.
 /// </summary>
 internal static class DevEndpoints
 {
     public static void MapDevEndpoints(this RouteGroupBuilder group) =>
         group.MapPost("/dev/test", SendTestAsync)
-            .WithSummary("Development only: send a sample notification to yourself")
+            .WithSummary("Draft: send a sample notification to your seeded test account")
             .WithDescription("Goes through INotificationSender, so your Profile switches apply: a switched-off type is not stored. " +
                              "Also pushed to your registered phones when Push:Enabled is true.");
 
-    private static async Task<NoContent> SendTestAsync(
+    private static async Task<Results<NoContent, ForbidHttpResult>> SendTestAsync(
         DevTestNotificationRequest? request,
         ClaimsPrincipal user,
         INotificationSender sender,
         CancellationToken cancellationToken)
     {
+        if (!DraftsOptions.IsSampleAccount(user.FindFirstValue("email")))
+        {
+            return TypedResults.Forbid();
+        }
+
         var type = request?.Type ?? NotificationType.TripAssigned;
         var (title, body, data) = Sample(type);
 
@@ -49,6 +55,6 @@ internal static class DevEndpoints
             "Please call me when you reach the warehouse.",
             // The dev chat sample room (POST /api/chat/dev/join), so the web bell and the app can open a real thread.
             new NotificationData(OrderNumber: "ORD-DEV-1001", ThreadId: Guid.NewGuid(), ParticipantId: Guid.NewGuid())),
-        _ => ($"Test notification ({type})", "Sent from the development test endpoint.", new NotificationData()),
+        _ => ($"Test notification ({type})", "Sent from the draft test endpoint.", new NotificationData()),
     };
 }

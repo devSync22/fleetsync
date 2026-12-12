@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using FleetSync.Application.Drafts;
 using FleetSync.Application.Security;
 using FleetSync.IntegrationTests.Auth;
 using FleetSync.Modules.Auth.Infrastructure.Security;
@@ -11,6 +12,8 @@ using FleetSync.Modules.Fleet.Infrastructure.Persistence;
 using FleetSync.Modules.Trips.Application.Common;
 using FleetSync.Modules.Trips.Domain;
 using FleetSync.Modules.Trips.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using static FleetSync.IntegrationTests.Auth.StaffTestHelpers;
 using static FleetSync.IntegrationTests.Orders.OrdersTestHelpers;
@@ -19,7 +22,8 @@ namespace FleetSync.IntegrationTests.Trips;
 
 /// <summary>
 /// KAN-309 driver reads against PostgreSQL: today, upcoming, history, this week, one trip and the profile. Drivers only,
-/// own trips only (another driver's trip is 404), paging, and no sample data outside Development.
+/// own trips only (another driver's trip is 404), paging, and sample data only with Drafts:Enabled and only for seeded
+/// accounts and sample trips.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
 public sealed class DriverTripApiTests(AuthApiFactory factory)
@@ -209,7 +213,7 @@ public sealed class DriverTripApiTests(AuthApiFactory factory)
     // ── Profile ───────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Profile_ComesFromTheStaffDirectory_WithDraftFieldsNullOutsideDevelopment()
+    public async Task Profile_ComesFromTheStaffDirectory_WithDraftFieldsNull_WhenDraftsAreOff()
     {
         var driver = await CreateDriverAsync(factory, name: "Kasun Perera", phone: "0773026618");
         using var client = DriverClient(driver);
@@ -235,15 +239,63 @@ public sealed class DriverTripApiTests(AuthApiFactory factory)
         await AssertProblemAsync(response, HttpStatusCode.NotFound, "trips.driver_profile_not_found");
     }
 
+    // ── Drafts:Enabled ────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Profile_WithDraftsOn_ShowsLabelledSamples_OnlyForSeededAccounts()
+    {
+        var seeded = await CreateDriverAsync(factory);
+        await UseSampleAccountEmailAsync(seeded);
+        var real = await CreateDriverAsync(factory);
+        await using var drafts = DraftsOn();
+
+        var sample = await GetJsonAsync(DriverClient(seeded, drafts), "/api/trips/driver/profile");
+        var notSample = await GetJsonAsync(DriverClient(real, drafts), "/api/trips/driver/profile");
+
+        Assert.Equal("SAMPLE-B3318772", sample.GetProperty("licenceNumber").GetString());
+        Assert.Equal("Kadawatha (sample)", sample.GetProperty("address").GetString());
+        Assert.Equal(JsonValueKind.Null, notSample.GetProperty("licenceNumber").ValueKind);
+        Assert.Equal(JsonValueKind.Null, notSample.GetProperty("address").ValueKind);
+    }
+
+    [Fact]
+    public async Task Profile_ForASeededAccount_HasNoSamples_WhenDraftsAreOff()
+    {
+        var seeded = await CreateDriverAsync(factory);
+        await UseSampleAccountEmailAsync(seeded);
+
+        var body = await GetJsonAsync(DriverClient(seeded), "/api/trips/driver/profile");
+
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("licenceNumber").ValueKind);
+    }
+
+    [Fact]
+    public async Task Trip_WithDraftsOn_ShowsSampleOrderDetails_OnlyOnSampleTrips()
+    {
+        var driver = Guid.CreateVersion7();
+        var sampleTrip = await SaveTripAsync(driver, Noon(1),
+            orderNumber: $"ORD-SAMPLE-{Random.Shared.Next(10_000_000, 99_999_999)}");
+        var realTrip = await SaveTripAsync(driver, Noon(2));
+        await using var drafts = DraftsOn();
+        using var client = DriverClient(driver, drafts);
+
+        var sample = await GetJsonAsync(client, $"/api/trips/driver/{sampleTrip.TripNumber}");
+        var real = await GetJsonAsync(client, $"/api/trips/driver/{realTrip.TripNumber}");
+
+        Assert.Equal("SAMPLE pickup warehouse", sample.GetProperty("pickup").GetProperty("placeName").GetString());
+        Assert.Equal("SAMPLE delivery store", sample.GetProperty("destination").GetProperty("placeName").GetString());
+        Assert.Equal(JsonValueKind.Null, real.GetProperty("pickup").GetProperty("placeName").ValueKind);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────────────────────
 
     private static DateTimeOffset Noon(int daysFromToday) => LocalTime.At(Today.AddDays(daysFromToday), new TimeOnly(12, 0));
 
-    private HttpClient DriverClient(Guid userId)
+    private HttpClient DriverClient(Guid userId, WebApplicationFactory<Program>? host = null)
     {
         var issuer = factory.Services.GetRequiredService<AccessTokenIssuer>();
         var user = new ApplicationUser { Id = userId, Email = "driver@example.com", FullName = "Test Driver" };
-        var client = factory.CreateClient();
+        var client = (host ?? factory).CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", issuer.Issue(user, [FleetSyncRoles.Driver]).Token);
         return client;
@@ -252,10 +304,10 @@ public sealed class DriverTripApiTests(AuthApiFactory factory)
     /// <summary>Saves an assigned trip for the driver (no order needed: a trip keeps its own copy of the order).</summary>
     private async Task<Trip> SaveTripAsync(
         Guid driver, DateTimeOffset start, Guid? mechanic = null, Guid? coordinator = null, Guid? vehicle = null,
-        Action<Trip>? progress = null)
+        Action<Trip>? progress = null, string? orderNumber = null)
     {
         var order = new TripOrder(
-            Guid.CreateVersion7(), $"ORD-T{Random.Shared.Next(10_000_000, 99_999_999)}", "Lanka Tiles",
+            Guid.CreateVersion7(), orderNumber ?? $"ORD-T{Random.Shared.Next(10_000_000, 99_999_999)}", "Lanka Tiles",
             new TripStop("No. 215, Nawala Road", "Nugegoda", "Dilini Perera", "0772145590"),
             new TripStop("Kurunegala Distribution Yard", "Kurunegala"),
             start, start.AddHours(5), new TripCargo("pallets", "Ceramic tiles", 6200, 12), 96, VehicleType.Heavy9t);
@@ -271,6 +323,20 @@ public sealed class DriverTripApiTests(AuthApiFactory factory)
         db.Trips.Add(trip);
         await db.SaveChangesAsync();
         return trip;
+    }
+
+    /// <summary>The same API with Drafts:Enabled on, as on a hosted demo.</summary>
+    private WebApplicationFactory<Program> DraftsOn() =>
+        factory.WithWebHostBuilder(builder => builder.UseSetting("Drafts:Enabled", "true"));
+
+    /// <summary>Gives the account a seeded-account email (…@fleetsync.local), like the dev test accounts.</summary>
+    private async Task UseSampleAccountEmailAsync(Guid userId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByIdAsync(userId.ToString());
+        user!.Email = $"driver-{userId:N}@{DraftsOptions.SampleAccountEmailDomain}";
+        Assert.True((await users.UpdateAsync(user)).Succeeded);
     }
 
     private async Task<Vehicle> AddVehicleAsync()

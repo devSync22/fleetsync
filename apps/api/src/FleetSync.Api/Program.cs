@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FleetSync.Api.OpenApi;
 using FleetSync.Api.Security;
+using FleetSync.Application.Drafts;
 using FleetSync.Infrastructure;
 using FleetSync.Infrastructure.Persistence;
 using FleetSync.Modules.Auth;
@@ -14,6 +15,7 @@ using FleetSync.Modules.Trips;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,6 +38,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 // Register EF Core and PostgreSQL
 builder.Services.AddInfrastructure(connectionString);
+
+// Drafts: stand-ins for other modules' missing contracts, read by Trips, Chat and Notifications.
+// Off unless Drafts:Enabled is true (appsettings.Development.json, or Drafts__Enabled on a demo host).
+builder.Services.AddOptions<DraftsOptions>().BindConfiguration(DraftsOptions.SectionName);
 
 // Modules (modular monolith): each module registers its own
 // database context, services and endpoints.
@@ -91,6 +97,14 @@ builder.Services
         tags: new[] { "ready" });
 
 var app = builder.Build();
+
+// One warning per start, so nobody mistakes a demo running on drafts for the finished system.
+if (app.Services.GetRequiredService<IOptions<DraftsOptions>>().Value.Enabled)
+{
+    app.Logger.LogWarning(
+        "Drafts:Enabled is on: sample data (seeded accounts only) and stand-in storage are active. {Drafts}",
+        string.Join(" | ", app.Services.GetServices<ActiveDraft>().Select(d => $"{d.Name} → {d.ReplacedBy}")));
+}
 
 // Unhandled exceptions and bare error status codes become ProblemDetails.
 app.UseExceptionHandler();
