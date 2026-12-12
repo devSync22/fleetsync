@@ -3,9 +3,10 @@ using FleetSync.Modules.Trips.Application.ProofsOfDelivery;
 namespace FleetSync.Modules.Trips.Infrastructure.Drafts;
 
 /// <summary>
-/// shortcut: replace with Documents contract (Aravindi) – only this class. Development: files on the local disk under
-/// <c>Trips:EvidenceStoragePath</c> (App_Data, gitignored). Everywhere else <see cref="IsAvailable"/> is false and the
-/// endpoints answer 503 <c>trips.storage_unavailable</c>: never pretend a file was kept (DI-44).
+/// shortcut: replace with Documents contract (Aravindi) – only this class. With <c>Drafts:Enabled</c>: files on the local
+/// disk under <c>Drafts:EvidencePath</c> (App_Data locally, gitignored; a Docker volume such as /app/data/evidence on a
+/// demo host). Otherwise <see cref="IsAvailable"/> is false and the endpoints answer 503 <c>trips.storage_unavailable</c>:
+/// never pretend a file was kept (DI-44).
 /// </summary>
 internal sealed class DraftTripEvidenceStore(string root, bool isAvailable) : ITripEvidenceStore
 {

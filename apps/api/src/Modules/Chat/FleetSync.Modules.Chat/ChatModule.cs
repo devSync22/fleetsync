@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FleetSync.Application.Drafts;
 using FleetSync.Modules.Chat.Application;
 using FleetSync.Modules.Chat.Application.Participants;
 using FleetSync.Modules.Chat.Application.Realtime;
@@ -14,7 +15,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Chat;
 
@@ -45,6 +46,10 @@ public static class ChatModule
         services.AddSingleton<IChatParticipantResolver>(sp => sp.GetRequiredService<InMemoryChatParticipantResolver>());
 
         services.AddScoped<ChatService>();
+
+        services.AddSingleton(new ActiveDraft(
+            "Chat: sample rooms ORD-DEV-1001..1003 for seeded accounts (POST /api/chat/dev/join, /dev/rooms/{orderNumber}/status)",
+            "real participants from Orders/Trips/Auth contracts (InMemoryChatParticipantResolver)"));
 
         AddRealtime(services);
 
@@ -93,8 +98,8 @@ public static class ChatModule
         // reconnect with a fresh token instead of listening on an expired one.
         group.MapHub<ChatHub>(ChatHub.Path[RoutePrefix.Length..], hub => hub.CloseOnAuthenticationExpiration = true);
 
-        // Never mapped outside Development, so the route doesn't exist in tests or production.
-        if (endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment())
+        // Only with Drafts:Enabled; otherwise the routes don't exist (404).
+        if (endpoints.ServiceProvider.GetRequiredService<IOptions<DraftsOptions>>().Value.Enabled)
         {
             group.MapDevEndpoints();
         }
