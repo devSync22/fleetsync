@@ -103,6 +103,8 @@ export const router = createBrowserRouter([
           { path: 'new-order', element: <NewOrderPage /> },
           { path: 'orders/:orderId', element: <CustomerOrderDetailsPage /> },
           { path: 'quotations/:orderId/pay', element: <PaymentPage /> },
+          // The sidebar's Quotations item: quotations are listed on My orders under the Quoted tab.
+          { path: 'quotations', element: <Navigate to="/customer/orders?tab=quoted" replace /> },
           { path: 'quotations/:orderId', element: <FareQuotationPage /> },
           { path: 'payments', element: <PaymentHistoryPage /> },
           { path: 'payments/:paymentId', element: <PaymentResultPage /> },
