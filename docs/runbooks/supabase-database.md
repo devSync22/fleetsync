@@ -84,6 +84,10 @@ dotnet ef database update --project apps/api/src/Modules/Fleet/FleetSync.Modules
 
 dotnet ef database update --project apps/api/src/Modules/Trips/FleetSync.Modules.Trips --startup-project apps/api/src/FleetSync.Api --context TripsDbContext
 
+dotnet ef database update --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
+
 unset ConnectionStrings__FleetSyncDatabase
 ```
 
