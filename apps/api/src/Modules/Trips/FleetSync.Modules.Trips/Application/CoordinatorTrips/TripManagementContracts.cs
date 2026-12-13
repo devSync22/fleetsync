@@ -133,8 +133,12 @@ internal sealed record AttentionItemResponse(string Kind, string TripNumber, str
 /// <summary>Action: <c>started</c> or <c>completed</c>.</summary>
 internal sealed record DriverUpdateResponse(DateTimeOffset Time, string DriverName, string Action, string TripNumber, string Detail);
 
+/// <summary>
+/// <see cref="CompletedToday"/>: trips completed so far on the Sri Lankan day, for the Trips page's KPI (the list is
+/// paged and filtered, so the page can't count it).
+/// </summary>
 internal sealed record TripAttentionResponse(
-    IReadOnlyList<AttentionItemResponse> Attention, IReadOnlyList<DriverUpdateResponse> DriverUpdates);
+    IReadOnlyList<AttentionItemResponse> Attention, IReadOnlyList<DriverUpdateResponse> DriverUpdates, int CompletedToday);
 
 // ── Details ──────────────────────────────────────────────────────────────────────────────────────
 
