@@ -66,6 +66,11 @@ jobs:
       - name: Check TypeScript
         run: npm run check:mobile
 
+      # expo lint: import rules resolve "@/..." paths via eslint-import-resolver-typescript
+      # (a direct devDependency of apps/mobile so npm hoists it next to eslint-plugin-import).
+      - name: Run ESLint
+        run: npm run lint --workspace=apps/mobile
+
   # ====================================
   # ASP.NET Core API
   # ====================================
@@ -92,6 +97,24 @@ jobs:
 
       - name: Run unit tests
         run: dotnet test apps/api/tests/FleetSync.UnitTests/FleetSync.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Auth module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Auth.UnitTests/FleetSync.Modules.Auth.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Notifications module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Notifications.UnitTests/FleetSync.Modules.Notifications.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Chat module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Chat.UnitTests/FleetSync.Modules.Chat.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Orders module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests/FleetSync.Modules.Orders.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Fleet module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests/FleetSync.Modules.Fleet.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Trips module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests/FleetSync.Modules.Trips.UnitTests.csproj --configuration Release --no-build
 
 
   database:
@@ -140,4 +163,22 @@ jobs:
 
       - name: Check for missing EF Core migrations
         run: dotnet ef migrations has-pending-model-changes --project apps/api/src/FleetSync.Infrastructure --startup-project apps/api/src/FleetSync.Api --context FleetSyncDbContext
+
+      - name: Check for missing Auth module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Auth/FleetSync.Modules.Auth --startup-project apps/api/src/FleetSync.Api --context AuthDbContext
+
+      - name: Check for missing Notifications module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
+
+      - name: Check for missing Chat module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
+
+      - name: Check for missing Orders module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Orders/FleetSync.Modules.Orders --startup-project apps/api/src/FleetSync.Api --context OrdersDbContext
+
+      - name: Check for missing Fleet module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Fleet/FleetSync.Modules.Fleet --startup-project apps/api/src/FleetSync.Api --context FleetDbContext
+
+      - name: Check for missing Trips module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Trips/FleetSync.Modules.Trips --startup-project apps/api/src/FleetSync.Api --context TripsDbContext
 

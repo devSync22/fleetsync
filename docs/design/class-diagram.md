@@ -9,7 +9,7 @@ This file records the diagram **as drawn**. Known problems are tracked in [desig
 ## How it maps from the EER
 
 - `User` is abstract because the EER specialization is total; the six roles inherit its protected (`#`) attributes.
-- The weak entities CHAT_PARTICIPANT and MAIL_RECIPIENT become compositions owned by `ChatConversation` and `MailMessage`.
+- The weak entity MAIL_RECIPIENT becomes a composition owned by `MailMessage`. Chat threads are always 1-to-1, so `ChatConversation` holds its two users directly (DI-37).
 - The composite pickup and destination attributes become a composed `Location` class (two per order).
 - The derived driver status is `/availabilityStatus`; the multivalued `parts_used` is `List<String>`.
 - Status and role types (`TripStatus`, `OrderStatus` and so on) are enumerations. Their values are not defined in the
@@ -266,21 +266,18 @@ classDiagram
     }
     class ChatConversation {
         -conversationId: int
-        -conversationType: ConversationType
+        -orderNumber: String
         -createdAt: DateTime
-        +addParticipant(user: User) void
-        +sendMessage(sender: User, text: String) ChatMessage
-        +getMessages() List~ChatMessage~
-    }
-    class ChatParticipant {
-        -joinedAt: DateTime
-        +leave() void
+        +includes(user: User) bool
+        +otherThan(user: User) User
     }
     class ChatMessage {
         -messageId: int
+        -kind: ChatMessageKind
         -messageText: String
+        -clientMessageId: Guid
         -sentAt: DateTime
-        +edit(text: String) void
+        -seenAt: DateTime
     }
     class MailMessage {
         -mailId: int
@@ -335,11 +332,11 @@ classDiagram
     User <|-- FleetOwner
     MailMessage "1" *-- "1..*" MailRecipient : addressed to
     User "1" -- "0..*" MailRecipient : receives
-    ChatConversation "1" *-- "1..*" ChatParticipant : members
+    User "1" -- "0..*" ChatConversation : participant (low)
     MailMessage "0..1" o-- "0..*" Document : attaches
     TransportOrder "1" *-- "2" Location : pickup / destination
     Payment "1" *-- "0..1" Refund : refunded by
-    User "1" -- "0..*" ChatParticipant : joins as
+    User "1" -- "0..*" ChatConversation : participant (high)
     FleetAdministrator "0..1" -- "0..*" UserApplication : reviews
     FleetAdministrator "1" -- "0..*" CustomerCompany : registers
     ServiceType "1" -- "0..*" MaintenanceLog : categorizes
@@ -353,7 +350,6 @@ classDiagram
     OperationalCoordinator "1" -- "0..*" Trip : creates
     Driver "0..1" -- "0..*" Trip : drives
     OperationalCoordinator "1" -- "0..*" FareQuotation : prepares
-    User "1" -- "0..*" ChatConversation : starts
     User "1" -- "0..*" MailMessage : sends
     Trip "1" *-- "0..*" TripNote : has
     Trip "1" -- "0..1" Refund : triggers
@@ -370,8 +366,8 @@ classDiagram
     CustomerCompany "0..1" o-- "0..*" Customer : belongs to
     MaintenanceLog "0..1" o-- "0..*" Document : attachments
     User "1" -- "0..*" Document : uploads
-    ChatConversation "0..*" -- "0..1" TransportOrder : about
-    User "1" -- "0..*" ChatMessage : sends
+    ChatConversation "0..*" -- "1" TransportOrder : about
+    User "0..1" -- "0..*" ChatMessage : sends
     TransportOrder "1" -- "0..1" Trip : produces
     Vehicle "1" *-- "0..*" ServiceSchedule : has
     Mechanic "0..1" -- "0..*" Trip : supports
@@ -388,11 +384,11 @@ classDiagram
 |---|---|---|---|---|---|
 | MailMessage | 1 | composition | 1..* | MailRecipient | addressed to |
 | User | 1 | association | 0..* | MailRecipient | receives |
-| ChatConversation | 1 | composition | 1..* | ChatParticipant | members |
+| User | 1 | association | 0..* | ChatConversation | participant (low), DI-37 |
 | MailMessage | 0..1 | aggregation | 0..* | Document | attaches |
 | TransportOrder | 1 | composition | 2 | Location | pickup / destination |
 | Payment | 1 | composition | 0..1 | Refund | refunded by |
-| User | 1 | association | 0..* | ChatParticipant | joins as |
+| User | 1 | association | 0..* | ChatConversation | participant (high), DI-37 |
 | FleetAdministrator | 0..1 | association | 0..* | UserApplication | reviews |
 | FleetAdministrator | 1 | association | 0..* | CustomerCompany | registers |
 | ServiceType | 1 | association | 0..* | MaintenanceLog | categorizes |
@@ -406,7 +402,6 @@ classDiagram
 | OperationalCoordinator | 1 | association | 0..* | Trip | creates |
 | Driver | 0..1 | association | 0..* | Trip | drives |
 | OperationalCoordinator | 1 | association | 0..* | FareQuotation | prepares |
-| User | 1 | association | 0..* | ChatConversation | starts |
 | User | 1 | association | 0..* | MailMessage | sends |
 | Trip | 1 | composition | 0..* | TripNote | has |
 | Trip | 1 | association | 0..1 | Refund | triggers |
@@ -423,8 +418,8 @@ classDiagram
 | CustomerCompany | 0..1 | aggregation | 0..* | Customer | belongs to |
 | MaintenanceLog | 0..1 | aggregation | 0..* | Document | attachments |
 | User | 1 | association | 0..* | Document | uploads |
-| ChatConversation | 0..* | association | 0..1 | TransportOrder | about |
-| User | 1 | association | 0..* | ChatMessage | sends |
+| ChatConversation | 0..* | association | 1 | TransportOrder | about |
+| User | 0..1 | association | 0..* | ChatMessage | sends (none for event messages) |
 | TransportOrder | 1 | association | 0..1 | Trip | produces |
 | Vehicle | 1 | composition | 0..* | ServiceSchedule | has |
 | Mechanic | 0..1 | association | 0..* | Trip | supports |

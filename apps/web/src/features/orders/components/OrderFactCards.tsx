@@ -20,7 +20,7 @@ export function CustomerCard({ order }: { order: OrderDetail }) {
         <Fact label="Company" value={order.customerName} />
         <Fact label="Contact" value={order.customer.contact} />
         <Fact label="Email" value={order.customer.email} />
-        <Fact label="Customer since" value={order.customer.customerSince} />
+        {order.customer.customerSince && <Fact label="Customer since" value={order.customer.customerSince} />}
       </dl>
     </SectionCard>
   )

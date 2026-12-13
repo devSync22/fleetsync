@@ -1,35 +1,32 @@
 import type { FareLine, VehicleClass } from './types'
 
-/** Vehicle classes offered in "Vehicle type needed", with the per-km rate the frames use. */
-export const vehicleClasses: { id: VehicleClass; label: string; ratePerKm: number }[] = [
-  { id: 'light-5', label: 'Light truck · up to 5 t', ratePerKm: 150 },
-  { id: 'heavy-9', label: 'Heavy truck · up to 9 t', ratePerKm: 210 },
-  { id: 'heavy-14', label: 'Heavy truck · up to 14 t', ratePerKm: 260 },
+/** Vehicle classes offered in "Vehicle type needed". Their per-km rates come from the API (GET /orders/fare-rates). */
+export const vehicleClasses: { id: VehicleClass; label: string }[] = [
+  { id: 'light-5', label: 'Light truck · up to 5 t' },
+  { id: 'heavy-9', label: 'Heavy truck · up to 9 t' },
+  { id: 'heavy-14', label: 'Heavy truck · up to 14 t' },
 ]
 
 export function vehicleClassOf(id: VehicleClass) {
   return vehicleClasses.find((v) => v.id === id) ?? vehicleClasses[1]
 }
 
-/** The distance line is always "km × rate"; the rest are entered by the coordinator. */
-export function distanceLine(distanceKm: number, vehicleClass: VehicleClass): FareLine {
-  const { ratePerKm } = vehicleClassOf(vehicleClass)
+const rateFormatter = new Intl.NumberFormat('en-LK', { maximumFractionDigits: 2 })
+
+/**
+ * The distance line as the coordinator sees it: "km × rate". Only a preview — the API calculates the real one
+ * when the quotation is sent, so the two always agree as long as the rates come from the API.
+ */
+export function distanceLine(distanceKm: number, ratePerKm: number): FareLine {
   return {
     id: 'distance',
+    kind: 'distance',
     label: 'Distance charge',
-    detail: `${distanceKm} km × LKR ${ratePerKm}`,
+    detail: `${distanceKm} km × LKR ${rateFormatter.format(ratePerKm)}`,
     amount: distanceKm * ratePerKm,
   }
 }
 
 export function totalOf(lines: FareLine[]) {
   return lines.reduce((sum, line) => sum + (Number.isFinite(line.amount) ? line.amount : 0), 0)
-}
-
-/** "2026-10-20T18:00" → "20 Oct 2026, 18:00". */
-export function formatValidUntil(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const day = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-  return `${day}, ${value.slice(11, 16)}`
 }
