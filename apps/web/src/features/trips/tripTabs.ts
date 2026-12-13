@@ -47,7 +47,8 @@ export const tripSortOptions: { id: TripSort; label: string }[] = [
   { id: 'trip', label: 'Sort: trip ID' },
 ]
 
+/** Start time: earliest planned start first (ISO strings sort by time). Trip ID: TRP-2199 before TRP-2203. */
 export function sortTrips(trips: TripListItem[], sort: TripSort) {
-  const key = (trip: TripListItem) => (sort === 'trip' ? trip.tripId : trip.scheduledAt)
-  return [...trips].sort((a, b) => key(a).localeCompare(key(b)))
+  const key = (trip: TripListItem) => (sort === 'trip' ? trip.tripId : trip.plannedStart)
+  return [...trips].sort((a, b) => key(a).localeCompare(key(b), 'en', { numeric: true }))
 }

@@ -31,6 +31,7 @@ export const statusMeta = {
   assigned: { label: 'Assigned', tone: 'accent' },
   scheduled: { label: 'Scheduled', tone: 'accent' },
   'trip-scheduled': { label: 'Trip scheduled', tone: 'accent' },
+  sent: { label: 'Sent', tone: 'accent' },
   // info — on trip / in progress / accepted
   'in-progress': { label: 'In progress', tone: 'info' },
   'on-trip': { label: 'On trip', tone: 'info' },

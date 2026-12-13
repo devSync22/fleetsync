@@ -1,5 +1,5 @@
 import { useAsyncData } from '@/hooks/useAsyncData'
-import { getReadyOrders, getTripCandidates } from '../services/tripsApi'
+import { getReadyOrders, getTripCandidates } from '../services/tripCreationApi'
 import type { ReadyOrder, TripCandidates } from '../types'
 
 async function loadCreateTripData(): Promise<{ orders: ReadyOrder[]; candidates: TripCandidates }> {

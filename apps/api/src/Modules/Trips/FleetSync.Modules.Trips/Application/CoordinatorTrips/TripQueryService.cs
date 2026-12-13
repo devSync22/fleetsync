@@ -149,7 +149,13 @@ internal sealed class TripQueryService(
                 $"{u.City} → {u.DestinationCity}{(u.Detail is null ? "" : $" · {u.Detail}")}"))
             .ToList();
 
-        return new TripAttentionResponse(attention, driverUpdates);
+        var today = LocalTime.DayOf(now);
+        var todayStart = LocalTime.At(today, TimeOnly.MinValue);
+        var completedToday = await db.Trips.AsNoTracking()
+            .CountAsync(t => t.Status == TripStatus.Completed && t.CompletedAt >= todayStart && t.CompletedAt <= now,
+                cancellationToken);
+
+        return new TripAttentionResponse(attention, driverUpdates, completedToday);
     }
 
     public async Task<Result<TripDetailResponse>> GetDetailAsync(string tripNumber, CancellationToken cancellationToken)

@@ -1,4 +1,27 @@
-import type { ReadyOrder, TripCandidates } from '../types'
+import type { ReadyOrder, TripCandidates, TripCreation } from '../types'
+
+/** The "Trip assigned" frame (130:4437), shown when TRP-2207 is opened there directly. */
+export const trp2207Creation: TripCreation = {
+  tripId: 'TRP-2207',
+  orderId: 'ORD-1045',
+  customerName: 'Hayleys Freight',
+  route: 'Kurunegala → Colombo 10',
+  startLabel: '22 Oct at 07:00',
+  tripWindow: '22 Oct, 07:00 – 12:30',
+  cargo: '12 t general cargo',
+  vehiclePlate: 'WP LB-4521',
+  driverName: 'Kasun Jayasinghe',
+  mechanicName: 'Chaminda Fernando',
+  createdBy: 'Nimal Perera · 10:14',
+  notifications: [
+    { name: 'Kasun Jayasinghe', initials: 'KJ', role: 'Driver · DRV-014', sentTo: 'Driver app', sentAt: '10:14', status: 'opened' },
+    { name: 'Chaminda Fernando', initials: 'CF', role: 'Mechanic · MEC-005', sentTo: 'Mechanic app', sentAt: '10:14', status: 'not-opened' },
+  ],
+  driverPreview: {
+    title: 'New trip assigned · TRP-2207',
+    body: 'Kurunegala → Colombo 10 · 22 Oct, 07:00 · Vehicle WP LB-4521. Tap to view the trip.',
+  },
+}
 
 /**
  * From "Create trip / Choose order" (518:11998) and "Create trip" (124:4326).

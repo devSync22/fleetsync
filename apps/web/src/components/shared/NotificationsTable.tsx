@@ -13,7 +13,8 @@ export type SentNotification = {
   /** "Driver app", "Email", "Customer account". */
   sentTo: string
   sentAt: string
-  status: 'opened' | 'not-opened' | 'delivered'
+  /** `sent` when read status isn't tracked for that notification. */
+  status: 'opened' | 'not-opened' | 'delivered' | 'sent'
 }
 
 type NotificationsTableProps = {

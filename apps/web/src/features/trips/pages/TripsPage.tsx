@@ -1,5 +1,5 @@
 import { Activity, TriangleAlert, Truck, Users } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { KpiCardSkeleton } from '@/components/shared/KpiCardSkeleton'
@@ -10,12 +10,23 @@ import { AllTripsCard } from '../components/AllTripsCard'
 import { DriverUpdatesCard } from '../components/DriverUpdatesCard'
 import { NeedsAttentionCard } from '../components/NeedsAttentionCard'
 import { useTripsOverview } from '../hooks/useTripsOverview'
+import { parseTripTab, tripTabs } from '../tripTabs'
+import type { TripStatus } from '../types'
 
 export function TripsPage() {
-  const { state, retry } = useTripsOverview()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = parseTripTab(searchParams.get('status')).id
+  const { state, retry } = useTripsOverview(activeTab)
   const data = state.status === 'success' ? state.data : null
-  const count = (predicate: (trip: NonNullable<typeof data>['trips'][number]) => boolean) =>
-    data ? data.trips.filter(predicate).length : 0
+
+  function selectTab(tab: TripStatus) {
+    setSearchParams((params) => {
+      const next = new URLSearchParams(params)
+      if (tab === tripTabs[0].id) next.delete('status')
+      else next.set('status', tab)
+      return next
+    })
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -60,28 +71,28 @@ export function TripsPage() {
               icon={Activity}
               tone="info"
               label="In progress"
-              value={count((t) => t.status === 'in-progress')}
+              value={data.kpis.inProgress}
               meta="Started by the driver"
             />
             <KpiCard
               icon={Users}
               tone="success"
               label="Assigned"
-              value={count((t) => t.status === 'assigned')}
+              value={data.kpis.assigned}
               meta="Waiting for the driver to start"
             />
             <KpiCard
               icon={TriangleAlert}
               tone="danger"
               label="Not started on time"
-              value={count((t) => Boolean(t.notStartedOnTime))}
+              value={data.kpis.notStartedOnTime}
               meta="Past its scheduled start"
             />
             <KpiCard
               icon={Truck}
               label="Completed today"
-              value={count((t) => Boolean(t.completedToday))}
-              meta={`${count((t) => Boolean(t.endOdometerMissing))} waiting for end odometer`}
+              value={data.kpis.completedToday}
+              meta={`${data.kpis.endOdometerMissing} waiting for end odometer`}
             />
           </div>
 
@@ -90,7 +101,13 @@ export function TripsPage() {
             <NeedsAttentionCard items={data.attention} />
           </div>
 
-          <AllTripsCard trips={data.trips} />
+          <AllTripsCard
+            trips={data.trips}
+            totalCount={data.totalCount}
+            counts={data.counts}
+            activeTab={activeTab}
+            onSelectTab={selectTab}
+          />
         </>
       )}
     </div>
