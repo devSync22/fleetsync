@@ -10,6 +10,7 @@ import { ChatPage } from '@/features/chat/pages/ChatPage'
 import { CoordinatorDashboardPage } from '@/features/coordinator-dashboard/pages/CoordinatorDashboardPage'
 import { CustomerDashboardPage } from '@/features/customer-dashboard/pages/CustomerDashboardPage'
 import { CustomerOrderDetailsPage } from '@/features/customer-orders/pages/CustomerOrderDetailsPage'
+import { CustomerQuotationsPage } from '@/features/customer-orders/pages/CustomerQuotationsPage'
 import { FareQuotationPage } from '@/features/customer-orders/pages/FareQuotationPage'
 import { MyOrdersPage } from '@/features/customer-orders/pages/MyOrdersPage'
 import { NewOrderPage } from '@/features/customer-orders/pages/NewOrderPage'
@@ -103,8 +104,7 @@ export const router = createBrowserRouter([
           { path: 'new-order', element: <NewOrderPage /> },
           { path: 'orders/:orderId', element: <CustomerOrderDetailsPage /> },
           { path: 'quotations/:orderId/pay', element: <PaymentPage /> },
-          // The sidebar's Quotations item: quotations are listed on My orders under the Quoted tab.
-          { path: 'quotations', element: <Navigate to="/customer/orders?tab=quoted" replace /> },
+          { path: 'quotations', element: <CustomerQuotationsPage /> },
           { path: 'quotations/:orderId', element: <FareQuotationPage /> },
           { path: 'payments', element: <PaymentHistoryPage /> },
           { path: 'payments/:paymentId', element: <PaymentResultPage /> },
