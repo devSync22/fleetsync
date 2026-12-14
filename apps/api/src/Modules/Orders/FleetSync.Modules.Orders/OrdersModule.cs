@@ -1,5 +1,6 @@
 using FleetSync.Application.Security;
 using FleetSync.Modules.Orders.Application.Abstractions;
+using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Application.Details;
 using FleetSync.Modules.Orders.Application.ForTrips;
 using FleetSync.Modules.Orders.Contracts;
@@ -29,6 +30,9 @@ public static class OrdersModule
 {
     /// <summary>Route prefix for the coordinator's order endpoints.</summary>
     public const string RoutePrefix = "/api/orders";
+
+    /// <summary>Route prefix for the customer's own order endpoints (place, My orders, details).</summary>
+    public const string CustomerRoutePrefix = "/api/customer/orders";
 
     /// <summary>Registers the module: database, validators, services and the development seed data.</summary>
     public static IServiceCollection AddOrdersModule(
@@ -61,6 +65,12 @@ public static class OrdersModule
         services.AddScoped<OrderDetailService>();
         services.AddScoped<QuotationService>();
 
+        // Customer side: the signed-in customer's company (through Auth.Contracts) and their order screens.
+        services.AddScoped<CustomerScope>();
+        services.AddScoped<PlaceOrderService>();
+        services.AddScoped<CustomerOrderListService>();
+        services.AddScoped<CustomerOrderDetailService>();
+
         // The public contract for the Trips module (Orders.Contracts).
         services.AddScoped<IOrdersForTrips, OrdersForTrips>();
 
@@ -70,8 +80,9 @@ public static class OrdersModule
     }
 
     /// <summary>
-    /// Maps every coordinator order endpoint under <see cref="RoutePrefix"/>.
-    /// The whole group is for Operational Coordinators (<see cref="FleetSyncPolicies.RequireOperations"/>).
+    /// Maps every coordinator order endpoint under <see cref="RoutePrefix"/> (Operational Coordinators,
+    /// <see cref="FleetSyncPolicies.RequireOperations"/>) and the customer's own under <see cref="CustomerRoutePrefix"/>
+    /// (<see cref="FleetSyncPolicies.RequireCustomer"/>).
     /// </summary>
     public static IEndpointRouteBuilder MapOrdersEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -81,6 +92,13 @@ public static class OrdersModule
 
         group.MapOrderEndpoints();
         group.MapQuotationEndpoints();
+
+        // The customer's own orders: a separate group and policy, so the coordinator group stays unchanged.
+        var customer = endpoints.MapGroup(CustomerRoutePrefix)
+            .WithTags("Customer orders")
+            .RequireAuthorization(FleetSyncPolicies.RequireCustomer);
+
+        customer.MapCustomerOrderEndpoints();
 
         return endpoints;
     }
