@@ -1,4 +1,5 @@
 import type { SentNotification } from '@/components/shared/NotificationsTable'
+import type { ApiLicenceClass, ApiVehicleType } from './services/tripLabels'
 
 export type TripStatus = 'draft' | 'assigned' | 'in-progress' | 'completed' | 'cancelled'
 
@@ -143,48 +144,67 @@ export interface TripCreation {
   driverPreview: { title: string; body: string }
 }
 
-/** A paid order that can be turned into a trip. */
+/** A paid order that can be turned into a trip; `orderId` is the order number (ORD-1044). */
 export interface ReadyOrder {
   orderId: string
   customerName: string
   route: string
+  /** "Colombo 03", the pickup city. */
+  origin: string
   pickupLabel: string
   cargoLabel: string
   weightTonnes: number
+  /** "22 Oct, 07:00 – 12:30". */
   tripWindow: string
-  distanceKm: number
+  /** "07:00 – 12:30", or the full window when it crosses midnight. */
+  tripHours: string
+  distanceKm: number | null
+  vehicleType: ApiVehicleType
+  /** "Heavy · 9 t", the vehicle type the quotation was priced for. */
+  vehicleTypeLabel: string
 }
 
-export interface VehicleCandidate {
+/** Why a candidate can't be used, as its Status badge shows it. */
+export type CandidateStatus = 'available' | 'busy' | 'in-maintenance' | 'inactive' | 'not-suitable'
+
+interface Candidate {
+  id: string
+  available: boolean
+  status: CandidateStatus
+  /** "On TRP-2301", "Licence expired"…; null when available. */
+  reason: string | null
+}
+
+export interface VehicleCandidate extends Candidate {
   plate: string
   model: string
+  vehicleType: ApiVehicleType
   capacityTonnes: number
   homeBase: string
-  nextServiceKm: number
-  status: 'available' | 'service-soon'
+  odometerKm: number
 }
 
-export interface DriverCandidate {
-  code: string
+export interface DriverCandidate extends Candidate {
   name: string
   initials: string
-  licence: 'Heavy' | 'Light'
+  phone: string | null
+  licenceClass: ApiLicenceClass
+  /** "Heavy", "Light lorry"… */
+  licence: string
   lastTripEnded: string
   tripsThisWeek: number
 }
 
-export interface MechanicCandidate {
-  code: string
+export interface MechanicCandidate extends Candidate {
   name: string
   initials: string
-  speciality: string
-  workshop: string
-  openJobs: number
+  phone: string | null
+  overlappingTrips: number
+  maxTrips: number
 }
 
+/** Every vehicle, active driver and active mechanic for one order's trip window, available ones first. */
 export interface TripCandidates {
-  nextTripId: string
-  totalVehicles: number
   vehicles: VehicleCandidate[]
   drivers: DriverCandidate[]
   mechanics: MechanicCandidate[]
@@ -192,7 +212,7 @@ export interface TripCandidates {
 
 export interface CreateTripInput {
   orderId: string
-  vehiclePlate: string
-  driverCode: string
-  mechanicCode: string
+  vehicleId: string
+  driverUserId: string
+  mechanicUserId: string
 }
