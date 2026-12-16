@@ -116,7 +116,9 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 
 Other modules read staff accounts through `FleetSync.Modules.Auth.Contracts` (`IStaffDirectory`: active drivers with
 licence class and expiry, active mechanics, names and roles by id). It is read-only; a missing licence expiry counts as
-not valid.
+not valid. Customers are read
+through `ICustomerDirectory` (the account with its company, active or not); the Orders customer endpoints
+(`/api/customer/orders`) use it to scope every query to the caller's company.
 
 `Orders` (`Modules/Orders/FleetSync.Modules.Orders`, schema `orders`, routes under `/api/orders`) is being built from
 `docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer side by Dissanayake.
@@ -153,7 +155,7 @@ inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
-there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`.
+there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`, `RequireCustomer` = `customer`.
 
 Per ADR-0002, each module owns its own `DbContext`, PostgreSQL schema and migrations history table. Schema names must
 not clash with the schemas Supabase reserves (`auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, …).

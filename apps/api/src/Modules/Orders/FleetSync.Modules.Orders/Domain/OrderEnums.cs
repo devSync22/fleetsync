@@ -53,6 +53,22 @@ internal enum CargoType
     LooseItems,
 }
 
+/// <summary>
+/// The handling needs a customer ticks on the New order form (DI-12). Stored as text, e.g. "Fragile, KeepUpright";
+/// sent as kebab-case ids ("fragile", "keep-upright"), the same ids the web form uses.
+/// </summary>
+[Flags]
+internal enum CargoHandling
+{
+    None = 0,
+    Fragile = 1,
+    KeepUpright = 2,
+    CoveredTruck = 4,
+    ForkliftPickup = 8,
+    ForkliftDestination = 16,
+    LoadingHelp = 32,
+}
+
 // VehicleType (light-5, heavy-9, heavy-14) is the Fleet module's public enum (FleetSync.Modules.Fleet.Contracts),
 // imported for the whole module in GlobalUsings.cs, so quotations, trips and vehicles share one set of values.
 

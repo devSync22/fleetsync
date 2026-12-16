@@ -25,7 +25,12 @@ internal sealed record QuotationDraft(
     Guid SavedByUserId,
     DateTimeOffset SavedAt);
 
-/// <summary>What is carried (DI-12). <see cref="UnitsDetail"/> describes the units, e.g. "50 kg each".</summary>
+/// <summary>
+/// What is carried (DI-12). <see cref="Type"/> is how it is packed; <see cref="Name"/> what it is ("Ceramic tiles").
+/// <see cref="UnitsDetail"/> describes the units, e.g. "50 kg each". <see cref="Handling"/> is readable text the
+/// coordinator, trip and driver screens show; <see cref="HandlingFlags"/> the same needs as the customer ticked them.
+/// Orders placed before the customer side existed have no <see cref="Name"/> or <see cref="HandlingFlags"/>.
+/// </summary>
 internal sealed record CargoDetails(
     CargoType Type,
     string Description,
@@ -33,4 +38,6 @@ internal sealed record CargoDetails(
     int UnitsCount,
     string? UnitsDetail = null,
     string? Handling = null,
-    string? Note = null);
+    string? Note = null,
+    string? Name = null,
+    CargoHandling? HandlingFlags = null);
