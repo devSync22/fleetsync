@@ -117,11 +117,13 @@ returns the updated `DriverTripResponse` unless stated.
 | POST | `/api/trips/{tripNumber}/notes` | `{ text }` (1–500, trimmed) | status `in-progress` | 201 `TripNoteResponse` |
 | POST | `/api/trips/{tripNumber}/complete` | `{ endOdometerKm }` | stage `delivered`; whole km **> `startOdometerKm`** | 200. Status `completed`; records an odometer reading (source TripEnd); calls Orders `MarkCompleted`; triggers the trip completion email (§7) |
 
-**Implemented in KAN-310:** start, pickup and complete (notes are not built yet). A step is checked against one state
+**Implemented in KAN-310:** start, pickup (with 0–3 loading photos in the evidence store, DI-43), notes and complete.
+Notes are not a step: any number while the trip is in progress, never edited (a correction is a new note), returned
+oldest first in `notes`; no notification or event (table `trips.TripNotes`). A step is checked against one state
 machine (`Trip.Allows`). **Repeating a step that is already done returns the trip as it is** (200, no new reading,
 order change or notification); the same step with a different odometer reading is `trips.invalid_step`. Two identical
 requests at once: the trip row's `xmin` lets one save, and the other retries and finds it done. Until proof of
-delivery exists, `complete` also runs from `picked-up`, and pickup photos aren't stored (DI-42, DI-43). After each
+delivery exists, `complete` also runs from `picked-up` (DI-42). After each
 step the coordinator (the trip's creator) gets an in-app `trip-updated` notification, and Trips publishes
 `TripStarted`, `CargoPickedUp` or `TripCompleted`; proof of delivery and the completion email hook in as handlers.
 

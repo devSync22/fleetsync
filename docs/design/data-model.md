@@ -327,7 +327,8 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 | TRIP_EVENT | **event_id** PK, trip_id FK, event_type, occurred_at, actor_user_id, detail | **Not in the EER drawing yet** (DI-38, decided): the trip's activity history |
 | PROOF_OF_DELIVERY | **pod_id** PK, trip_id FK (1–0..1, unique), recipient_name, cargo_condition, notes, signature (JSON), submitted_at, submitted_by | **Not in the EER drawing yet** (DI-35, decided). Table `trips.ProofsOfDelivery` (KAN-315) |
 | PROOF_OF_DELIVERY_PHOTO | **photo_id** PK, pod_id FK (1–0..3), position (upload order, unique per POD), storage_key, file_name, content_type, size_bytes | Table `trips.ProofOfDeliveryPhotos`: references to files in the evidence store until Documents owns them as DOCUMENT rows (DI-19, DI-44) |
-| TRIP_NOTE | **note_id** PK, note_text, created_at | Driver's note on a trip |
+| TRIP_NOTE | **note_id** PK, note_text, created_at | Driver's note on a trip. Table `trips.TripNotes` (KAN-310): also trip_id FK and created_by_user_id (DRIVER Writes); never edited |
+| TRIP_PICKUP_PHOTO | **photo_id** PK, trip_id FK (1–0..3), position (upload order, unique per trip), storage_key, file_name, content_type, size_bytes, uploaded_at | **Not in the EER drawing yet** (DI-43). Table `trips.TripPickupPhotos`: loading photos from the pickup step, references to files in the evidence store until Documents owns them as DOCUMENT rows (DI-19, DI-44) |
 | PAYMENT | **payment_id** PK, amount, currency, payment_method, gateway_reference, payment_status, paid_at | PayHere. DI-22, DI-27 |
 | REFUND | **refund_id** PK, amount, currency, refund_status, gateway_refund_reference, initiated_at, completed_at, failure_reason | Automatic full refund on cancellation |
 | INVOICE | **invoice_id** PK, invoice_number, total_amount, issued_at, file_reference | One per order |

@@ -218,7 +218,6 @@ classDiagram
         -noteId: int
         -noteText: String
         -createdAt: DateTime
-        +edit(text: String) void
     }
     class Payment {
         -paymentId: int

@@ -2,8 +2,8 @@ import { ApiError } from '@/services/apiClient';
 
 import { TripCancelledError, TripNotFoundError } from '../services/tripErrors';
 import { canStartTrip, isActiveTrip, isSameDay } from '../tripStatus';
-import type { Trip, TripPickup, TripStart, WeeklyStats } from '../types';
-import { validateHandedOverBy, validateSealNumber, validateStartOdometer } from '../validation';
+import type { Trip, TripLogNote, TripPickup, TripStart, WeeklyStats } from '../types';
+import { validateHandedOverBy, validateSealNumber, validateStartOdometer, validateTripNote } from '../validation';
 import {
   MOCK_CANCEL_AFTER_MS,
   MOCK_SCENARIO,
@@ -15,8 +15,8 @@ import {
 
 /**
  * Test double for the trip reads and steps in `services/tripsApi.ts`: the same signatures over the in-memory mock
- * trips. `jest.setup.ts` swaps it in, so screen tests never call the API. Notes and issue counts still run on these
- * mocks in the app too, until the API has endpoints for them.
+ * trips. `jest.setup.ts` swaps it in, so screen tests never call the API. The issue count still runs on these mocks
+ * in the app too, until Maintenance reports vehicle issues (DI-41).
  */
 
 const MOCK_LATENCY_MS = 600;
@@ -119,4 +119,15 @@ export async function confirmPickup(tripId: string, pickup: TripPickup): Promise
   const fieldError = validateHandedOverBy(pickup.handedOverBy) ?? validateSealNumber(pickup.sealNumber ?? '');
   if (fieldError) throw new ApiError(fieldError, 422);
   return saveAndReturn(trip, { status: 'Picked up', pickedUpAt: pickup.pickedUpAt });
+}
+
+export async function addTripNote(tripId: string, text: string): Promise<TripLogNote> {
+  await mockRequest();
+  const trip = findMockTrip(tripId);
+  requireStatus(trip, isActiveTrip, 'Notes can only be added during the trip.');
+  const error = validateTripNote(text);
+  if (error) throw new ApiError(error, 422);
+  const note: TripLogNote = { id: `note-${Date.now()}`, text: text.trim(), createdAt: new Date().toISOString() };
+  saveMockTripUpdate(tripId, { notes: [...trip.notes, note] });
+  return note;
 }
