@@ -45,6 +45,27 @@ internal static class OrderErrors
         "The order changed",
         $"{orderNumber} was changed by someone else just now. Reload it and try again.");
 
+    /// <summary>
+    /// The signed-in customer has no customer record, no company or a deactivated account, so there is no company
+    /// to scope their orders to (DI-04: a customer belongs to exactly one company).
+    /// </summary>
+    public static OrderError CustomerProfileMissing() => new(
+        "orders.customer_profile_missing",
+        StatusCodes.Status403Forbidden,
+        "Customer profile missing",
+        "Your account isn't linked to an active customer company, so you can't use orders. Contact FleetSync support.");
+
+    /// <summary>
+    /// A time rule failed when the order was saved (checked again with the same clock right before saving).
+    /// Same code and shape as the validation filter's 400, so the web handles both the same way.
+    /// </summary>
+    public static OrderError InvalidField(string field, string message) => new(
+        "validation_failed",
+        StatusCodes.Status400BadRequest,
+        "Some fields need attention",
+        message,
+        new Dictionary<string, object?> { ["errors"] = new Dictionary<string, string[]> { [field] = [message] } });
+
     /// <summary>The order's current status doesn't allow this action.</summary>
     public static OrderError InvalidTransition(string orderNumber, string currentStatus, string action) => new(
         "orders.invalid_transition",
