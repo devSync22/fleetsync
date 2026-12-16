@@ -1,14 +1,22 @@
 import { ApiError } from '@/services/apiClient';
 
-import { TripNotFoundError } from '../services/tripErrors';
-import { isActiveTrip, isSameDay } from '../tripStatus';
-import type { Trip, WeeklyStats } from '../types';
-import { MOCK_SCENARIO, applyMockTripUpdates, createMockTrips, mockWeeklyStats } from './tripMocks';
+import { TripCancelledError, TripNotFoundError } from '../services/tripErrors';
+import { canStartTrip, isActiveTrip, isSameDay } from '../tripStatus';
+import type { Trip, TripPickup, TripStart, WeeklyStats } from '../types';
+import { validateHandedOverBy, validateSealNumber, validateStartOdometer } from '../validation';
+import {
+  MOCK_CANCEL_AFTER_MS,
+  MOCK_SCENARIO,
+  applyMockTripUpdates,
+  createMockTrips,
+  mockWeeklyStats,
+  saveMockTripUpdate,
+} from './tripMocks';
 
 /**
- * Test double for the trip reads in `services/tripsApi.ts`: the same signatures over the in-memory mock trips.
- * `jest.setup.ts` swaps it in, so screen tests never call the API. The trip steps (start, pickup, notes)
- * still run on these mocks in the app too, until KAN-310 connects them.
+ * Test double for the trip reads and steps in `services/tripsApi.ts`: the same signatures over the in-memory mock
+ * trips. `jest.setup.ts` swaps it in, so screen tests never call the API. Notes and issue counts still run on these
+ * mocks in the app too, until the API has endpoints for them.
  */
 
 const MOCK_LATENCY_MS = 600;
@@ -74,4 +82,41 @@ export async function getWeeklyStats(): Promise<WeeklyStats> {
 export async function getTrip(tripId: string): Promise<Trip> {
   await mockRequest();
   return findMockTrip(tripId);
+}
+
+/** Mock status check for a change: cancelled → TripCancelledError, wrong step → 409. */
+export function requireStatus(trip: Trip, allowed: (trip: Trip) => boolean, message: string) {
+  if (trip.status === 'Cancelled') throw new TripCancelledError();
+  if (!allowed(trip)) throw new ApiError(message, 409);
+}
+
+export function saveAndReturn(trip: Trip, update: Partial<Trip>): Trip {
+  saveMockTripUpdate(trip.id, update);
+  return { ...trip, ...update };
+}
+
+export async function startTrip(tripId: string, start: TripStart): Promise<Trip> {
+  await mockRequest();
+  const trip = findMockTrip(tripId);
+  requireStatus(trip, (t) => canStartTrip(t, new Date()), 'This trip can’t be started now.');
+  const odometerError = validateStartOdometer(String(start.startOdometerKm), trip.vehicle.lastOdometerKm);
+  if (odometerError) throw new ApiError(odometerError, 422);
+
+  if (MOCK_SCENARIO === 'cancelMidTrip') {
+    // Mock only: stands in for the coordinator cancelling from the web app.
+    setTimeout(
+      () => saveMockTripUpdate(tripId, { status: 'Cancelled', cancelledAt: new Date().toISOString() }),
+      MOCK_CANCEL_AFTER_MS,
+    );
+  }
+  return saveAndReturn(trip, { status: 'Started', ...start });
+}
+
+export async function confirmPickup(tripId: string, pickup: TripPickup): Promise<Trip> {
+  await mockRequest();
+  const trip = findMockTrip(tripId);
+  requireStatus(trip, (t) => t.status === 'Started', 'The cargo has already been picked up.');
+  const fieldError = validateHandedOverBy(pickup.handedOverBy) ?? validateSealNumber(pickup.sealNumber ?? '');
+  if (fieldError) throw new ApiError(fieldError, 422);
+  return saveAndReturn(trip, { status: 'Picked up', pickedUpAt: pickup.pickedUpAt });
 }

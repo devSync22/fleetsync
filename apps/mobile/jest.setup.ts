@@ -11,7 +11,7 @@ jest.mock('@/features/chat/services/chatService', () => ({
   chatService: jest.requireActual('@/features/chat/services/mockChatService').mockChatService,
 }));
 
-// Driver trips and profile: the in-memory mocks (Kasun's TRP-2208…) instead of the API.
+// Driver trips (reads and steps) and profile: the in-memory mocks (Kasun's TRP-2208…) instead of the API.
 jest.mock('@/features/trips/services/tripsApi', () => ({
   ...jest.requireActual('@/features/trips/services/tripsApi'),
   ...jest.requireActual('@/features/trips/mocks/tripsApiMock'),
