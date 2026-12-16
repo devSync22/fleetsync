@@ -21,6 +21,8 @@ type ChoiceCardProps<T> = {
   columns: ChoiceColumn<T>[]
   rows: T[]
   getKey: (row: T) => string
+  /** Rows that can't be chosen show greyed out, with their reason in the main cell. */
+  isDisabled?: (row: T) => boolean
   selected: string | null
   onSelect: (key: string) => void
   footnote?: string
@@ -38,6 +40,7 @@ export function ChoiceCard<T>({
   columns,
   rows,
   getKey,
+  isDisabled,
   selected,
   onSelect,
   footnote,
@@ -61,12 +64,14 @@ export function ChoiceCard<T>({
             {rows.map((row) => {
               const key = getKey(row)
               const checked = key === selected
+              const disabled = isDisabled?.(row) ?? false
               return (
                 <label
                   key={key}
                   className={cn(
-                    'flex cursor-pointer items-center gap-3.5 border-b px-5 py-3 transition-colors last:border-b-0',
-                    checked ? 'bg-brand-soft' : 'hover:bg-secondary/60',
+                    'flex items-center gap-3.5 border-b px-5 py-3 transition-colors last:border-b-0',
+                    disabled ? 'cursor-not-allowed bg-background/60 text-muted-foreground' : 'cursor-pointer',
+                    !disabled && (checked ? 'bg-brand-soft' : 'hover:bg-secondary/60'),
                   )}
                 >
                   <input
@@ -74,6 +79,7 @@ export function ChoiceCard<T>({
                     name={name}
                     value={key}
                     checked={checked}
+                    disabled={disabled}
                     onChange={() => onSelect(key)}
                     className="size-[18px] shrink-0 accent-brand"
                   />
