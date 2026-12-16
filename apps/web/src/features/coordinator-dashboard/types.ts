@@ -41,7 +41,6 @@ export interface PaymentSummary {
 }
 
 export interface CoordinatorDashboard {
-  coordinatorFirstName: string
   ordersToQuote: number
   oldestOrderWaitingHours: number
   tripsInProgress: number
