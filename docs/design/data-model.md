@@ -95,6 +95,8 @@ erDiagram
         string destination_address "composite destination"
         string destination_city "composite destination"
         string cargo_details
+        string cargo_name "built: what is carried, e.g. Ceramic tiles (DI-12)"
+        string cargo_handling_flags "built: handling needs as text (DI-12)"
         date required_date
         string order_status
         string notes
@@ -318,7 +320,7 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 
 | Entity | Attributes | Notes |
 |---|---|---|
-| TRANSPORT_ORDER | **order_id** PK, pickup_location *composite* (pickup_address, pickup_city), destination *composite* (destination_address, destination_city), cargo_details, required_date, order_status, notes, created_at | DI-12 |
+| TRANSPORT_ORDER | **order_id** PK, pickup_location *composite* (pickup_address, pickup_city), destination *composite* (destination_address, destination_city), cargo_details, required_date, order_status, notes, created_at | DI-12. **Built** (table `orders.TransportOrders`): order_number, customer_user_id, customer_company_id (index with created_at; customer queries are company-wide), a customer snapshot (company, contact name, phone, email), pickup and destination with contact name and phone, pickup_at, deliver_by, and cargo_details split into cargo type (packing), **cargo_name** ("Ceramic tiles"), description (up to 500), weight_kg, units_count, units_detail, handling (readable text), **cargo_handling_flags** (the ticked needs as text) and note (migration `AddCustomerOrderFields`, customer slice 1) |
 | FARE_QUOTATION | **quotation_id** PK, estimated_amount, currency, quotation_status, created_at, responded_at | DI-13 |
 | TRIP | **trip_id** PK, trip_status, start_date, actual_return_date, start_odometer, end_odometer, cancellation_reason | DI-06, DI-07, DI-08. **Decided:** adds trip_number, planned_start, planned_end, the pickup fields (DI-35) and the current vehicle/driver/mechanic links ([trips-availability-plan.md](trips-availability-plan.md) §4). **Built (slice 1):** also a copy of the order (order_id, order_number, customer name, pickup and destination, cargo, distance, required vehicle type) taken when the trip is created, so trip lists need no call to Orders; `stage` is derived, not stored |
 | TRIP_ASSIGNMENT | **assignment_id** PK, trip_id FK, vehicle_id, driver_user_id, mechanic_user_id, assigned_by_user_id, assigned_at, reason, ended_at | **Not in the EER drawing yet** (DI-08, decided): every assignment and reassignment of a trip |

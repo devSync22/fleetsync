@@ -34,6 +34,8 @@
     <ProjectReference Include="..\FleetSync.Modules.Orders.Contracts\FleetSync.Modules.Orders.Contracts.csproj" />
     <!-- The shared VehicleType (light-5, heavy-9, heavy-14). -->
     <ProjectReference Include="..\..\Fleet\FleetSync.Modules.Fleet.Contracts\FleetSync.Modules.Fleet.Contracts.csproj" />
+    <!-- ICustomerDirectory: the signed-in customer's company and contact details (customer endpoints). -->
+    <ProjectReference Include="..\..\Auth\FleetSync.Modules.Auth.Contracts\FleetSync.Modules.Auth.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
