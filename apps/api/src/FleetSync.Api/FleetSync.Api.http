@@ -165,3 +165,73 @@ Content-Type: application/json
 ### A pending order has no quotation yet → 404 orders.no_quotation
 GET {{host}}/api/orders/ORD-1053/quotation
 Authorization: Bearer {{coordinator.response.body.accessToken}}
+
+# ───────────── Customer orders (Customer) ─────────────
+# Sign in as a customer whose account has a company (e.g. customer@fleetsync.local once the test accounts are seeded).
+# Everything is scoped to that customer's company; another company's order is a 404.
+
+@customerEmail = customer@fleetsync.local
+@customerPassword = paste-the-test-account-password
+
+### Sign in as the test customer
+# @name customer
+POST {{host}}/api/auth/login
+Content-Type: application/json
+X-Client-Type: mobile
+
+{ "email": "{{customerEmail}}", "password": "{{customerPassword}}", "rememberMe": false }
+
+### Place an order (201 + Location; starts as pending-review). Set pickupAt to a time in the future (UTC).
+# @name placed
+POST {{host}}/api/customer/orders
+Authorization: Bearer {{customer.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "pickup": { "address": "No. 82, Aluthmawatha Road", "city": "Colombo 15", "contactName": "Dilini Perera", "contactPhone": "077 214 5590" },
+  "pickupAt": "2026-12-20T02:30:00Z",
+  "destination": { "address": "Lanka Tiles showroom, Wakwella Road", "city": "Galle", "contactName": "Nadeesha Fernando", "contactPhone": "091 222 4410" },
+  "deliverBy": "2026-12-20T09:30:00Z",
+  "cargo": {
+    "cargoType": "Ceramic tiles",
+    "packing": "pallets",
+    "weightKg": 8000,
+    "unitsCount": 16,
+    "unitsDetail": "1.2 × 1.0 m",
+    "description": "Floor tiles in boxes",
+    "handling": ["fragile", "keep-upright"],
+    "note": "Call 30 minutes before arriving."
+  }
+}
+
+### My orders: All, last 3 months (the web's default), 20 per page
+GET {{host}}/api/customer/orders?period=last-3-months
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### My orders: In progress (accepted, trip scheduled, in progress), searching for a city
+GET {{host}}/api/customer/orders?tab=in-progress&search=galle&period=all-time
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Order details (the order placed above)
+GET {{host}}/api/customer/orders/{{placed.response.body.orderNumber}}
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Another company's or an unknown order → 404 orders.not_found
+GET {{host}}/api/customer/orders/ORD-9999
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Invalid form → 400 validation_failed (phone, past pickup, packing, weight)
+POST {{host}}/api/customer/orders
+Authorization: Bearer {{customer.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "pickup": { "address": "No. 82, Aluthmawatha Road", "city": "Colombo 15", "contactName": "Dilini Perera", "contactPhone": "12345" },
+  "pickupAt": "2020-01-01T00:00:00Z",
+  "destination": { "address": "Wakwella Road", "city": "Galle", "contactName": "Nadeesha Fernando", "contactPhone": "0912224410" },
+  "cargo": { "cargoType": "Ceramic tiles", "packing": "crates", "weightKg": 0, "unitsCount": 16 }
+}
+
+### A coordinator token on a customer endpoint → 403
+GET {{host}}/api/customer/orders
+Authorization: Bearer {{coordinator.response.body.accessToken}}

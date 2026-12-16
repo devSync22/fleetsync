@@ -7,9 +7,8 @@ import {
   getTripCancellation,
   getTripDetail,
   getTripsOverview,
-  weightLabel,
-  windowLabel,
 } from './tripsApi'
+import { weightLabel, windowLabel } from './tripLabels'
 
 vi.mock('@/services/apiClient', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/services/apiClient')>()

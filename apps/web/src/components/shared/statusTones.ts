@@ -18,6 +18,7 @@ export const statusMeta = {
   'quote-declined': { label: 'Quote declined', tone: 'neutral' },
   busy: { label: 'Busy', tone: 'neutral' },
   refunded: { label: 'Refunded', tone: 'neutral' },
+  'not-suitable': { label: 'Not suitable', tone: 'neutral' },
   // pending — pending / due soon
   pending: { label: 'Pending', tone: 'pending' },
   'pending-review': { label: 'Pending review', tone: 'pending' },

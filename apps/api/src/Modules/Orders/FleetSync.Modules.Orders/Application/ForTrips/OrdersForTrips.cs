@@ -144,7 +144,9 @@ internal sealed class OrdersForTrips(OrdersDbContext db, TimeProvider clock) : I
             order.DeliverBy,
             new OrderCargo(
                 JsonNamingPolicy.KebabCaseLower.ConvertName(order.Cargo.Type.ToString()),
-                order.Cargo.Description,
+                // A customer order's description may be up to 500 characters; the trip keeps a 200-character
+                // cargo line, so it gets the cargo name ("Ceramic tiles") instead. Older orders have no name.
+                order.Cargo.Name ?? order.Cargo.Description,
                 order.Cargo.WeightKg,
                 order.Cargo.UnitsCount,
                 order.Cargo.UnitsDetail,
