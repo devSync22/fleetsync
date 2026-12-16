@@ -1,10 +1,9 @@
 import { ApiError, apiClient } from '@/services/apiClient';
+import { compressPhoto, PHOTO_UPLOAD_TIMEOUT_MS } from '@/services/photoUpload';
 
-import { saveMockTripUpdate } from '../mocks/tripMocks';
-import { findMockTrip as findTrip, mockRequest, requireStatus, saveAndReturn } from '../mocks/tripsApiMock';
+import { findMockTrip as findTrip, requireStatus, saveAndReturn } from '../mocks/tripsApiMock';
 import { isActiveTrip } from '../tripStatus';
 import type { PickupCargoCondition, Trip, TripCompletion, TripLogNote, TripPickup, TripStart, WeeklyStats } from '../types';
-import { validateTripNote } from '../validation';
 import { toTrip, type ApiPage, type ApiTrip } from './apiTrip';
 import { TripCancelledError, TripNotFoundError } from './tripErrors';
 
@@ -16,11 +15,11 @@ export { TripCancelledError, TripNotFoundError };
  * - GET /trips/driver/today (204 = none), /trips/driver/upcoming, /trips/driver/history, /trips/driver/stats/week,
  *   /trips/driver/{tripNumber}
  * - POST /trips/{tripNumber}/start    { startOdometerKm }                               → Started
- * - POST /trips/{tripNumber}/pickup   multipart: handedOverBy, cargoCondition, sealNumber? → Picked up
+ * - POST /trips/{tripNumber}/pickup   multipart: handedOverBy, cargoCondition, sealNumber?, photos 0–3 → Picked up
+ * - POST /trips/{tripNumber}/notes    { text } (while the trip is in progress)            → the note
  * - POST /trips/{tripNumber}/complete { endOdometerKm } → Completed (KAN-318: only after the proof of delivery)
  * The API checks the step order, the day and the odometer; its messages are shown as they are.
- * Still on the mocks, because the API has no endpoint for them yet:
- * - POST /trips/{id}/notes        { text }
+ * The vehicle issue count (recordTripIssue) is still a mock until Maintenance reports issues (DI-41).
  * (Delivered is set by POST /trips/{id}/proof-of-delivery in the proof-of-delivery feature.)
  * Every status change is rejected with 409 once the coordinator has cancelled the trip.
  * Tests swap the reads and steps for `mocks/tripsApiMock.ts` (jest.setup.ts).
@@ -96,11 +95,16 @@ export async function confirmPickup(tripId: string, pickup: TripPickup): Promise
   form.append('handedOverBy', pickup.handedOverBy.trim());
   form.append('cargoCondition', PICKUP_CONDITIONS[pickup.cargoCondition]);
   if (pickup.sealNumber?.trim()) form.append('sealNumber', pickup.sealNumber.trim());
-  // shortcut: loading photos are not sent, the API doesn't store them yet (DI-43); upload them once it does.
+  const photos = await Promise.all(
+    pickup.photos.map((photo, index) => compressPhoto(photo, `loading-photo-${index + 1}.jpg`)),
+  );
+  // React Native uploads a { uri, name, type } part as the file at that URI.
+  photos.forEach((photo) => form.append('photos', photo as unknown as Blob));
   try {
     const { data } = await apiClient.post<ApiTrip>(`/trips/${encodeURIComponent(tripId)}/pickup`, form, {
       // Replaces the client's JSON default; React Native adds the boundary.
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: PHOTO_UPLOAD_TIMEOUT_MS,
     });
     return toTrip(data);
   } catch (error) {
@@ -108,16 +112,14 @@ export async function confirmPickup(tripId: string, pickup: TripPickup): Promise
   }
 }
 
-/** Adds a trip note (seen by the coordinator) while the trip is active. */
+/** Adds a trip note (seen by the coordinator) while the trip is in progress. */
 export async function addTripNote(tripId: string, text: string): Promise<TripLogNote> {
-  await mockRequest();
-  const trip = findTrip(tripId);
-  requireStatus(trip, isActiveTrip, 'Notes can only be added during the trip.');
-  const error = validateTripNote(text);
-  if (error) throw new ApiError(error, 422);
-  const note: TripLogNote = { id: `note-${Date.now()}`, text: text.trim(), createdAt: new Date().toISOString() };
-  saveMockTripUpdate(tripId, { notes: [...trip.notes, note] });
-  return note;
+  try {
+    const { data } = await apiClient.post<TripLogNote>(`/trips/${encodeURIComponent(tripId)}/notes`, { text: text.trim() });
+    return data;
+  } catch (error) {
+    throw toStepError(error);
+  }
 }
 
 /**
@@ -133,6 +135,7 @@ export async function recordTripIssue(tripId: string): Promise<Trip> {
 /** What the driver sees for these `errorCode`s; others show the server's own message. */
 const STEP_ERRORS: Record<string, string> = {
   'trips.pod_required': 'Send the proof of delivery before completing the trip.',
+  'trips.storage_unavailable': 'Photos can’t be saved right now. Remove the photos and confirm the pickup without them.',
 };
 
 /** A step's API error as the screens expect it: cancelled and not-found get their own types (useTripAction). */

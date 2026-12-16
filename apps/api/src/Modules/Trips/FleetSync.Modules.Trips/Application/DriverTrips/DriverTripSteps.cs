@@ -18,8 +18,9 @@ using Microsoft.Extensions.Options;
 namespace FleetSync.Modules.Trips.Application.DriverTrips;
 
 /// <summary>
-/// The driver's trip steps (trips-driver-module-plan.md §4): start with the starting odometer, cargo pickup (KAN-310),
-/// proof of delivery (KAN-317/318) and complete with the ending odometer. Each step:
+/// The driver's trip steps (trips-driver-module-plan.md §4): start with the starting odometer, cargo pickup with optional
+/// loading photos (KAN-310, DI-43), proof of delivery (KAN-317/318) and complete with the ending odometer; plus trip notes,
+/// which are not a step (any number, while the trip is in progress). Each step:
 /// <list type="number">
 /// <item>finds the trip among the driver's own (another driver's trip is 404);</item>
 /// <item>returns the current trip when the step was already done (a retry is not an error and adds no rows);</item>
@@ -87,17 +88,83 @@ internal sealed partial class DriverTripSteps(
             current: () => queries.GetTripAsync(driverUserId, tripNumber, cancellationToken),
             cancellationToken);
 
-    public Task<Result<DriverTripResponse>> PickupAsync(
-        Guid driverUserId, string tripNumber, PickupTripForm form, CancellationToken cancellationToken) =>
-        RunAsync(
+    /// <summary>
+    /// Cargo pickup (plan §4) with 0–3 loading photos (DI-43). Photos are checked like delivery photos, stored just before
+    /// the transaction and deleted again if it fails. A repeat of a done pickup stores nothing.
+    /// </summary>
+    public async Task<Result<DriverTripResponse>> PickupAsync(
+        Guid driverUserId, string tripNumber, PickupTripForm form, IReadOnlyList<UploadedPhoto> photos,
+        CancellationToken cancellationToken)
+    {
+        // Photos are optional: without real storage the pickup still works; only photos are refused (DI-44).
+        if (photos.Count > 0 && !evidence.IsAvailable)
+        {
+            return DriverStepErrors.PickupPhotosUnavailable;
+        }
+
+        var (checkedPhotos, photoError) = await CheckPhotosAsync(photos, cancellationToken);
+        if (photoError is not null)
+        {
+            return photoError;
+        }
+
+        List<EvidenceFile>? stored = null;
+        var result = await RunAsync(
             driverUserId, tripNumber, DriverStep.Pickup,
             repeat: _ => null,
-            check: _ => Task.FromResult<TripError?>(null),
-            change: (trip, now) => trip.RecordPickup(
-                driverUserId, form.HandedOverBy!, PickupTripForm.Conditions[form.CargoCondition!], form.SealNumber, now),
+            check: async _ =>
+            {
+                // Once, even if the step is retried after a race.
+                stored ??= await StorePhotosAsync(checkedPhotos, cancellationToken);
+                return null;
+            },
+            change: (trip, now) =>
+            {
+                trip.RecordPickup(
+                    driverUserId, form.HandedOverBy!, PickupTripForm.Conditions[form.CargoCondition!], form.SealNumber, now);
+                db.TripPickupPhotos.AddRange(TripPickupPhoto.ForPickup(trip, stored!, now));
+            },
             sideEffects: (_, _) => Task.FromResult<TripError?>(null),
             current: () => queries.GetTripAsync(driverUserId, tripNumber, cancellationToken),
             cancellationToken);
+
+        if (!result.IsSuccess)
+        {
+            await DeleteStoredAsync(stored);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// A note on the driver's own trip (plan §4): while it is in progress, any number, never edited. Not a step, so no
+    /// state change, notification or event; the coordinator reads the notes with the trip.
+    /// </summary>
+    public async Task<Result<TripNoteResponse>> AddNoteAsync(
+        Guid driverUserId, string tripNumber, string text, CancellationToken cancellationToken)
+    {
+        var trip = await db.Trips.AsNoTracking().FirstOrDefaultAsync(
+            t => t.TripNumber == tripNumber && t.DriverUserId == driverUserId, cancellationToken);
+        if (trip is null)
+        {
+            return DriverTripErrors.NotFound(tripNumber);
+        }
+
+        if (trip.Status == TripStatus.Cancelled)
+        {
+            return DriverStepErrors.Cancelled(trip);
+        }
+
+        if (trip.Status != TripStatus.InProgress)
+        {
+            return DriverStepErrors.NotesClosed(trip);
+        }
+
+        var note = TripNote.Add(trip, driverUserId, text, clock.GetUtcNow());
+        db.TripNotes.Add(note);
+        await db.SaveChangesAsync(cancellationToken);
+        return new TripNoteResponse(note.Id, note.Text, note.CreatedAt);
+    }
 
     public Task<Result<DriverTripResponse>> CompleteAsync(
         Guid driverUserId, string tripNumber, int endOdometerKm, CancellationToken cancellationToken) =>
@@ -135,26 +202,10 @@ internal sealed partial class DriverTripSteps(
             return ProofOfDeliveryErrors.StorageUnavailable;
         }
 
-        if (photos.Count > ProofOfDelivery.MaxPhotos)
+        var (checkedPhotos, photoError) = await CheckPhotosAsync(photos, cancellationToken);
+        if (photoError is not null)
         {
-            return ProofOfDeliveryErrors.TooManyPhotos(photos.Count);
-        }
-
-        var checkedPhotos = new List<(UploadedPhoto Photo, string ContentType, string Extension)>();
-        foreach (var photo in photos)
-        {
-            if (photo.Length is 0 or > EvidencePhotos.MaxBytes)
-            {
-                return ProofOfDeliveryErrors.InvalidPhoto($"{photo.FileName} must be between 1 byte and 5 MB.");
-            }
-
-            await using var stream = photo.OpenReadStream();
-            if (await EvidencePhotos.DetectAsync(stream, cancellationToken) is not { } type)
-            {
-                return ProofOfDeliveryErrors.InvalidPhoto($"{photo.FileName} isn't a JPEG, PNG or WebP image.");
-            }
-
-            checkedPhotos.Add((photo, type.ContentType, type.Extension));
+            return photoError;
         }
 
         SignatureJson.TryParse(form.Signature, out var signature, out _); // already validated by the endpoint filter
@@ -176,19 +227,55 @@ internal sealed partial class DriverTripSteps(
             current: () => proofs.GetAsync(tripNumber, driverUserId, cancellationToken),
             cancellationToken);
 
-        if (!result.IsSuccess && stored is not null)
+        if (!result.IsSuccess)
         {
-            foreach (var file in stored)
-            {
-                await evidence.DeleteAsync(file.StorageKey, CancellationToken.None);
-            }
+            await DeleteStoredAsync(stored);
         }
 
         return result;
     }
 
-    private async Task<List<EvidenceFile>> StorePhotosAsync(
-        List<(UploadedPhoto Photo, string ContentType, string Extension)> photos, CancellationToken cancellationToken)
+    private sealed record CheckedPhoto(UploadedPhoto Photo, string ContentType, string Extension);
+
+    /// <summary>The photo rules of plan §4 (pickup and delivery alike), checked before anything is stored.</summary>
+    private static async Task<(List<CheckedPhoto> Photos, TripError? Error)> CheckPhotosAsync(
+        IReadOnlyList<UploadedPhoto> photos, CancellationToken cancellationToken)
+    {
+        if (photos.Count > ProofOfDelivery.MaxPhotos)
+        {
+            return ([], ProofOfDeliveryErrors.TooManyPhotos(photos.Count));
+        }
+
+        var checkedPhotos = new List<CheckedPhoto>();
+        foreach (var photo in photos)
+        {
+            if (photo.Length is 0 or > EvidencePhotos.MaxBytes)
+            {
+                return ([], ProofOfDeliveryErrors.InvalidPhoto($"{photo.FileName} must be between 1 byte and 5 MB."));
+            }
+
+            await using var stream = photo.OpenReadStream();
+            if (await EvidencePhotos.DetectAsync(stream, cancellationToken) is not { } type)
+            {
+                return ([], ProofOfDeliveryErrors.InvalidPhoto($"{photo.FileName} isn't a JPEG, PNG or WebP image."));
+            }
+
+            checkedPhotos.Add(new CheckedPhoto(photo, type.ContentType, type.Extension));
+        }
+
+        return (checkedPhotos, null);
+    }
+
+    /// <summary>Removes files stored for a step that then failed, so no orphan photo stays behind.</summary>
+    private async Task DeleteStoredAsync(List<EvidenceFile>? stored)
+    {
+        foreach (var file in stored ?? [])
+        {
+            await evidence.DeleteAsync(file.StorageKey, CancellationToken.None);
+        }
+    }
+
+    private async Task<List<EvidenceFile>> StorePhotosAsync(List<CheckedPhoto> photos, CancellationToken cancellationToken)
     {
         var stored = new List<EvidenceFile>();
         foreach (var (photo, contentType, extension) in photos)
@@ -392,6 +479,14 @@ internal static class DriverStepErrors
                     _ => $"Confirm the cargo pickup of {trip.TripNumber} before completing it.",
                 },
                 Stage(trip));
+
+    public static TripError NotesClosed(Trip trip) => new(
+        TripErrorCodes.InvalidStep, StatusCodes.Status409Conflict, "Notes closed",
+        $"Notes can only be added while {trip.TripNumber} is in progress.", Stage(trip));
+
+    public static readonly TripError PickupPhotosUnavailable = new(
+        TripErrorCodes.StorageUnavailable, StatusCodes.Status503ServiceUnavailable, "Photo storage unavailable",
+        "Loading photos can't be stored on this server yet. Confirm the pickup without photos.");
 
     /// <summary>A repeat of a step that already happened, but with different data (another odometer reading).</summary>
     public static TripError AlreadyDone(Trip trip, string detail) => new(

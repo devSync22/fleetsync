@@ -145,7 +145,8 @@ to the day), the mechanic's peak overlapping trips, and an all-day `service` blo
 out of service from today on (`AvailabilityDayService`). Driver reads (KAN-309, `RequireDriver`):
 `GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`. Driver steps (KAN-310,
 `RequireDriver`): `POST /api/trips/{tripNumber}/{start,pickup,complete}`, checked by the state machine
-`Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged. Proof of delivery (KAN-315/317/318):
+`Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged. Pickup takes 0–3 loading photos
+(`trips.TripPickupPhotos`, DI-43). Notes: `POST /api/trips/{tripNumber}/notes` while in progress (`trips.TripNotes`). Proof of delivery (KAN-315/317/318):
 `POST /api/trips/{tripNumber}/proof-of-delivery` (driver, multipart) and `GET …/proof-of-delivery[/photos/{photoId}]`
 (driver of the trip or coordinator); `complete` needs it. Photos go through `ITripEvidenceStore` (draft behind `Drafts:Enabled`, DI-44). Availability rules live in
 `Application/Availability` (`AvailabilityRules` for the fixed checks, `TripBookings` for overlaps with the turnaround

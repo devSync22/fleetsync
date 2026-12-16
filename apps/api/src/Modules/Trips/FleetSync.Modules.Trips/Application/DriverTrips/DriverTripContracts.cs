@@ -8,7 +8,7 @@ namespace FleetSync.Modules.Trips.Application.DriverTrips;
 
 /// <summary>A trip as the driver app sees it: one shape for today, the lists and the details screen (plan §3).</summary>
 /// <param name="PlannedEnd">End of the trip window; the app shows it when the order has no "deliver by".</param>
-/// <param name="Notes">The driver's notes, oldest first. Empty until the notes step exists (KAN-310).</param>
+/// <param name="Notes">The driver's notes, oldest first (POST /{tripNumber}/notes).</param>
 /// <param name="IssueCount">Vehicle issues on this trip; 0 until Maintenance reports them (DI-41).</param>
 internal sealed record DriverTripResponse(
     Guid Id,
@@ -120,8 +120,8 @@ internal sealed record StartTripRequest(int? StartOdometerKm);
 internal sealed record CompleteTripRequest(int? EndOdometerKm);
 
 /// <summary>
-/// POST /{tripNumber}/pickup, multipart (plan §4). shortcut: the <c>photos</c> parts are not read until Documents
-/// offers trip photo storage (DI-43); add an IFormFileCollection then.
+/// POST /{tripNumber}/pickup, multipart (plan §4). The <c>photos</c> parts (0–3) are read by the endpoint as files and
+/// stored in the evidence store (DI-43).
 /// </summary>
 // Properties, not a positional record: the form mapper treats every constructor parameter as required (even with a
 // default), so a missing optional field would fail binding instead of reaching the validator.
@@ -141,6 +141,16 @@ internal sealed class PickupTripForm
             ["fewer-than-ordered"] = PickupCargoCondition.FewerThanOrdered,
             ["damaged"] = PickupCargoCondition.Damaged,
         };
+}
+
+/// <summary>POST /{tripNumber}/notes.</summary>
+internal sealed record AddTripNoteRequest(string? Text);
+
+internal sealed class AddTripNoteRequestValidator : AbstractValidator<AddTripNoteRequest>
+{
+    public AddTripNoteRequestValidator() =>
+        RuleFor(r => r.Text).Must(v => v?.Trim().Length is >= 1 and <= TripNote.MaxLength)
+            .WithMessage($"Write a note of 1–{TripNote.MaxLength} characters.");
 }
 
 internal sealed class StartTripRequestValidator : AbstractValidator<StartTripRequest>

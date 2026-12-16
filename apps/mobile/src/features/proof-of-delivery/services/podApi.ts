@@ -1,20 +1,13 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-
 import { TripCancelledError, TripNotFoundError } from '@/features/trips';
 import { ApiError, apiClient } from '@/services/apiClient';
+import { compressPhoto, PHOTO_UPLOAD_TIMEOUT_MS } from '@/services/photoUpload';
 
-import type { CargoCondition, PodPhoto, PodSubmission, PodSubmissionResult } from '../types';
+import type { CargoCondition, PodSubmission, PodSubmissionResult } from '../types';
 
 /**
  * Proof-of-delivery service: POST /trips/{tripNumber}/proof-of-delivery as multipart (KAN-317) —
  * photos as files, the signature as JSON strokes, the rest as fields. The backend marks the trip Delivered.
  */
-
-/** Longest side sent to the server; enough to read a delivery note, and a few hundred KB as JPEG. */
-const MAX_PHOTO_SIDE = 1600;
-const JPEG_QUALITY = 0.7;
-/** Uploads of three photos on a weak mobile connection need longer than the client's default 15 s. */
-const UPLOAD_TIMEOUT_MS = 120_000;
 
 const CARGO_CONDITION_VALUES: Record<CargoCondition, string> = {
   'All received': 'all-received',
@@ -29,17 +22,6 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 type ApiProofOfDelivery = { id: string; tripNumber: string; submittedAt: string };
-
-/** Re-encodes a photo as JPEG (HEIC photos from iPhones included) and scales it down to MAX_PHOTO_SIDE. */
-async function compressPhoto(photo: PodPhoto, position: number) {
-  const context = ImageManipulator.manipulate(photo.uri);
-  if (Math.max(photo.width, photo.height) > MAX_PHOTO_SIDE) {
-    context.resize(photo.width >= photo.height ? { width: MAX_PHOTO_SIDE } : { height: MAX_PHOTO_SIDE });
-  }
-  const image = await context.renderAsync();
-  const { uri } = await image.saveAsync({ compress: JPEG_QUALITY, format: SaveFormat.JPEG });
-  return { uri, name: `delivery-photo-${position}.jpg`, type: 'image/jpeg' };
-}
 
 function toError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error;
@@ -57,7 +39,7 @@ export async function submitProofOfDelivery(
   submission: PodSubmission,
   onProgress?: (fraction: number) => void,
 ): Promise<PodSubmissionResult> {
-  const photos = await Promise.all(submission.photos.map((photo, index) => compressPhoto(photo, index + 1)));
+  const photos = await Promise.all(submission.photos.map((photo, index) => compressPhoto(photo, `delivery-photo-${index + 1}.jpg`)));
 
   const form = new FormData();
   form.append('recipientName', submission.recipientName);
@@ -74,7 +56,7 @@ export async function submitProofOfDelivery(
       {
         // Replaces the client's JSON default; React Native adds the boundary.
         headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: UPLOAD_TIMEOUT_MS,
+        timeout: PHOTO_UPLOAD_TIMEOUT_MS,
         onUploadProgress: (event) => {
           if (event.total) onProgress?.(Math.min(event.loaded / event.total, 1));
         },

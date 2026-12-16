@@ -128,3 +128,30 @@ internal sealed class ProofOfDeliveryPhotoConfiguration : IEntityTypeConfigurati
         builder.Property(f => f.ContentType).HasMaxLength(50).IsRequired();
     }
 }
+
+internal sealed class TripNoteConfiguration : IEntityTypeConfiguration<TripNote>
+{
+    public void Configure(EntityTypeBuilder<TripNote> builder)
+    {
+        builder.ToTable("TripNotes");
+        builder.HasKey(n => n.Id);
+        builder.HasOne<Trip>().WithMany().HasForeignKey(n => n.TripId).OnDelete(DeleteBehavior.Restrict);
+        builder.Property(n => n.Text).HasMaxLength(TripNote.MaxLength).IsRequired();
+        // A trip's notes are read oldest first.
+        builder.HasIndex(n => new { n.TripId, n.CreatedAt });
+    }
+}
+
+internal sealed class TripPickupPhotoConfiguration : IEntityTypeConfiguration<TripPickupPhoto>
+{
+    public void Configure(EntityTypeBuilder<TripPickupPhoto> builder)
+    {
+        builder.ToTable("TripPickupPhotos");
+        builder.HasKey(f => f.Id);
+        builder.HasOne<Trip>().WithMany().HasForeignKey(f => f.TripId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(f => new { f.TripId, f.Position }).IsUnique();
+        builder.Property(f => f.StorageKey).HasMaxLength(200).IsRequired();
+        builder.Property(f => f.FileName).HasMaxLength(255).IsRequired();
+        builder.Property(f => f.ContentType).HasMaxLength(50).IsRequired();
+    }
+}
