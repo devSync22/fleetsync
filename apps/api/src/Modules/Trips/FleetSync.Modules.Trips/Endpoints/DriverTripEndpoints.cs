@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using FleetSync.Modules.Trips.Application.DriverTrips;
+using FleetSync.Modules.Trips.Application.ProofsOfDelivery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -11,6 +12,9 @@ namespace FleetSync.Modules.Trips.Endpoints;
 /// <summary>Driver — Home, Trips and Profile reads under /api/trips/driver (trips-driver-module-plan.md §4).</summary>
 internal static class DriverTripEndpoints
 {
+    /// <summary>3 loading photos × 5 MB plus the fields (same limit as the proof of delivery).</summary>
+    private const long MaxPhotoRequestBytes = 16 * 1024 * 1024;
+
     public static void MapDriverTripEndpoints(this RouteGroupBuilder group)
     {
         group.MapGet("/today", GetTodayAsync)
@@ -54,10 +58,17 @@ internal static class DriverTripEndpoints
 
         group.MapPost("/{tripNumber}/pickup", PickupAsync)
             .WithName("ConfirmDriverTripPickup")
-            .WithSummary("Confirm the cargo pickup (multipart; photos are not stored yet, DI-43). Locks cancellation (DI-06)")
+            .WithSummary("Confirm the cargo pickup (multipart: handedOverBy, cargoCondition, sealNumber?, photos 0–3 " +
+                         "JPEG/PNG/WebP ≤ 5 MB). Locks cancellation (DI-06)")
             .WithValidation<PickupTripForm>()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxPhotoRequestBytes))
             // A bearer-token API: no cookie auth, so no cross-site form posts to guard against (same as Auth's uploads).
             .DisableAntiforgery();
+
+        group.MapPost("/{tripNumber}/notes", AddNoteAsync)
+            .WithName("AddDriverTripNote")
+            .WithSummary("Add a note (1–500 characters) to a trip in progress; the coordinator sees it with the trip")
+            .WithValidation<AddTripNoteRequest>();
 
         group.MapPost("/{tripNumber}/complete", CompleteAsync)
             .WithName("CompleteDriverTrip")
@@ -71,9 +82,22 @@ internal static class DriverTripEndpoints
         ToResult(await steps.StartAsync(user.GetUserId(), tripNumber, request.StartOdometerKm!.Value, cancellationToken));
 
     private static async Task<Results<Ok<DriverTripResponse>, ProblemHttpResult>> PickupAsync(
-        string tripNumber, [FromForm] PickupTripForm form, ClaimsPrincipal user, DriverTripSteps steps,
-        CancellationToken cancellationToken) =>
-        ToResult(await steps.PickupAsync(user.GetUserId(), tripNumber, form, cancellationToken));
+        string tripNumber, [FromForm] PickupTripForm form, IFormFileCollection files, ClaimsPrincipal user,
+        DriverTripSteps steps, CancellationToken cancellationToken)
+    {
+        var photos = files.Select(f => new UploadedPhoto(f.FileName, f.Length, f.OpenReadStream)).ToList();
+        return ToResult(await steps.PickupAsync(user.GetUserId(), tripNumber, form, photos, cancellationToken));
+    }
+
+    private static async Task<Results<Created<TripNoteResponse>, ProblemHttpResult>> AddNoteAsync(
+        string tripNumber, AddTripNoteRequest request, ClaimsPrincipal user, DriverTripSteps steps,
+        CancellationToken cancellationToken)
+    {
+        var result = await steps.AddNoteAsync(user.GetUserId(), tripNumber, request.Text!, cancellationToken);
+        return result.IsSuccess
+            ? TypedResults.Created($"/api/trips/driver/{Uri.EscapeDataString(tripNumber)}", result.Value)
+            : result.Error.ToProblem();
+    }
 
     private static async Task<Results<Ok<DriverTripResponse>, ProblemHttpResult>> CompleteAsync(
         string tripNumber, CompleteTripRequest request, ClaimsPrincipal user, DriverTripSteps steps,

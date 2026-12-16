@@ -24,6 +24,10 @@ internal sealed class TripsDbContext(DbContextOptions<TripsDbContext> options) :
 
     public DbSet<ProofOfDelivery> ProofsOfDelivery => Set<ProofOfDelivery>();
 
+    public DbSet<TripNote> TripNotes => Set<TripNote>();
+
+    public DbSet<TripPickupPhoto> TripPickupPhotos => Set<TripPickupPhoto>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema(Schema);

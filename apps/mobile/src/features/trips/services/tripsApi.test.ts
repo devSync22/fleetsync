@@ -3,7 +3,7 @@ import { ApiError, apiClient } from '@/services/apiClient';
 import type { ApiTrip } from './apiTrip';
 import { toTrip, toTripStatus } from './apiTrip';
 import { TripCancelledError, TripNotFoundError } from './tripErrors';
-import { confirmPickup, getTodayTrip, getTrip, getUpcomingTrips, getWeeklyStats, startTrip } from './tripsApi';
+import { addTripNote, confirmPickup, getTodayTrip, getTrip, getUpcomingTrips, getWeeklyStats, startTrip } from './tripsApi';
 
 // jest.setup.ts swaps the trip reads and steps for the mocks; this file tests the real ones.
 jest.unmock('@/features/trips/services/tripsApi');
@@ -175,5 +175,69 @@ describe('trip steps', () => {
       ['handedOverBy', 'Ruwini'],
       ['cargoCondition', 'all-loaded'],
     ]);
+  });
+});
+
+describe('pickup photos and notes', () => {
+  /** Records the parts, because Node's FormData can't hold React Native's { uri, name, type } files. */
+  class RecordingFormData {
+    parts: [string, unknown][] = [];
+    append(name: string, value: unknown) {
+      this.parts.push([name, value]);
+    }
+  }
+  const realFormData = globalThis.FormData;
+  afterEach(() => {
+    globalThis.FormData = realFormData;
+  });
+
+  const photo = (name: string) => ({
+    id: name,
+    uri: `file:///photos/${name}`,
+    width: 4032,
+    height: 3024,
+    mimeType: 'image/heic',
+    fileSizeBytes: 4_000_000,
+    capturedAt: '2026-12-16T06:00:00.000Z',
+    source: 'camera' as const,
+  });
+
+  it('pickup: sends the loading photos as compressed JPEGs in upload order, with the long upload timeout', async () => {
+    globalThis.FormData = RecordingFormData as unknown as typeof FormData;
+    post.mockResolvedValueOnce({ status: 200, data: apiTrip });
+
+    await confirmPickup('TRP-2208', {
+      pickedUpAt: '',
+      handedOverBy: 'Ruwini',
+      cargoCondition: 'All loaded',
+      photos: [photo('pallets.heic'), photo('seal.jpg')],
+    });
+
+    const [, form, config] = post.mock.calls[0];
+    expect((form as unknown as RecordingFormData).parts.filter(([name]) => name === 'photos')).toEqual([
+      ['photos', { uri: 'file:///photos/pallets-compressed.jpg', name: 'loading-photo-1.jpg', type: 'image/jpeg' }],
+      ['photos', { uri: 'file:///photos/seal-compressed.jpg', name: 'loading-photo-2.jpg', type: 'image/jpeg' }],
+    ]);
+    expect(config).toMatchObject({ timeout: 120_000 });
+  });
+
+  it('pickup: storage unavailable tells the driver to send it without photos', async () => {
+    post.mockRejectedValueOnce(new ApiError('Photo storage unavailable', 503, 'trips.storage_unavailable'));
+    await expect(
+      confirmPickup('TRP-2208', { pickedUpAt: '', handedOverBy: 'Ruwini', cargoCondition: 'All loaded', photos: [] }),
+    ).rejects.toThrow('Remove the photos and confirm the pickup without them.');
+  });
+
+  it('notes: posts the trimmed text and returns the saved note', async () => {
+    const saved = { id: 'note-1', text: 'Gate closed', createdAt: '2026-12-16T06:10:00Z' };
+    post.mockResolvedValueOnce({ status: 201, data: saved });
+
+    await expect(addTripNote('TRP-2208', '  Gate closed ')).resolves.toEqual(saved);
+    expect(post).toHaveBeenCalledWith('/trips/TRP-2208/notes', { text: 'Gate closed' });
+  });
+
+  it('notes: a cancelled trip becomes TripCancelledError', async () => {
+    post.mockRejectedValueOnce(new ApiError('x', 409, 'trips.cancelled'));
+    await expect(addTripNote('TRP-2208', 'Here')).rejects.toBeInstanceOf(TripCancelledError);
   });
 });

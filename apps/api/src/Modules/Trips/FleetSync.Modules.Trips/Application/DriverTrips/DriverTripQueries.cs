@@ -126,6 +126,12 @@ internal sealed class DriverTripQueries(
         var vehicleById = (await vehicles.FindVehiclesAsync(vehicleIds, cancellationToken)).ToDictionary(v => v.Id);
         var userById = (await staff.FindUsersAsync(userIds, cancellationToken)).ToDictionary(u => u.UserId);
         var orderById = await orderDetails.FindAsync(trips.Select(t => t.OrderId).ToList(), cancellationToken);
+        var tripIds = trips.Select(t => t.Id).ToList();
+        var notesByTrip = (await db.TripNotes.AsNoTracking()
+                .Where(n => tripIds.Contains(n.TripId))
+                .OrderBy(n => n.CreatedAt)
+                .ToListAsync(cancellationToken))
+            .ToLookup(n => n.TripId);
 
         return trips.Select(trip =>
         {
@@ -160,8 +166,7 @@ internal sealed class DriverTripQueries(
                 trip.CompletedAt,
                 trip.EndOdometerKm,
                 trip.CancelledAt,
-                // shortcut: no trip notes table yet; the notes step (POST /notes) adds it in KAN-310.
-                [],
+                notesByTrip[trip.Id].Select(n => new TripNoteResponse(n.Id, n.Text, n.CreatedAt)).ToList(),
                 // shortcut: vehicle issues belong to Maintenance (KAN-326, Arawindi); 0 until it reports them. DI-41.
                 0);
         }).ToList();
