@@ -23,6 +23,7 @@ import { PaymentPage } from '@/features/payments/pages/PaymentPage'
 import { PaymentResultPage } from '@/features/payments/pages/PaymentResultPage'
 import { ProfileSettingsPage } from '@/features/profile/pages/ProfileSettingsPage'
 import { ReportsPage } from '@/features/reports/pages/ReportsPage'
+import { ChangeAssignmentPage } from '@/features/trips/pages/ChangeAssignmentPage'
 import { CreateTripPage } from '@/features/trips/pages/CreateTripPage'
 import { TripCancelledPage } from '@/features/trips/pages/TripCancelledPage'
 import { TripCreatedPage } from '@/features/trips/pages/TripCreatedPage'
@@ -81,6 +82,7 @@ export const router = createBrowserRouter([
           { path: 'trips/:tripId/cancel?', element: <TripDetailsPage /> },
           { path: 'trips/:tripId/cancelled', element: <TripCancelledPage /> },
           { path: 'trips/:tripId/created', element: <TripCreatedPage /> },
+          { path: 'trips/:tripId/assignment', element: <ChangeAssignmentPage /> },
           { path: 'availability', element: <AvailabilityPage /> },
           { path: 'chat/:orderId?', element: <ChatPage /> },
           { path: 'mail', element: <MailPage /> },

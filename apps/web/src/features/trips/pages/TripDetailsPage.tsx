@@ -1,5 +1,5 @@
 import { SearchX } from 'lucide-react'
-import { Link, Navigate, useMatch, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useMatch, useNavigate, useParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { InfoNote } from '@/components/shared/InfoNote'
@@ -18,11 +18,12 @@ import { TripActivityCard } from '../components/TripActivityCard'
 import { TripNotesCard } from '../components/TripNotesCard'
 import { useTripDetail } from '../hooks/useTripDetail'
 import type { TripDetail } from '../types'
+import type { AssignmentSavedState } from './ChangeAssignmentPage'
 
 function cancelNote(trip: TripDetail) {
   if (trip.status !== 'in-progress') return null
   return trip.pickedUpAt
-    ? `Cargo picked up at ${trip.pickedUpAt}, so this trip can’t be cancelled. Use Change under Assignment if someone can’t continue.`
+    ? `Cargo picked up at ${trip.pickedUpAt}, so this trip can’t be cancelled. Message the driver in chat if something goes wrong.`
     : 'The driver has not picked up the cargo yet, so you can still cancel this trip.'
 }
 
@@ -32,6 +33,7 @@ export function TripDetailsPage() {
   const navigate = useNavigate()
   const cancelling = useMatch('/coordinator/trips/:tripId/cancel') !== null
   const { state, retry } = useTripDetail(tripId)
+  const saved = (useLocation().state as Partial<AssignmentSavedState> | null)?.assignmentSaved
   const detailsPath = `/coordinator/trips/${tripId}`
 
   if (state.status === 'loading') {
@@ -119,6 +121,18 @@ export function TripDetailsPage() {
             ))}
         </div>
       </div>
+
+      {saved && (
+        <Banner
+          tone="success"
+          title={saved === 'assigned' ? 'Trip assigned' : 'Assignment saved'}
+          message={
+            saved === 'assigned'
+              ? 'The driver, the mechanic and the customer have been notified.'
+              : 'The driver and mechanic on the trip, and anyone taken off it, have been notified.'
+          }
+        />
+      )}
 
       <LifecycleStepper steps={trip.lifecycle} />
 

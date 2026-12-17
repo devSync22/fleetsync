@@ -185,6 +185,7 @@ Shapes follow the web types in `apps/web/src/features/trips/types.ts` and `avail
 | GET | `/api/trips/ready-orders` | Create trip → choose order (paid orders without an active trip) |
 | GET | `/api/trips/candidates?orderNumber=&plannedStart=&plannedEnd=` | Create trip → vehicles, drivers, mechanics that fit (§5), each with why it fits or not |
 | POST | `/api/trips` | *Create Trip*: `{ orderNumber, plannedStart?, plannedEnd?, vehicleId?, driverUserId?, mechanicUserId?, note? }` → 201. All three given → `assigned`; none → `draft` |
+| GET | `/api/trips/{tripNumber}/candidates?plannedStart=&plannedEnd=` | Change assignment → the same lists for a draft or assigned trip, in its own window or new times; the trip's own booking doesn't count as a clash. Refused (409) once the driver has started |
 | PUT | `/api/trips/{tripNumber}/assignment` | *Manage Trip*: assign a draft or reassign before start, with `reason` (writes `TripAssignment`) |
 | POST | `/api/trips/{tripNumber}/cancel` | *Cancel Trip*: `{ reason }` (required). Allowed while `draft`, `assigned`, or `in-progress` **before cargo pickup** (DI-06) |
 | GET | `/api/availability/day?date=` | Availability page — vehicles with trip bookings, drivers, mechanics |
