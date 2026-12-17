@@ -45,6 +45,8 @@ export function Timeline({ bookings, window }: TimelineProps) {
       />
       {bookings.map((booking) => {
         const left = timelinePercent(booking.start)
+        // Entirely before 06:00 or after 20:00: nothing to draw (the label still lists it).
+        if (timelinePercent(booking.end) <= left) return null
         return (
           <span
             key={`${booking.label}-${booking.start}`}
