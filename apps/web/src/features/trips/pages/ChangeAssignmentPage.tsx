@@ -170,6 +170,12 @@ function TripWindowCard({
           <Button type="button" variant="outline" onClick={check} disabled={!canCheck} className="mb-px">
             Check availability
           </Button>
+          {canCheck && (
+            <p className="basis-full text-xs text-pending">
+              Click Check availability to use these times. The tables and Save still use the{' '}
+              {applied ? 'last checked' : 'planned'} times.
+            </p>
+          )}
         </div>
       )}
     </SectionCard>

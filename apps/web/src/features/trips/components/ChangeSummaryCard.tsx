@@ -72,6 +72,16 @@ export function ChangeSummaryCard(props: ChangeSummaryCardProps) {
   const needsReason = !isDraft
   const reasonOk = !needsReason || reason.trim().length > 0
   const ready = changed && allChosen && allFree && capacity === 'ok' && licence === 'ok' && reasonOk
+  /** Why Save is disabled, so the coordinator isn't left guessing. */
+  const blocker = !changed
+    ? 'Pick a different vehicle, driver or mechanic, or check new times, to save.'
+    : !allChosen
+      ? 'Choose a vehicle, a driver and a mechanic to save.'
+      : !allFree || capacity !== 'ok' || licence !== 'ok'
+        ? 'Fix the checks above to save.'
+        : !reasonOk
+          ? 'Give a reason for the change to save.'
+          : null
 
   const notChosen = <span className="font-normal text-faint">Not chosen</span>
   const before = (didChange: boolean, name: string | null) => (didChange && !isDraft ? name : null)
@@ -119,7 +129,7 @@ export function ChangeSummaryCard(props: ChangeSummaryCardProps) {
             : 'Anyone added or removed gets a notification, and the trip’s activity keeps the history.'}
         </p>
         {error && <Banner tone="danger" title={isDraft ? 'Couldn’t assign the trip' : 'Couldn’t save the change'} message={error.message} />}
-        {!changed && <p className="text-xs text-muted-foreground">Nothing has changed yet.</p>}
+        {blocker && !pending && <p className="text-xs text-muted-foreground">{blocker}</p>}
         <div className="flex flex-col gap-2">
           <Button type="button" className="w-full" onClick={onSave} disabled={!ready || pending}>
             {pending ? 'Saving…' : isDraft ? 'Assign trip' : 'Save changes'}
