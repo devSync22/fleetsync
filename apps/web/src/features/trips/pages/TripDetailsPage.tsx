@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { SearchX } from 'lucide-react'
 import { Link, Navigate, useMatch, useNavigate, useParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
@@ -11,6 +12,7 @@ import { AssignmentCard } from '../components/AssignmentCard'
 import { Breadcrumbs } from '@/components/shared/Breadcrumbs'
 import { CancelTripDialog } from '../components/CancelTripDialog'
 import { LifecycleStepper } from '../components/LifecycleStepper'
+import { MarkCompletedDialog } from '../components/MarkCompletedDialog'
 import { OdometerCard } from '../components/OdometerCard'
 import { OrderCustomerCard } from '../components/OrderCustomerCard'
 import { RouteCargoCard } from '../components/RouteCargoCard'
@@ -21,8 +23,11 @@ import type { TripDetail } from '../types'
 
 function cancelNote(trip: TripDetail) {
   if (trip.status !== 'in-progress') return null
+  if (trip.canMarkCompleted) {
+    return 'The driver sent the proof of delivery but hasn’t completed the trip. If they can’t, use Mark completed and enter the ending odometer.'
+  }
   return trip.pickedUpAt
-    ? `Cargo picked up at ${trip.pickedUpAt}, so this trip can’t be cancelled. Use Change under Assignment if someone can’t continue.`
+    ? `Cargo picked up at ${trip.pickedUpAt}, so this trip can’t be cancelled. Mark completed opens once the driver sends the proof of delivery.`
     : 'The driver has not picked up the cargo yet, so you can still cancel this trip.'
 }
 
@@ -31,7 +36,9 @@ export function TripDetailsPage() {
   const { tripId = '' } = useParams()
   const navigate = useNavigate()
   const cancelling = useMatch('/coordinator/trips/:tripId/cancel') !== null
-  const { state, retry } = useTripDetail(tripId)
+  const { state, retry, reload } = useTripDetail(tripId)
+  const [completing, setCompleting] = useState(false)
+  const [justCompleted, setJustCompleted] = useState(false)
   const detailsPath = `/coordinator/trips/${tripId}`
 
   if (state.status === 'loading') {
@@ -101,12 +108,22 @@ export function TripDetailsPage() {
           <Button asChild variant="outline">
             <Link to={`/coordinator/chat?trip=${trip.tripId}`}>Open chat</Link>
           </Button>
-          {trip.status === 'in-progress' && (
-            // TODO: call the complete-trip endpoint once it exists
-            <Button type="button" variant="outline">
-              Mark completed
-            </Button>
-          )}
+          {trip.status === 'in-progress' &&
+            (trip.canMarkCompleted ? (
+              <Button type="button" variant="outline" onClick={() => setCompleting(true)}>
+                Mark completed
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled
+                title="Available once the driver sends the proof of delivery"
+                className="disabled:bg-secondary disabled:text-faint disabled:opacity-100"
+              >
+                Mark completed
+              </Button>
+            ))}
           {running &&
             (cancellable ? (
               <Button asChild variant="destructive">
@@ -119,6 +136,10 @@ export function TripDetailsPage() {
             ))}
         </div>
       </div>
+
+      {justCompleted && trip.status === 'completed' && (
+        <Banner tone="success" title="Trip completed" message="The driver has been notified, and the order is now Completed." />
+      )}
 
       <LifecycleStepper steps={trip.lifecycle} />
 
@@ -134,6 +155,19 @@ export function TripDetailsPage() {
           <TripNotesCard note={trip.note} />
         </div>
       </div>
+
+      {trip.canMarkCompleted && (
+        <MarkCompletedDialog
+          trip={trip}
+          open={completing}
+          onClose={() => setCompleting(false)}
+          onCompleted={() => {
+            setCompleting(false)
+            setJustCompleted(true)
+            reload()
+          }}
+        />
+      )}
 
       {cancellable && (
         <CancelTripDialog
