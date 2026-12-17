@@ -120,6 +120,52 @@ Fields added while implementing, beyond the tables above:
 - Not shown until the API can provide them: "Customer since" (Auth module data) and the sender's name on a quotation.
 - Status values renamed in the web as agreed in §3 (`trip-scheduled`, `in-progress`, `cancelled`, `refunded`).
 
+### As built (customer slice 1)
+
+KAN-261 (customer side, Dissanayake; also the API contracts of KAN-259). The coordinator endpoints are unchanged.
+
+- **Endpoints**, group `/api/customer/orders`, tag "Customer orders", policy **`RequireCustomer`** (`customer` only,
+  added to `FleetSyncPolicies` and the host's `SharedPolicies`):
+
+  | Method | Route | Use case | Response |
+  |---|---|---|---|
+  | POST | `/api/customer/orders` | Place Transport Order | 201 + `Location`, `{ orderNumber, status, createdAt }` |
+  | GET | `/api/customer/orders?tab=&search=&period=&page=&pageSize=` | View My Orders | `{ items, page, pageSize, totalCount, tabCounts }` |
+  | GET | `/api/customer/orders/{orderNumber}` | View Order Details | customer detail record |
+
+- **Who the caller is** (§6): the new `ICustomerDirectory` in `FleetSync.Modules.Auth.Contracts`
+  (`FindCustomerAsync(userId)` → `CustomerProfile(UserId, FullName, Email, Phone, IsActive, CompanyId, CompanyName)`),
+  implemented by the Auth module. `CustomerScope` resolves the caller once per request from the token's `sub`. No
+  customer record, no company or a deactivated account → **403 `orders.customer_profile_missing`** (DI-04 default).
+  No token or claim changes.
+- **Ownership is company-wide**: every query filters by the caller's `CustomerCompanyId` from the lookup, never from the
+  request; another company's order is a **404 `orders.not_found`**, like an unknown one.
+- **Snapshot** (§6, decision 5): company name + the placing user's own name, phone and email.
+- **Placing**: the request is in API shape (ISO UTC `pickupAt` / `deliverBy`, numbers) and is validated like the web
+  wizard (`newOrderValidation.ts`): required stops and contacts, Sri Lankan phones (`^0\d{9}$`, spaces and dashes
+  ignored), pickup in the future, deliver-by after pickup, weight > 0, whole unit count > 0, packing one of `pallets`,
+  `cartons`, `bags`, `loose-items` (→ `CargoType`), only the six handling ids (`fragile`, `keep-upright`,
+  `covered-truck`, `forklift-pickup`, `forklift-destination`, `loading-help`) without duplicates. The time rules are
+  checked again with the same clock right before `TransportOrder.Submit`, so a pickup that passes in between is a 400,
+  never a 500. The customer doesn't choose a vehicle type (the coordinator does when quoting).
+- **Cargo (DI-12)**, migration **`AddCustomerOrderFields`**: `Cargo_Name` (the web's cargo type, "Ceramic tiles", 100),
+  `Cargo_HandlingFlags` (the ticked needs as text, e.g. `Fragile, KeepUpright`), `Cargo_Description` raised from 200 to
+  500, and an index on `(CustomerCompanyId, CreatedAt)`. `Cargo_Handling` still gets readable text ("Fragile, keep
+  upright") so the coordinator, trip and driver screens need no change. An empty description falls back to the cargo
+  name so coordinator lists always show a cargo line.
+- **Trips copy**: Trips keeps a 200-character cargo description and a 100-character units detail. `OrdersForTrips` now
+  sends the cargo **name** as the trip's cargo line when the order has one (customer orders); older orders are
+  unchanged. The customer form limits units detail to 100 and the note to 500 so every customer order can become a trip.
+- **My orders**: tabs and periods are the web's (`all`, `pending-review`, `quoted`, `in-progress` = accepted +
+  trip-scheduled + in-progress, `completed`, `declined`; `last-30-days`, `last-3-months`, `last-12-months`,
+  `all-time`, counted from the start of that Sri Lankan day). Defaults: `all`, `all-time`, 20 per page (max 100).
+  Search matches the order number or either city. Tab counts come from one grouped query for the same search and
+  period. Items are raw values; `amount` is the current quotation's total or null.
+- **Details**: customer-specific records (no quotation draft, no view counts, no reviewer), the current quotation,
+  `tripNumber` only (no vehicle or driver until Trips offers a read contract), `closedAt` and the history with the
+  existing event wording.
+- Not in this slice: accept / decline from the API, search across companies, trip vehicle and driver, payment details.
+
 ## 3. Status values (needs agreement — DI-14)
 
 The two frontends use slightly different names. Proposed single list, sent as kebab-case:
@@ -166,6 +212,7 @@ All under `/api/orders`, tag `Orders`, policy **`RequireOperations`**.
   emails the customer (§6).
 
 **Customer endpoints** (Dissanayake): `/api/customer/orders` — place, list mine, details, accept, decline.
+Place, list and details are built (see *As built (customer slice 1)* in §2).
 Ownership comes from the token (`CustomerUserId` / company), never from the request; another customer's order → 404.
 
 ## 5. Policies

@@ -1,5 +1,18 @@
 import { ApiError, apiClient } from '@/services/apiClient'
-import { dayTime, inSentence, localDay, shortDate, shortDateTime, timeOf } from '@/lib/localTime'
+import { dayTime, inSentence, shortDateTime, timeOf } from '@/lib/localTime'
+import {
+  type ApiCargoType,
+  type ApiLicenceClass,
+  type ApiVehicleType,
+  cargoNouns,
+  initialsOf,
+  km,
+  licenceLabels,
+  tableTime,
+  vehicleTypeLabels,
+  weightLabel,
+  windowLabel,
+} from './tripLabels'
 import type {
   AttentionItem,
   DriverUpdate,
@@ -18,7 +31,7 @@ import type {
  * The coordinator's trip screens, backed by the Trips module (docs/design/trips-availability-plan.md §7):
  * the Trips list, Trip details and Cancel trip. The API sends ISO dates, numbers and enum values; this file turns
  * them into the labels the components show, so the components never see the wire format.
- * Create trip still uses mock data (tripCreationApi.ts) until slice 5b.
+ * Create trip lives in tripCreationApi.ts.
  */
 
 /** One tab is loaded at a time; the API's maximum page size. */
@@ -37,9 +50,6 @@ type ApiEventType =
   | 'delivered'
   | 'completed'
   | 'cancelled'
-type ApiVehicleType = 'light-5' | 'heavy-9' | 'heavy-14'
-type ApiLicenceClass = 'light' | 'light-lorry' | 'heavy' | 'heavy-trailer'
-type ApiCargoType = 'pallets' | 'bags' | 'cartons' | 'loose-items'
 
 interface ApiPersonRef {
   userId: string
@@ -176,46 +186,6 @@ export interface ApiTripCancellation {
 }
 
 // ---- Labels ------------------------------------------------------------------
-
-const km = (value: number) => `${value.toLocaleString('en-LK')} km`
-
-export function initialsOf(name: string) {
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('')
-}
-
-/** "08:00" for today, "22 Oct 07:00" for another day: the table's Scheduled and Started columns. */
-export function tableTime(iso: string): string {
-  return localDay(iso) === localDay(new Date()) ? timeOf(iso) : `${shortDate(iso)} ${timeOf(iso)}`
-}
-
-/** "22 Oct, 07:00 – 12:30", or both dates when the window crosses midnight. */
-export function windowLabel(start: string, end: string): string {
-  return localDay(start) === localDay(end)
-    ? `${shortDateTime(start)} – ${timeOf(end)}`
-    : `${shortDateTime(start)} – ${shortDateTime(end)}`
-}
-
-/** 11500 kg → "11.5 t", 800 kg → "800 kg". */
-export function weightLabel(kg: number): string {
-  if (kg < 1000) return `${kg.toLocaleString('en-LK')} kg`
-  return `${(kg / 1000).toLocaleString('en-LK', { maximumFractionDigits: 1 })} t`
-}
-
-const cargoNouns: Record<ApiCargoType, string> = { pallets: 'pallets', bags: 'bags', cartons: 'cartons', 'loose-items': 'items' }
-
-const vehicleTypeLabels: Record<ApiVehicleType, string> = { 'light-5': 'Light · 5 t', 'heavy-9': 'Heavy · 9 t', 'heavy-14': 'Heavy · 14 t' }
-
-const licenceLabels: Record<ApiLicenceClass, string> = {
-  light: 'light vehicle licence',
-  'light-lorry': 'light lorry licence',
-  heavy: 'heavy vehicle licence',
-  'heavy-trailer': 'heavy trailer licence',
-}
 
 const paymentStatuses: TripPaymentStatus[] = ['not-due', 'awaiting-payment', 'paid', 'payment-failed', 'refunded', 'no-payment']
 
@@ -440,7 +410,8 @@ export function toTripDetail(trip: ApiTripDetail): TripDetail {
   }
 }
 
-async function getApiTrip(tripId: string): Promise<ApiTripDetail> {
+/** The trip as the API sends it; the Trip created and Trip cancelled pages build their own view from it. */
+export async function getApiTrip(tripId: string): Promise<ApiTripDetail> {
   const { data } = await apiClient.get<ApiTripDetail>(`/trips/${encodeURIComponent(tripId)}`)
   return data
 }

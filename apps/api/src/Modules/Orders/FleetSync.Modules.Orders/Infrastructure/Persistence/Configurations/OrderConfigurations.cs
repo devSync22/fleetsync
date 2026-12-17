@@ -44,11 +44,15 @@ internal sealed class TransportOrderConfiguration : IEntityTypeConfiguration<Tra
 
         builder.OwnsOne(o => o.Cargo, cargo =>
         {
-            cargo.Property(c => c.Description).HasMaxLength(200);
+            // 500: the customer's New order form allows a 500-character description (DI-12, customer slice 1).
+            cargo.Property(c => c.Description).HasMaxLength(500);
             cargo.Property(c => c.WeightKg).HasPrecision(10, 2);
             cargo.Property(c => c.UnitsDetail).HasMaxLength(200);
             cargo.Property(c => c.Handling).HasMaxLength(200);
             cargo.Property(c => c.Note).HasMaxLength(1000);
+            cargo.Property(c => c.Name).HasMaxLength(100);
+            // Flag names joined by ", " (all six fit); longer than the 30-character enum default.
+            cargo.Property(c => c.HandlingFlags).HasMaxLength(200);
         });
         builder.Navigation(o => o.Cargo).IsRequired();
 
@@ -72,6 +76,8 @@ internal sealed class TransportOrderConfiguration : IEntityTypeConfiguration<Tra
         // The Submitted orders list filters by status and sorts by submission time.
         builder.HasIndex(o => new { o.Status, o.CreatedAt });
         builder.HasIndex(o => o.CustomerUserId);
+        // Every customer query is scoped to the caller's company (My orders, order details).
+        builder.HasIndex(o => new { o.CustomerCompanyId, o.CreatedAt });
 
         builder.HasMany(o => o.Quotations).WithOne().HasForeignKey(q => q.OrderId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(o => o.Events).WithOne().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Cascade);

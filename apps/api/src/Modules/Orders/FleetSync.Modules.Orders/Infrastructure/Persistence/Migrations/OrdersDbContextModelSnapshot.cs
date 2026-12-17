@@ -31,7 +31,6 @@ namespace FleetSync.Modules.Orders.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FleetSync.Modules.Orders.Domain.FareQuotation", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -101,7 +100,6 @@ namespace FleetSync.Modules.Orders.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FleetSync.Modules.Orders.Domain.OrderEvent", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("ActorUserId")
@@ -136,7 +134,6 @@ namespace FleetSync.Modules.Orders.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FleetSync.Modules.Orders.Domain.TransportOrder", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("ClosedAt")
@@ -209,6 +206,8 @@ namespace FleetSync.Modules.Orders.Infrastructure.Persistence.Migrations
                     b.HasIndex("OrderNumber")
                         .IsUnique();
 
+                    b.HasIndex("CustomerCompanyId", "CreatedAt");
+
                     b.HasIndex("Status", "CreatedAt");
 
                     b.ToTable("TransportOrders", "orders");
@@ -225,7 +224,6 @@ namespace FleetSync.Modules.Orders.Infrastructure.Persistence.Migrations
                     b.OwnsMany("FleetSync.Modules.Orders.Domain.QuotationLine", "Lines", b1 =>
                         {
                             b1.Property<Guid>("Id")
-                                .ValueGeneratedOnAdd()
                                 .HasColumnType("uuid");
 
                             b1.Property<decimal>("Amount")
@@ -283,12 +281,20 @@ namespace FleetSync.Modules.Orders.Infrastructure.Persistence.Migrations
 
                             b1.Property<string>("Description")
                                 .IsRequired()
-                                .HasMaxLength(200)
-                                .HasColumnType("character varying(200)");
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)");
 
                             b1.Property<string>("Handling")
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)");
+
+                            b1.Property<string>("HandlingFlags")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)");
+
+                            b1.Property<string>("Name")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
 
                             b1.Property<string>("Note")
                                 .HasMaxLength(1000)

@@ -305,6 +305,72 @@ namespace FleetSync.Modules.Trips.Infrastructure.Persistence.Migrations
                     b.ToTable("TripEvents", "trips");
                 });
 
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.TripNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId", "CreatedAt");
+
+                    b.ToTable("TripNotes", "trips");
+                });
+
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.TripPickupPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("TripPickupPhotos", "trips");
+                });
+
             modelBuilder.Entity("FleetSync.Modules.Trips.Domain.ProofOfDelivery", b =>
                 {
                     b.HasOne("FleetSync.Modules.Trips.Domain.Trip", null)
@@ -479,6 +545,24 @@ namespace FleetSync.Modules.Trips.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("FleetSync.Modules.Trips.Domain.Trip", null)
                         .WithMany("Events")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.TripNote", b =>
+                {
+                    b.HasOne("FleetSync.Modules.Trips.Domain.Trip", null)
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FleetSync.Modules.Trips.Domain.TripPickupPhoto", b =>
+                {
+                    b.HasOne("FleetSync.Modules.Trips.Domain.Trip", null)
+                        .WithMany()
                         .HasForeignKey("TripId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

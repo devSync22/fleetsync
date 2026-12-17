@@ -3,6 +3,7 @@ using FleetSync.Modules.Auth.Application.Abstractions;
 using FleetSync.Modules.Auth.Application.Activation;
 using FleetSync.Modules.Auth.Application.Applications;
 using FleetSync.Modules.Auth.Application.Common;
+using FleetSync.Modules.Auth.Application.Customers;
 using FleetSync.Modules.Auth.Application.Passwords;
 using FleetSync.Modules.Auth.Application.Registration;
 using FleetSync.Modules.Auth.Application.ProfileChanges;
@@ -100,8 +101,9 @@ public static class AuthModule
         services.AddScoped<ProfileChangeService>();
         services.AddScoped<UserAdministrationService>();
 
-        // Public contract for other modules (Trips): read-only staff lookups.
+        // Public contracts for other modules: read-only staff lookups (Trips) and customer lookups (Orders).
         services.AddScoped<IStaffDirectory, StaffDirectory>();
+        services.AddScoped<ICustomerDirectory, CustomerDirectory>();
 
         services.AddHostedService<DevAdminSeeder>();
         // Development only and opt-in: one sign-in account per role for manual testing.

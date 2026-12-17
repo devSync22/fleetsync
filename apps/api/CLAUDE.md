@@ -116,7 +116,9 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 
 Other modules read staff accounts through `FleetSync.Modules.Auth.Contracts` (`IStaffDirectory`: active drivers with
 licence class and expiry, active mechanics, names and roles by id). It is read-only; a missing licence expiry counts as
-not valid.
+not valid. Customers are read
+through `ICustomerDirectory` (the account with its company, active or not); the Orders customer endpoints
+(`/api/customer/orders`) use it to scope every query to the caller's company.
 
 `Orders` (`Modules/Orders/FleetSync.Modules.Orders`, schema `orders`, routes under `/api/orders`) is being built from
 `docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer side by Dissanayake.
@@ -143,7 +145,8 @@ to the day), the mechanic's peak overlapping trips, and an all-day `service` blo
 out of service from today on (`AvailabilityDayService`). Driver reads (KAN-309, `RequireDriver`):
 `GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`. Driver steps (KAN-310,
 `RequireDriver`): `POST /api/trips/{tripNumber}/{start,pickup,complete}`, checked by the state machine
-`Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged. Proof of delivery (KAN-315/317/318):
+`Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged. Pickup takes 0–3 loading photos
+(`trips.TripPickupPhotos`, DI-43). Notes: `POST /api/trips/{tripNumber}/notes` while in progress (`trips.TripNotes`). Proof of delivery (KAN-315/317/318):
 `POST /api/trips/{tripNumber}/proof-of-delivery` (driver, multipart) and `GET …/proof-of-delivery[/photos/{photoId}]`
 (driver of the trip or coordinator); `complete` needs it. Photos go through `ITripEvidenceStore` (draft behind `Drafts:Enabled`, DI-44). Availability rules live in
 `Application/Availability` (`AvailabilityRules` for the fixed checks, `TripBookings` for overlaps with the turnaround
@@ -153,7 +156,7 @@ inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
-there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`.
+there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`, `RequireCustomer` = `customer`.
 
 Per ADR-0002, each module owns its own `DbContext`, PostgreSQL schema and migrations history table. Schema names must
 not clash with the schemas Supabase reserves (`auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, …).

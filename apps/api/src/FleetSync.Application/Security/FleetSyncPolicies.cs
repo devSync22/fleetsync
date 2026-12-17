@@ -14,4 +14,10 @@ public static class FleetSyncPolicies
 
     /// <summary>The driver's own trips and profile (auth contract role list; trips-driver-module-plan.md §4).</summary>
     public const string RequireDriver = "RequireDriver";
+
+    /// <summary>
+    /// A customer's own company's records: placing orders, My orders, order details. Customers only
+    /// (auth contract role list; Orders module plan, customer slice 1).
+    /// </summary>
+    public const string RequireCustomer = "RequireCustomer";
 }
