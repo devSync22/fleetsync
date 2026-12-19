@@ -16,7 +16,9 @@ const webPort = 5174
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
-  fullyParallel: true,
+  // One at a time: every test signs in with the same four dev accounts, so parallel tests change each
+  // other's unread counts and sessions.
+  workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {

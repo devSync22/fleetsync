@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { Role } from './env.ts'
 import { emailOf } from './env.ts'
@@ -32,7 +32,19 @@ export function userId(role: Role): string {
   return id
 }
 
-export type ChatRoom = { orderId: string; orderNumber: string; tripNumber: string; customerName: string }
+/**
+ * A password-reset token that only the local database knows (valid 2 minutes). Looking it up through the API is
+ * anonymous and read-only, so it tells which database the API reads without signing in or writing anywhere.
+ */
+export function createProbeToken(): { raw: string; remove: () => void } {
+  const raw = randomUUID()
+  const id = randomUUID()
+  psql(`insert into identity."OneTimeTokens" ("Id", "UserId", "Purpose", "TokenHash", "CreatedAt", "ExpiresAt")
+    values ('${id}', '${userId('customer')}', 'PasswordReset', '${createHash('sha256').update(raw).digest('hex')}', now(), now() + interval '2 minutes')`)
+  return { raw, remove: () => psql(`delete from identity."OneTimeTokens" where "Id" = '${id}'`) }
+}
+
+export type ChatRoom ={ orderId: string; orderNumber: string; tripNumber: string; customerName: string }
 
 /** An open order room with the customer and coordinator test accounts in it. */
 export function createChatRoom(): ChatRoom {

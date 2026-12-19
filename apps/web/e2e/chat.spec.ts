@@ -23,13 +23,13 @@ test('coordinator opens an order room from the list and sends a message', async 
 
   const text = uniqueText('Hello from the coordinator')
   await send(page, text)
-  await expect(page.getByText(text)).toBeVisible()
+  await expect(page.getByText(text, { exact: true })).toBeVisible()
   // "Sending…" turns into the time once the server has saved it.
   await expect(page.getByText('Sending…')).toHaveCount(0)
 
   // Saved on the server, not only shown on screen.
   await page.reload()
-  await expect(page.getByText(text)).toBeVisible()
+  await expect(page.getByText(text, { exact: true })).toBeVisible()
 })
 
 test('customer sends to the coordinator and it arrives live, without a reload', async ({ browser, chatRoom }) => {
@@ -48,10 +48,10 @@ test('customer sends to the coordinator and it arrives live, without a reload', 
   await customer.goto(`/customer/chat/${room.orderNumber}`)
   const text = uniqueText('Hello from the customer')
   await send(customer, text)
-  await expect(customer.getByText(text)).toBeVisible()
+  await expect(customer.getByText(text, { exact: true })).toBeVisible()
 
   // The coordinator page was never reloaded: the message came over the chat hub.
-  await expect(coordinator.getByText(text)).toBeVisible()
+  await expect(coordinator.getByText(text, { exact: true })).toBeVisible()
 
   await coordinatorContext.close()
   await customerContext.close()
