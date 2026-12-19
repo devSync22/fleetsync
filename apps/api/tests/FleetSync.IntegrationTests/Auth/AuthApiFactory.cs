@@ -43,6 +43,8 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Auth:RateLimiting:PermitLimit", "100000");
         // Never call Expo from tests, even if the fake below were removed.
         builder.UseSetting("Push:Enabled", "false");
+        // Keep Email in Pickup mode under Testing so appsettings.json's smtp default never requires SMTP host secrets.
+        builder.UseSetting("Email:Transport", "Pickup");
 
         builder.ConfigureTestServices(services =>
         {

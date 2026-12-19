@@ -1,5 +1,6 @@
 using FleetSync.Application.Security;
 using FleetSync.Modules.Email.Endpoints;
+using FleetSync.Modules.Email.Infrastructure.Delivery;
 using FleetSync.Modules.Email.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Email;
 
@@ -24,7 +26,11 @@ public static class EmailModule
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
-        services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.SectionName);
+        services.AddOptions<EmailOptions>()
+            .BindConfiguration(EmailOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
 
         services.AddDbContext<EmailDbContext>(options => EmailDbContextOptions.Configure(options, connectionString));
 
@@ -34,6 +40,20 @@ public static class EmailModule
         services.AddValidatorsFromAssembly(typeof(EmailModule).Assembly, includeInternalTypes: true);
 
         services.TryAddSingleton(TimeProvider.System);
+
+        services.AddSingleton<PickupEmailTransport>();
+        services.AddSingleton<IEmailTransport>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<EmailOptions>>().Value;
+            return options.Transport.Trim().ToLowerInvariant() switch
+            {
+                "pickup" => sp.GetRequiredService<PickupEmailTransport>(),
+                "smtp" => throw new NotSupportedException(
+                    "MailKit SMTP email transport is not implemented yet (Step 4). Configure Email:Transport=Pickup in Development."),
+                var unknown => throw new InvalidOperationException(
+                    $"Unsupported Email:Transport '{unknown}'. Expected 'Pickup' or 'Smtp'."),
+            };
+        });
 
         services.AddAuthorizationBuilder()
             .AddPolicy(EmailPolicies.FleetAdministrator, policy =>
