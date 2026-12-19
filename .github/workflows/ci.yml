@@ -116,6 +116,9 @@ jobs:
       - name: Run Trips module unit tests
         run: dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests/FleetSync.Modules.Trips.UnitTests.csproj --configuration Release --no-build
 
+      - name: Run Reports module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Reports.UnitTests/FleetSync.Modules.Reports.UnitTests.csproj --configuration Release --no-build
+
 
   database:
     name: database
@@ -181,4 +184,7 @@ jobs:
 
       - name: Check for missing Trips module migrations
         run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Trips/FleetSync.Modules.Trips --startup-project apps/api/src/FleetSync.Api --context TripsDbContext
+
+      - name: Check for missing Reports module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Reports/FleetSync.Modules.Reports --startup-project apps/api/src/FleetSync.Api --context ReportsDbContext
 
