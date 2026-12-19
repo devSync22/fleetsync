@@ -4,6 +4,7 @@ using FleetSync.Modules.Trips.Application;
 using FleetSync.Modules.Trips.Application.Availability;
 using FleetSync.Modules.Trips.Application.CoordinatorTrips;
 using FleetSync.Modules.Trips.Application.DriverTrips;
+using FleetSync.Modules.Trips.Application.ForReports;
 using FleetSync.Modules.Trips.Endpoints;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Hosting;
@@ -74,6 +75,8 @@ public static class TripsModule
         services.AddScoped<DriverTripSteps>();
         services.AddScoped<ProofOfDeliveryQueries>();
         services.AddScoped<ITripProofOfDelivery>(sp => sp.GetRequiredService<ProofOfDeliveryQueries>());
+        // Read-only trip facts for the Reports module (Trips.Contracts).
+        services.AddScoped<ITripsForReports, TripsForReports>();
 
         // shortcut: replace with Documents contract (Aravindi) – only DraftTripEvidenceStore. Only with Drafts:Enabled (DI-44).
         services.AddSingleton<ITripEvidenceStore>(sp =>

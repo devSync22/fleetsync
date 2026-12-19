@@ -10,6 +10,9 @@ by the FleetSync Auth module, not by Supabase Auth.
 The API only needs a different connection string. No code changes are needed
 to switch between local PostgreSQL and Supabase.
 
+> New to the project, or want a Supabase database of your own to experiment with? Follow the step-by-step
+> beginner guide [local-setup-own-supabase.md](local-setup-own-supabase.md).
+
 ## Schemas
 
 | Schema     | Owner                  | Contents                                             |
@@ -83,6 +86,8 @@ dotnet ef database update --project apps/api/src/Modules/Orders/FleetSync.Module
 dotnet ef database update --project apps/api/src/Modules/Fleet/FleetSync.Modules.Fleet --startup-project apps/api/src/FleetSync.Api --context FleetDbContext
 
 dotnet ef database update --project apps/api/src/Modules/Trips/FleetSync.Modules.Trips --startup-project apps/api/src/FleetSync.Api --context TripsDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Reports/FleetSync.Modules.Reports --startup-project apps/api/src/FleetSync.Api --context ReportsDbContext
 
 dotnet ef database update --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
 

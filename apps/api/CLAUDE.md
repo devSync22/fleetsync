@@ -157,6 +157,15 @@ buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `Assign
 assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
 inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
+`Reports` (`Modules/Reports/FleetSync.Modules.Reports`, schema `reports`, routes under `/api/reports`,
+`RequireOperations`) is built by Thamod from `docs/design/reports-plan.md` (KAN-370, Generate Operational Reports +
+Export Report). It owns only `reports.ReportExports` (the stored PDF/Excel files); report figures are computed on
+request from the other modules through `IOrdersForReports` (Orders.Contracts), `ITripsForReports` (Trips.Contracts),
+`IVehicleDirectory` and `IStaffDirectory`. Endpoints: `GET /api/reports/options` (bases and customers for the filters),
+`GET /api/reports/{trip-summary|vehicle-utilisation|driver-activity|orders-payments}?from=&to=&base=&customerId=`,
+`POST /api/reports/exports` (`format` `pdf`|`excel`, 201), `GET /api/reports/exports?limit=` and
+`GET /api/reports/exports/{id}/file`. PDFs use QuestPDF (Community licence), Excel files ClosedXML.
+
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
 there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`, `RequireCustomer` = `customer`.
