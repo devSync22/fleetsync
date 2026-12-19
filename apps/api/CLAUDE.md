@@ -137,7 +137,9 @@ pass its `DbTransaction` to the contract method; never save them separately. `Tr
 other modules handle (`ITripEventHandler<T>`). `VehicleType` is the Fleet contract's enum everywhere (Orders imports it
 as a global alias). Coordinator endpoints so far (slices 2 and 3): `GET /api/trips/ready-orders`,
 `GET /api/trips/candidates`, `POST /api/trips`, `GET /api/trips` (list, search, status counts),
-`GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `PUT /api/trips/{tripNumber}/assignment` (assign a draft,
+`GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `GET /api/trips/{tripNumber}/candidates` (Change
+assignment: who is free in the trip's window or new times, leaving the trip's own booking out),
+`PUT /api/trips/{tripNumber}/assignment` (assign a draft,
 reassign or reschedule; a reason is required once assigned) and `POST /api/trips/{tripNumber}/cancel` (DI-06: refused
 once cargo is picked up), and `POST /api/trips/{tripNumber}/mark-completed` (KAN-294: the coordinator completes the
 trip for the driver after the proof of delivery, with the ending odometer and a reason; plan §7.1). Availability page (slice 4, `RequireOperations`): `GET /api/availability/day?date=` — every

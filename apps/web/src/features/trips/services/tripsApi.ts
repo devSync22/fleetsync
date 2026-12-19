@@ -409,6 +409,7 @@ export function toTripDetail(trip: ApiTripDetail): TripDetail {
     odometer: { startKm: progress.startOdometerKm, endKm: progress.endOdometerKm },
     note: trip.note ? { text: trip.note.text, addedBy: `Added by ${trip.note.addedBy}` } : null,
     canCancel: trip.canBeCancelled,
+    canChange: trip.canBeChanged,
     canMarkCompleted: trip.canBeMarkedCompleted,
     markedCompleted: trip.markedCompleted ? { by: trip.markedCompleted.markedBy.name, reason: trip.markedCompleted.reason } : null,
     lifecycle: lifecycleOf(trip),
