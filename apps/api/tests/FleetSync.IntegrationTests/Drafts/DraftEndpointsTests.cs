@@ -54,6 +54,21 @@ public sealed class DraftEndpointsTests(AuthApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    [Fact]
+    public async Task A_sample_chat_message_opens_the_room_the_caller_names()
+    {
+        await using var drafts = DraftsOn();
+        using var client = Client(drafts, seeded: true);
+
+        using var response = await client.PostAsJsonAsync(NotificationTest, new { type = "chat-message", orderNumber = "ORD-1031" });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var inbox = await AuthTestHelpers.ReadJsonAsync(await client.GetAsync("/api/notifications"));
+        var sample = Assert.Single(inbox.GetProperty("items").EnumerateArray());
+        Assert.Equal("chat-message", sample.GetProperty("type").GetString());
+        Assert.Equal("ORD-1031", sample.GetProperty("data").GetProperty("orderNumber").GetString());
+    }
+
     [Theory]
     [InlineData("driver@fleetsync.local", true)]
     [InlineData("Driver@FleetSync.Local", true)]
