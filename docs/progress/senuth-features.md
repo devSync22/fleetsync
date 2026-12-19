@@ -1,20 +1,21 @@
 # Progress: Senuth Dintharu (Welihena) — driver, proof of delivery, chat and notifications
 
-**Last updated:** 12 December 2026
+**Last updated:** 19 Dec 2026
 
-This page describes the code on `main` (up to `31e3e87`, KAN-315/317/318 proof of delivery, #56) plus the
-`Drafts:Enabled` setting from branch `feat/hosted-demo-drafts`, which is merged together with this page.
-Jira statuses are as of the date above.
+Describes the code on `main` up to `41375d6` (#75). Jira statuses are as of the date above.
 
-## Scope
+## At a glance
 
-| Feature | Jira | Epic | What it covers |
-|---|---|---|---|
-| Driver Dashboard | KAN-86 | KAN-11 Driver, Mechanic & Maintenance Operations | Driver home, trips, trip steps with odometer readings, trip history, driver profile (mobile + Trips driver API) |
-| Proof of Delivery | KAN-89 | KAN-11 | Delivery evidence (receiver, signature, photos), trip completion (mobile + Trips API) |
-| Real-time Chat | KAN-87 | KAN-12 | Order chat rooms for customer, coordinator, driver and mechanic (Chat module, SignalR, web + mobile) |
-| Push Notifications | KAN-88 | KAN-12 | In-app inbox, push to phones, preferences (Notifications module, web + mobile) |
-| Contracts | KAN-395 | KAN-387 | Driver, proof of delivery and chat API contracts |
+| Feature | Jira | Done | In Progress | To Do |
+|---|---|---|---|---|
+| Driver Dashboard | KAN-86 | KAN-306, 307, 308, 309, 310 | KAN-311 | KAN-312, 313 |
+| Proof of Delivery | KAN-89 | KAN-314, 315, 316, 317 | KAN-318, 319 | KAN-320, 321 |
+| Real-time Chat | KAN-87 | KAN-338, 339, 340, 341, 342 | KAN-343 | KAN-344, 345 |
+| Push Notifications | KAN-88 | KAN-346, 347, 348, 349, 350 | KAN-351 | KAN-352, 353 |
+| Contracts | KAN-395 | KAN-395 | — | — |
+
+What is left: testing (KAN-311, 319, 343, 351), the Documents part of KAN-318, then code review and
+documentation/demo tickets for each feature.
 
 ## Status by feature
 
@@ -22,77 +23,129 @@ Jira statuses are as of the date above.
 
 | Ticket | Title | Status | In the code |
 |---|---|---|---|
-| KAN-306 | Requirements & Driver Journey | To Do | — |
-| KAN-307 | Mobile UI & Interaction Design | To Do | Screens follow the Figma driver frames |
-| KAN-308 | Mobile Frontend Development | Done | Driver home, trip details, start trip, cargo picked up, active trip, trip history, profile, renew licence |
-| KAN-309 | Driver Dashboard Backend APIs | In Review | `GET /api/trips/driver/*` reads, driver profile (with the DI-39 / DI-40 drafts) |
-| KAN-310 | Trip Status & Odometer Integration | Done | `POST /api/trips/{tripNumber}/{start,pickup,complete}` with odometer readings through Fleet.Contracts |
-| KAN-311 | Functional, Mobile & Access Testing | In Progress | API integration tests (drivers only, own trips only); mobile Jest tests |
+| KAN-306 | Requirements & Driver Journey | Done | `docs/design/trips-driver-module-plan.md` → Requirements / Driver journey (#75) |
+| KAN-307 | Mobile UI & Interaction Design | Done | Driver frames in `docs/design/figma-screens.md`; screens built in KAN-308 |
+| KAN-308 | Mobile Frontend Development | Done | Home, trip details, start, cargo picked up, active trip, history, profile, renew licence, change password, report issue (mock, DI-41) |
+| KAN-309 | Driver Dashboard Backend APIs | Done | `GET /api/trips/driver/*` (with the DI-39 / DI-40 drafts) |
+| KAN-310 | Trip Status & Odometer Integration | Done | Start, pickup (with photos), notes, complete; odometer readings through Fleet.Contracts |
+| KAN-311 | Functional, Mobile & Access Testing | In Progress | API integration tests (driver only, own trips only); mobile Jest tests |
 | KAN-312 | Code Review & Refactoring | To Do | — |
-| KAN-313 | Documentation & Demonstration | To Do | — |
+| KAN-313 | Documentation & Demonstration | To Do | Demo script below |
 
 ### Proof of Delivery (KAN-89)
 
 | Ticket | Title | Status | In the code |
 |---|---|---|---|
-| KAN-314 | Requirements & Delivery Evidence Rules | To Do | Rules implemented from the driver plan; not written up as a requirements document |
-| KAN-315 | Data Model & API Contracts | Done | `trips.ProofsOfDelivery`, `trips.ProofOfDeliveryPhotos` (migration `AddProofOfDelivery`) |
-| KAN-316 | Driver Proof of Delivery UI | Done | Proof of delivery screen, complete trip screen |
-| KAN-317 | Backend Evidence Capture & Validation | Done | Multipart submit, file type and size checks, evidence store (DI-44 draft) |
-| KAN-318 | Trip Completion & Document Integration | In Progress | `complete` requires a proof of delivery (DI-42 resolved); Documents integration waits for M10 |
+| KAN-314 | Requirements & Delivery Evidence Rules | Done | `docs/design/trips-driver-module-plan.md` → Requirements / Delivery evidence rules (#75) |
+| KAN-315 | Data Model & API Contracts | Done | `trips.ProofsOfDelivery`, `trips.ProofOfDeliveryPhotos` |
+| KAN-316 | Driver Proof of Delivery UI | Done | Proof of delivery and complete trip screens |
+| KAN-317 | Backend Evidence Capture & Validation | Done | Multipart submit, photo type (by content) and size checks, signature validation, evidence store (DI-44 draft) |
+| KAN-318 | Trip Completion & Document Integration | In Progress | `complete` requires a proof of delivery (done); Documents integration waits for M10 |
 | KAN-319 | Functional, Security & Integration Testing | In Progress | Integration tests for submit, read access, 503 without storage |
 | KAN-320 | Code Review & Refactoring | To Do | — |
-| KAN-321 | Documentation & Demonstration | To Do | — |
+| KAN-321 | Documentation & Demonstration | To Do | Demo script below |
 
 ### Real-time Chat (KAN-87)
 
 | Ticket | Title | Status | In the code |
 |---|---|---|---|
-| KAN-338 | Requirements & Conversation Flow | To Do | Flow documented in `docs/design/chat-module-plan.md` |
+| KAN-338 | Requirements & Conversation Flow | Done | `docs/design/chat-module-plan.md` |
 | KAN-339 | Chat Architecture & API Contracts | Done | Chat module, schema `chat`, REST + SignalR hub |
-| KAN-340 | Chat Frontend Development | Done | Web chat page (coordinator, customer); mobile chat rooms and chat room (driver, mechanic) |
+| KAN-340 | Chat Frontend Development | Done | Web chat (coordinator, customer); mobile chat (driver, mechanic) |
 | KAN-341 | Real-time Messaging Backend | Done | Messages, seen receipts, hub events `MessageReceived`, `MessagesSeen`, `RoomUpdated` |
-| KAN-342 | Order Room & Role-based Integration | Done | Allowed pairs per DI-21; read-only rooms after completion; chat notifications |
+| KAN-342 | Order Room & Role-based Integration | Done | Rooms for real orders from trip events (DI-45 copy); allowed pairs (DI-21); read-only after completion |
 | KAN-343 | Real-time, Permission & Load Testing | In Progress | Integration tests for REST, hub and database; load testing not started |
 | KAN-344 | Code Review & Refactoring | To Do | — |
-| KAN-345 | Documentation & Demonstration | To Do | — |
+| KAN-345 | Documentation & Demonstration | To Do | Demo script below |
 
 ### Push Notifications (KAN-88)
 
 | Ticket | Title | Status | In the code |
 |---|---|---|---|
-| KAN-346 | Requirements & Notification Triggers | To Do | — |
-| KAN-347 | Notification Architecture & Delivery Design | To Do | Design in `docs/design/notifications-module-plan.md` |
-| KAN-348 | Notification UI & Preferences | Done | Web notification bell; mobile notification settings card and unread badge |
-| KAN-349 | Push Delivery Backend Implementation | Done | Notifications module, Expo push delivery, receipt checker |
-| KAN-350 | Event Integration & Delivery Handling | In Review | Trip and chat events send notifications through `INotificationSender` |
-| KAN-351 | Delivery, Permissions & Failure Testing | In Progress | Integration tests for inbox, devices, preferences, push delivery |
+| KAN-346 | Requirements & Notification Triggers | Done | `docs/design/notifications-module-plan.md` → Requirements and triggers (#75) |
+| KAN-347 | Notification Architecture & Delivery Design | Done | `docs/design/notifications-module-plan.md` §1–§6 |
+| KAN-348 | Notification UI & Preferences | Done | Web bell; mobile settings card, unread badge, tap handling |
+| KAN-349 | Push Delivery Backend Implementation | Done | Notifications module, Expo push queue and worker, receipt checker |
+| KAN-350 | Event Integration & Delivery Handling | Done | Trips and Chat send through `INotificationSender` |
+| KAN-351 | Delivery, Permissions & Failure Testing | In Progress | Integration tests for inbox, devices, preferences, push; real-device push still to test |
 | KAN-352 | Code Review & Refactoring | To Do | — |
-| KAN-353 | Documentation & Demonstration | To Do | — |
+| KAN-353 | Documentation & Demonstration | To Do | Demo script below |
 
 ### Contracts (KAN-395)
 
 | Ticket | Title | Status | In the code |
 |---|---|---|---|
-| KAN-395 | Driver, Proof of Delivery & Chat Contracts | Done | `Trips.Contracts` (trip events, `ITripProofOfDelivery`), `Notifications.Contracts` (`INotificationSender`) |
+| KAN-395 | Driver, Proof of Delivery & Chat Contracts | Done | API plans in `docs/design/`; `Trips.Contracts`, `Notifications.Contracts` |
+
+## Pull requests
+
+All merged into `main` unless marked.
+
+**Driver Dashboard (KAN-86)**
+- #16 Mobile app foundation and driver/mechanic sign-in
+- #17 KAN-308 Driver Home and Trip details
+- #19 KAN-308 Driver trip flow from start to completion
+- #22 KAN-308 Driver trip history and report vehicle issue
+- #23 KAN-308 Driver profile, licence renewal and change password
+- #52 KAN-309 Driver dashboard backend APIs + mobile integration
+- #54 KAN-310 Driver trip steps with odometer readings
+- #64 KAN-310 Connect Start trip and Cargo pickup to the API
+- #65 KAN-310 Trip notes and pickup loading photos (API + mobile)
+- #71 KAN-310 Step errors no longer overwrite the problem status
+
+**Proof of Delivery (KAN-89)**
+- #18 KAN-316 Driver proof of delivery (mobile)
+- #56 KAN-315/317/318 Proof of delivery (API + mobile)
+
+**Real-time Chat (KAN-87)**
+- #14 KAN-340 Web chat for coordinators and customers
+- #20 KAN-340 Mobile chat for drivers and mechanics
+- #38 KAN-341 Chat REST API (rooms, threads, messages, seen)
+- #43 KAN-341 Real-time chat with SignalR
+- #72 KAN-342 Chat rooms for real orders (API + apps)
+
+**Push Notifications (KAN-88)**
+- #13 KAN-348 Web notification panel for all four roles
+- #21 KAN-348 Mobile notifications for drivers and mechanics
+- #36 KAN-349 Notifications module
+- #37 KAN-349 In-app notification sender and dev test endpoint
+- #44 KAN-349 Notifications endpoints and Expo push delivery
+- #49 KAN-350 Chat notifications, RoomUpdated and push receipts
+- #74 Sample chat notification names a real room
+
+**Chat and notifications together**
+- #48 Replace chat and notification mocks with the real backend
+- #57 Supabase runbook: Notifications and Chat migrations
+
+**Tests**
+- #15 KAN-343 / KAN-351 Web tests for chat and notifications
+- #24 KAN-311 / 319 / 343 / 351 Mobile app tests
+
+**Contracts and docs (KAN-395)**
+- #34 KAN-395 API contracts for driver trips, proof of delivery, chat and notifications
+- #75 KAN-306 / 314 / 346 Driver journey, delivery evidence rules and notification triggers
+- #51 Azure VM hosting runbook
+- #58 `Drafts:Enabled` for the hosted demo + progress page
+- #50 Remove stray root tsconfig.json
 
 ## Endpoints delivered
 
-Every route needs a signed-in user. "Own" means the query is limited to the caller's records; anything else returns 404.
+Every route needs a signed-in user. "Own" means the query only returns the caller's records; anything else is 404.
 
-### Trips — driver side (`/api/trips`)
+### Trips — driver (`/api/trips`)
 
 | Method | Route | Who can call it |
 |---|---|---|
-| GET | `/api/trips/driver/today` | Driver (own trips; 204 when there is none) |
-| GET | `/api/trips/driver/upcoming` | Driver (own trips, paged) |
-| GET | `/api/trips/driver/history` | Driver (own trips, paged) |
-| GET | `/api/trips/driver/stats/week` | Driver (own trips) |
-| GET | `/api/trips/driver/profile` | Driver (own profile) |
-| GET | `/api/trips/driver/{tripNumber}` | Driver (own trip) |
-| POST | `/api/trips/{tripNumber}/start` | Driver (own trip) |
-| POST | `/api/trips/{tripNumber}/pickup` | Driver (own trip) |
-| POST | `/api/trips/{tripNumber}/complete` | Driver (own trip; needs a proof of delivery) |
+| GET | `/api/trips/driver/today` | Driver (own; 204 when none) |
+| GET | `/api/trips/driver/upcoming` | Driver (own, paged) |
+| GET | `/api/trips/driver/history` | Driver (own, paged) |
+| GET | `/api/trips/driver/stats/week` | Driver (own) |
+| GET | `/api/trips/driver/profile` | Driver (own) |
+| GET | `/api/trips/driver/{tripNumber}` | Driver (own) |
+| POST | `/api/trips/{tripNumber}/start` | Driver (own) |
+| POST | `/api/trips/{tripNumber}/pickup` | Driver (own; multipart, 0–3 photos) |
+| POST | `/api/trips/{tripNumber}/notes` | Driver (own; while in progress) |
+| POST | `/api/trips/{tripNumber}/complete` | Driver (own; needs a proof of delivery) |
 
 ### Proof of delivery (`/api/trips`)
 
@@ -112,89 +165,136 @@ Every route needs a signed-in user. "Own" means the query is limited to the call
 | GET | `/api/chat/rooms/{orderNumber}/threads/{participantId}/messages` | Room members, allowed pairs only (DI-21) |
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/messages` | Room members, allowed pairs only; refused in read-only rooms |
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/seen` | Room members, allowed pairs only |
-| WS | `/api/chat/hub` (SignalR) | Same roles as REST; token in the header or `?access_token=` |
+| WS | `/api/chat/hub` (SignalR, server → client only) | Same four roles; token in the header or `?access_token=` |
 
 ### Notifications (`/api/notifications`)
 
 | Method | Route | Who can call it |
 |---|---|---|
-| GET | `/api/notifications` | Any signed-in user (own notifications) |
-| POST | `/api/notifications/read` | Any signed-in user (own notifications) |
+| GET | `/api/notifications` | Any signed-in user (own) |
+| POST | `/api/notifications/read` | Any signed-in user (own) |
 | POST | `/api/notifications/devices` | Driver, mechanic |
-| DELETE | `/api/notifications/devices/{id}` | Driver, mechanic (own devices) |
+| DELETE | `/api/notifications/devices/{id}` | Driver, mechanic (own) |
 | GET | `/api/notifications/preferences` | Driver, mechanic |
 | PUT | `/api/notifications/preferences` | Driver, mechanic |
+| POST | `/api/notifications/dev/test` | Draft: only with `Drafts:Enabled`, seeded `…@fleetsync.local` accounts only |
 
-### Draft endpoints (only with `Drafts:Enabled`, seeded accounts only)
+## Screens on the real API
 
-| Method | Route | Purpose |
-|---|---|---|
-| POST | `/api/notifications/dev/test` | Sends a sample notification to the caller; for `chat-message`, `orderNumber` names a chat room the caller is in |
-
-## Screens connected to the real API
-
-| App | Screen | Connected | Notes |
+| App | Screen | Real API | Notes |
 |---|---|---|---|
-| Mobile (driver) | Driver home | Yes | Today, upcoming and weekly stats; the "Issues reported" tile still uses the vehicle-issues mock (DI-41) |
-| Mobile (driver) | Trip details | Yes | |
-| Mobile (driver) | Trip history | Yes | |
-| Mobile (driver) | Start trip | **No** | Backend exists (KAN-310); the app still calls the mock |
-| Mobile (driver) | Cargo picked up | **No** | Backend exists (KAN-310); the app still calls the mock |
-| Mobile (driver) | Active trip — trip notes | **No** | No backend endpoint yet |
-| Mobile (driver) | Proof of delivery | Yes | |
-| Mobile (driver) | Complete trip | Yes | |
-| Mobile (driver) | Profile | Yes | Licence number and address come from the DI-39 draft |
-| Mobile (driver) | Renew licence | Yes | Request goes to Auth; the licence photo is not uploaded yet (Documents) |
-| Mobile (driver) | Report vehicle issue | **No** | Mock only; no Maintenance API yet |
+| Mobile (driver) | Home | Yes | Today, upcoming, weekly stats; the "Issues reported" count is still a mock (DI-41) |
+| Mobile (driver) | Trip details, trip history | Yes | |
+| Mobile (driver) | Start trip | Yes | |
+| Mobile (driver) | Cargo picked up (with photos) | Yes | |
+| Mobile (driver) | Active trip — trip notes | Yes | |
+| Mobile (driver) | Proof of delivery, complete trip | Yes | |
+| Mobile (driver) | Profile, renew licence | Yes | Licence number and address are DI-39 drafts; renewal goes to Auth, no licence photo upload yet |
+| Mobile (driver) | Report vehicle issue | **No** | Mock; no Maintenance API yet (DI-41) |
 | Mobile (driver, mechanic) | Chat rooms, chat room | Yes | REST + SignalR |
 | Mobile (driver, mechanic) | Notification settings, unread badge, push registration | Yes | |
-| Web (coordinator, customer) | Chat page | Yes | REST + SignalR |
-| Web (coordinator, customer) | Notification bell | Yes | |
+| Web (coordinator, customer) | Chat page (`/coordinator/chat`, `/customer/chat`) | Yes | REST + SignalR |
+| Web (all roles) | Notification bell | Yes | Reloads when opened and every minute |
 
 ## Running on drafts
 
-Drafts run only when `Drafts:Enabled` is true (on in `appsettings.Development.json`, off by default, set on the demo
-host with `Drafts__Enabled=true`). Sample values are labelled `SAMPLE` and are shown only to the seeded test accounts
-(`…@fleetsync.local`) and their sample trips (`ORD-SAMPLE-*`). With the setting off, the API returns null fields or
-503 instead. The API logs one warning at startup listing the active drafts.
+Drafts run only when `Drafts:Enabled` is true (on in `appsettings.Development.json`; `Drafts__Enabled=true` on the
+demo host). Sample values are labelled `SAMPLE` and shown only to the seeded `…@fleetsync.local` accounts and their
+sample trips (`ORD-SAMPLE-*`). With the setting off, the API returns null fields or 503.
 
-| Draft | Stands in for | Waiting for | Class to replace |
-|---|---|---|---|
-| Driver licence number and address | Driver-profile data not in `IStaffDirectory` | Driver & Vehicle Availability contract, KAN-301 (Thamod), or new Auth fields (Prasad) — DI-39 | `Trips/Infrastructure/Drafts/DraftDriverTripSources.cs` → `DraftDriverProfileDetails` |
-| Customer contact and place names on a trip | Order details a trip does not copy | Orders.Contracts lookup from the trip ↔ order integration, KAN-294 (Thamod) — DI-40 | `Trips/Infrastructure/Drafts/DraftDriverTripSources.cs` → `DraftTripOrderDetails` |
-| Proof-of-delivery photo storage | File storage | Documents contract, M10 (Aravindi) — DI-44 | `Trips/Infrastructure/Drafts/DraftTripEvidenceStore.cs` → `DraftTripEvidenceStore` (photos go to `Drafts:EvidencePath`) |
-| Sample trips skip the Orders status change | Real orders behind the seeded trips | Dev seeder using real orders, KAN-294 (Thamod) — DI-42 | `Trips/Application/DriverTrips/DriverTripSteps.cs` → `MoveOrderAsync` (remove the sample check) |
-| Chat room participants | Who is on an order, read from Orders and Trips | Orders and Trips read contracts (Thamod) — DI-45 | `Chat/Application/Participants/ChatRoomUpdater.cs` fills the `chat."ChatRooms"` copy from trip events; `Chat/Infrastructure/Participants/ChatParticipantResolver.cs` reads it |
-| Test notification | Events from modules that do not send yet | Trips, Orders and Maintenance events | `Notifications/Endpoints/DevEndpoints.cs` (remove when real events cover the inbox) |
+| Draft | Stands in for | Replaced by |
+|---|---|---|
+| Evidence photo storage (DI-44) | Documents storage for proof-of-delivery photos; files go to `Drafts:EvidencePath` | Documents contract (Aravindi, M10) |
+| Pickup photos (DI-43) | Same evidence store, references in `trips.TripPickupPhotos` | Documents contract (Aravindi, M10) |
+| Chat room members (DI-45) | Who is on an order: Chat keeps its own `chat."ChatRooms"` copy filled from trip events | Orders/Trips read contracts, GitHub issue #73 (Thamod) |
+| Driver licence number, address (DI-39) | Driver-profile data not in `IStaffDirectory` | KAN-301 contract (Thamod) or Auth fields (Prasad) |
+| Customer contact, place names on a trip (DI-40) | Order details a trip doesn't copy | Orders.Contracts lookup (Thamod) |
+| Test notification | Events from modules that don't send yet | Real events from Orders, Maintenance, Payments |
 
-Paths are under `apps/api/src/Modules/`.
-
-## Dependencies and blockers
+## Waiting on teammates
 
 | Waiting on | For | Blocks |
 |---|---|---|
-| Thamod Idusara | Driver-profile contract (KAN-301) | Real licence number and address on the driver profile (DI-39) |
-| Thamod Idusara | Trip ↔ order integration and Orders.Contracts lookup (KAN-294) | Real customer contact and place names (DI-40); seeder using real orders (DI-42); chat participants from real orders |
-| Aravindi | Documents contract (M10) | Real photo storage for proof of delivery (DI-44) and pickup photos (DI-43); KAN-318 Documents integration; licence photo upload |
-| Aravindi | Maintenance vehicle-issue API and issue count (KAN-326) | Report vehicle issue screen; "Issues reported" counts (DI-41) |
-| Prasad | Seeding the shared test accounts on Supabase | Signing in to the shared dev database and the hosted demo |
-| Team | Agreement on `Drafts:Enabled` (a setting used by three modules) | Recording it as an ADR or design-issue row |
-| Team | VM configuration: `Drafts__Enabled`, `Drafts__EvidencePath`, evidence volume | Drafts on the hosted demo |
+| Thamod — GitHub issue #73 | `ITripsForChat` / `IOrdersForChat` read contracts and `OrderStatusChanged` | Dropping the `ChatRooms` copy (DI-45); coordinator in rooms for older trips; route in rooms; customer room before a trip |
+| Aravindi — Documents (M10) | File storage contract | Moving POD and pickup photos off the draft store (DI-43, DI-44); KAN-318 Documents part; licence photo upload |
+| Aravindi — Maintenance (KAN-326) | Vehicle issue API and issue count | Report vehicle issue screen and "Issues reported" count (DI-41) |
+| Team decision | The 2,000 km odometer jump limit (`Trips:MaxOdometerJumpKm`, DI-43) | Confirming or changing the typo guard |
+| KAN-351 (me, with team Expo/Firebase access) | `eas init` (Expo project id in `app.json`) and FCM credentials | Real push to a phone: without a project id the app gets no push token, so pushes are skipped |
 
 ## Known limitations
 
-- Start trip, cargo picked up and trip notes on mobile still use mocks; the start and pickup endpoints exist, the notes endpoint does not.
-- Pickup photos are ignored by `POST /pickup` until Documents offers storage (DI-43).
-- Chat rooms live in memory: they are lost on an API restart, and seeded accounts must join again.
-- Push delivery is off in Development (`Push:Enabled` false); it needs a real device with Expo push.
-- The 2,000 km odometer jump limit (`Trips:MaxOdometerJumpKm`) still needs team confirmation (DI-43).
-- Load testing for chat (KAN-343) has not started.
+- **Paging:** mobile trip lists load the first 100 trips; web and mobile chat load the latest 100 rooms and 100
+  messages per thread (no "load earlier" yet); the web bell shows the latest 50 notifications.
+- **Rooms for trips assigned before #72** (including all seeded `ORD-SAMPLE-*` trips) have no coordinator; sample
+  trips have no real order, so they get no chat room at all (issue #73).
+- **Empty route** in chat rooms: no contract gives the pickup and destination cities yet (issue #73).
+- **No customer room before a trip exists** (issue #73).
+- **Web chat** shows a read-only room only when a send is refused (`chat.room_closed`); mobile shows it up front.
+- **Chat send rate limit** (30 per minute, plan §4) is not built.
+- **Customer emails** (trip assigned, cancelled, completion) are requested but only logged until Email Management (KAN-92).
+- **Customer view of proof of delivery** is not built yet (customer side).
+- **Push** is off in Development (`Push:Enabled` false); queued pushes and unchecked receipts are lost on an API restart.
+- **Load testing** for chat (KAN-343) has not started.
 
-## Next steps
+## Demo script (10 minutes)
 
-1. Connect start trip and cargo picked up on mobile to the KAN-310 endpoints; build the trip notes endpoint.
-2. Finish testing: KAN-311, KAN-319, KAN-343 (including load testing), KAN-351.
-3. Get KAN-309 and KAN-350 through review; then the code review tickets KAN-312, KAN-320, KAN-344, KAN-352.
-4. Write up requirements and design: KAN-306, KAN-307, KAN-314, KAN-338, KAN-346, KAN-347.
-5. Documentation and demonstrations: KAN-313, KAN-321, KAN-345, KAN-353.
-6. Replace each draft as its contract is merged (see "Running on drafts"), then turn `Drafts:Enabled` off on the demo host.
+Accounts: `driver@`, `coordinator@`, `customer@`, `mechanic@fleetsync.local` (passwords from the team, not written here).
+
+**Why the demo uses a new trip:** seeded driver trips are samples without a real order, so they get no chat room.
+Creating the trip on the web fires `TripAssigned`, which builds the room with coordinator, driver, mechanic and customer.
+
+### Setup (before the reviewer arrives)
+
+```bash
+# 1. API (from the repo root; Development loads user secrets and the seeders)
+dotnet run --project apps/api/src/FleetSync.Api          # http://localhost:5215, Scalar at /scalar
+
+# 2. Web (second terminal)
+npm install && npm run dev:web                            # Vite proxies /api to the API
+
+# 3. Mobile on the Android emulator (third terminal; start the emulator first)
+#    apps/mobile/.env.local: EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:5215/api
+cd apps/mobile && npx expo start --android
+#    If Metro can't resolve modules (Expo fix not merged yet), run from the repo root instead:
+NODE_PATH=$PWD/apps/mobile/node_modules npm run dev:mobile -- --clear
+```
+
+Then on the web as **coordinator@**: Trips → Create trip → choose an order placed by **customer@** → set the window
+early today (for example 06:00–07:30) → assign **driver@**, a vehicle other than the sample trip's, and **mechanic@**.
+The early window matters: driver@ already has a seeded 09:30 sample trip today, Home shows the earliest one, and the
+1-hour turnaround buffer would refuse an overlapping window. Sign in on the emulator as **driver@**, and in a second
+browser window as **customer@**.
+
+### Walkthrough
+
+1. **Driver profile** (mobile, driver@). *Say:* "Account and licence come from Auth; licence number and address are
+   labelled samples until the driver-profile contract exists (DI-39)."
+2. **Today's trip** on Home → open it. *Say:* "Only trips assigned to this driver are visible; any other trip number
+   returns 404, so trips can't be probed."
+3. **Start trip** with an odometer reading. Try one below the vehicle's last reading first. *Say:* "The server refuses
+   readings that go backwards or jump more than 2,000 km; the reading is stored on the vehicle in Fleet."
+4. **Cargo picked up** with one photo. *Say:* "Photos are checked by content, not file name, max 5 MB. From now on the
+   coordinator can no longer cancel (DI-06)." Show the coordinator's bell: "Cargo picked up" arrived.
+5. **Add a note** on the active trip. *Say:* "Notes are never edited; a correction is a new note."
+6. **Chat with the coordinator** (mobile chat tab ↔ web `/coordinator/chat`). Send from both sides. *Say:* "SignalR
+   pushes the message live; the 'seen' tick updates when the other side opens the thread. A driver can message the
+   coordinator and mechanic, never the customer (DI-21)."
+7. **Proof of delivery**: recipient name, condition, signature, photo. *Say:* "One per trip, only after pickup; the
+   signature is stored as strokes, not an image, so no file can carry script."
+8. **Complete trip** with the ending odometer. *Say:* "Completion is refused without a proof of delivery; the order
+   moves to completed in the same transaction."
+9. **Coordinator on the web**: open the bell (Started, Picked up, Delivered, Completed), then try to send in the
+   room. *Say:* "The room is now read-only; history stays, sending is refused."
+10. **Customer** (`/customer/chat`, customer@): the room for the order, coordinator thread only. *Say:* "Customers only
+    see their own orders and can only message the coordinator."
+
+### If something fails
+
+- **API errors or hangs:** stop it and run `dotnet run` again; the apps reconnect, and the chat hub reloads rooms on reconnect.
+- **Shared Supabase database slow or unavailable:** switch to the local database: `docker compose up -d`, set the
+  `ConnectionStrings:FleetSyncDatabase` user secret to the local `fleetsync_dev` connection string
+  (`docs/runbooks/local-database.md`), apply migrations (`docs/runbooks/database-migrations.md`), restart the API; the
+  seeders recreate the test accounts and data, then create the demo trip again.
+- **No chat room on the phone:** the trip was not created on the web (sample trips have no room); create one as above.
+- **Mobile can't reach the API:** check `EXPO_PUBLIC_API_BASE_URL` uses `10.0.2.2` on the emulator, then restart Expo
+  with `-c` to clear the cache.
