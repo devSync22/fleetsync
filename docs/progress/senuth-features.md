@@ -129,8 +129,6 @@ Every route needs a signed-in user. "Own" means the query is limited to the call
 
 | Method | Route | Purpose |
 |---|---|---|
-| POST | `/api/chat/dev/join` | Puts a seeded account on the sample rooms `ORD-DEV-1001` to `ORD-DEV-1003` |
-| POST | `/api/chat/dev/rooms/{orderNumber}/status` | Changes a sample room's order and trip status |
 | POST | `/api/notifications/dev/test` | Sends a sample notification to the caller |
 
 ## Screens connected to the real API
@@ -166,7 +164,7 @@ host with `Drafts__Enabled=true`). Sample values are labelled `SAMPLE` and are s
 | Customer contact and place names on a trip | Order details a trip does not copy | Orders.Contracts lookup from the trip ↔ order integration, KAN-294 (Thamod) — DI-40 | `Trips/Infrastructure/Drafts/DraftDriverTripSources.cs` → `DraftTripOrderDetails` |
 | Proof-of-delivery photo storage | File storage | Documents contract, M10 (Aravindi) — DI-44 | `Trips/Infrastructure/Drafts/DraftTripEvidenceStore.cs` → `DraftTripEvidenceStore` (photos go to `Drafts:EvidencePath`) |
 | Sample trips skip the Orders status change | Real orders behind the seeded trips | Dev seeder using real orders, KAN-294 (Thamod) — DI-42 | `Trips/Application/DriverTrips/DriverTripSteps.cs` → `MoveOrderAsync` (remove the sample check) |
-| Chat room participants | Order, trip and account data for rooms | Orders, Trips and Auth contracts for participants | `Chat/Infrastructure/Participants/InMemoryChatParticipantResolver.cs` (registered in `ChatModule`); the sample rooms in `Chat/Endpoints/DevEndpoints.cs` go with it |
+| Chat room participants | Who is on an order, read from Orders and Trips | Orders and Trips read contracts (Thamod) — DI-45 | `Chat/Application/Participants/ChatRoomUpdater.cs` fills the `chat."ChatRooms"` copy from trip events; `Chat/Infrastructure/Participants/ChatParticipantResolver.cs` reads it |
 | Test notification | Events from modules that do not send yet | Trips, Orders and Maintenance events | `Notifications/Endpoints/DevEndpoints.cs` (remove when real events cover the inbox) |
 
 Paths are under `apps/api/src/Modules/`.
