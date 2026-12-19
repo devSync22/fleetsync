@@ -181,7 +181,7 @@ RFC 9457 ProblemDetails with `errorCode` and `traceId`, as in the Auth module.
 | `trips.not_found` | 404 | Unknown trip, or not assigned to this driver / not this customer's |
 | `trips.driver_profile_not_found` | 404 | `GET /driver/profile` for a token whose account isn't a driver in the staff directory |
 | `trips.cancelled` | 409 | Any driver step after the coordinator cancelled |
-| `trips.invalid_step` | 409 | Step out of order; `detail` names the expected step, `stage` extension holds the current one |
+| `trips.invalid_step` | 409 | Step out of order; `detail` names the expected step, extensions `tripStatus` and `stage` hold the current ones |
 | `trips.not_today` | 409 | Start on a trip scheduled for another day |
 | `trips.odometer_below_last` | 400 | Start reading < vehicle's last reading; extension `lastOdometerKm` |
 | `trips.odometer_not_above_start` | 400 | End reading ≤ start reading; extension `startOdometerKm` |
