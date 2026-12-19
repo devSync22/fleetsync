@@ -11,6 +11,64 @@ is only the contract for the driver endpoints, so both sides agree before code i
 for it**: the DTOs below go into Thamod's `FleetSync.Modules.Trips` when it exists. Items marked
 **"to confirm with Thamod"** are proposals until he agrees.
 
+## Requirements
+
+What the driver side does on `main` today. The details (fields, routes, error shapes) are in §2–§5 below; the driver
+use cases are in [use-cases.md](use-cases.md) (Driver).
+
+### Driver journey (KAN-306)
+
+Every step below is for the `driver` role only (`RequireDriver`; a mechanic, customer or owner gets 403) and only on a
+trip currently assigned to that driver: any other trip returns 404 `trips.not_found`. The server sets every
+timestamp. After each step the coordinator who created the trip gets an in-app `trip-updated` notification. Repeating
+a step that is already done returns the trip unchanged. Any step on a cancelled trip is refused with
+`trips.cancelled`; a step out of order with `trips.invalid_step`.
+
+| # | Step | Who | What is recorded | Blocked when |
+|---|---|---|---|---|
+| 1 | **Assigned**: the trip appears on Home (`/driver/today`) or in Upcoming | Coordinator assigns; driver reads | Driver, vehicle and mechanic on the trip; the driver gets a `trip-assigned` notification (in-app + push) | — (cancelled trips are left out of Today) |
+| 2 | **Start trip** with the starting odometer | Driver | `startedAt`, `startOdometerKm`; an odometer reading on the vehicle (source TripStart); status `in-progress`, stage `started`; the order moves to `in-progress` | Not `assigned` or not scheduled today (`trips.not_today`); reading not a whole km > 0, below the vehicle's last reading (`trips.odometer_below_last`) or more than 2,000 km above it (`trips.odometer_jump_too_large`) |
+| 3 | **Cargo picked up**: who handed it over, cargo condition, optional seal number, 0–3 loading photos | Driver | `cargoPickedUpAt` (from now on the coordinator can't cancel, DI-06), handover fields, photo references (`trips.TripPickupPhotos`); stage `picked-up` | Stage is not `started`; a photo is not JPEG/PNG/WebP or over 5 MB, or more than 3 (`trips.invalid_photo`); photos sent where no photo storage exists (`trips.storage_unavailable`) |
+| 4 | **Trip notes**, any number while the trip is in progress | Driver | One note per request (1–500 characters, never edited; a correction is a new note), oldest first in `notes` | Status is not `in-progress` |
+| 5 | **Proof of delivery** | Driver | See the delivery evidence rules below; stage `delivered` | Stage is not `picked-up`; a second submission |
+| 6 | **Complete trip** with the ending odometer | Driver (or the coordinator for the driver, `mark-completed`, KAN-294) | `completedAt`, `endOdometerKm`; an odometer reading (source TripEnd); status `completed`; the order moves to `completed` | No proof of delivery yet (`trips.pod_required`); reading not above the start (`trips.odometer_not_above_start`) or more than 2,000 km above it (`trips.odometer_jump_too_large`) |
+
+Outside the trip steps:
+
+- **Trip history**: the driver's completed and cancelled trips, newest first, 20 per page (max 100). **Upcoming**:
+  assigned trips on later days, soonest first. **This week**: completed trips and kilometres since Monday (Sri Lanka
+  time).
+- **Profile**: name, contact, licence class and expiry from the staff directory; licence number, address, member
+  since and last sign-in are draft values until DI-39 is resolved. Changing the password goes through Auth.
+- **Chat**: the driver may message the trip's coordinator and mechanic only (DI-21), in the order's room; the room
+  becomes read-only once the trip is completed or cancelled ([chat-module-plan.md](chat-module-plan.md)).
+
+### Delivery evidence rules (KAN-314)
+
+1. The system shall accept one proof of delivery per trip, from the trip's driver only. A second submission is
+   refused (409 `trips.proof_of_delivery_exists`).
+2. The system shall accept the proof of delivery only after cargo pickup (stage `picked-up`); before that, or on a
+   cancelled trip, it is refused (409 `trips.invalid_step` / `trips.cancelled`).
+3. The system shall require the recipient's name, 2–80 characters (400 `validation_failed`).
+4. The system shall require the cargo condition: `all-received`, `some-missing` or `damaged` (400
+   `validation_failed`).
+5. The system shall accept optional notes of at most 500 characters (400 `validation_failed`).
+6. The system shall accept an optional signature stored as JSON strokes (`paths`, `padWidth`, `padHeight`,
+   `signedAt`), never as an uploaded image: 1–200 paths of at most 4,000 characters, each made only of SVG path
+   commands and numbers; pad size 1–2000 (400 `validation_failed`).
+7. The system shall accept 0–3 photos, each JPEG, PNG or WebP checked by the file's content (not its name or declared
+   type) and at most 5 MB (400 `trips.invalid_photo`).
+8. The system shall refuse a submission and a photo download where no photo storage is configured, rather than lose
+   the files (503 `trips.storage_unavailable`, DI-44).
+9. The system shall set the submission time and the submitting driver on the server, and move the trip to stage
+   `delivered`.
+10. The system shall refuse to complete a trip until its proof of delivery exists (409 `trips.pod_required`).
+11. The system shall show the proof of delivery and its photos only to the trip's driver and to coordinators; another
+    driver's trip returns 404 `trips.not_found`, and a trip without one returns 404
+    `trips.proof_of_delivery_not_found`. Photos are served as downloads. The customer's view is planned (customer
+    side).
+12. The system shall not record the delivery location (no GPS).
+
 ## 1. Where it lives
 
 ```
