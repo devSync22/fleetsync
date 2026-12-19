@@ -12,13 +12,16 @@ internal static class TripsTestHelpers
 {
     public static readonly Guid Coordinator = Guid.CreateVersion7();
 
-    /// <summary>Saves an order through the domain and returns it; <paramref name="paid"/> takes it to accepted and paid.</summary>
-    public static async Task<TransportOrder> CreateOrderAsync(AuthApiFactory factory, bool paid = true)
+    /// <summary>
+    /// Saves an order through the domain and returns it; <paramref name="paid"/> takes it to accepted and paid.
+    /// <paramref name="customerUserId"/> is the customer who placed it (a made-up id when left out).
+    /// </summary>
+    public static async Task<TransportOrder> CreateOrderAsync(AuthApiFactory factory, bool paid = true, Guid? customerUserId = null)
     {
         var now = DateTimeOffset.UtcNow;
         var order = TransportOrder.Submit(
             $"ORD-T{Random.Shared.Next(10_000_000, 99_999_999)}",
-            Guid.CreateVersion7(),
+            customerUserId ?? Guid.CreateVersion7(),
             customerCompanyId: null,
             new CustomerSnapshot($"TripCo{Guid.NewGuid():N}"[..20], "Dilini Perera", "077 214 5590", "orders@lankatiles.lk"),
             new Location("No. 215, Nawala Road", "Nugegoda", "Dilini Perera", "077 214 5590"),

@@ -38,9 +38,12 @@ public interface IOrdersForTrips
     Task<OrderTripResult> MarkInProgressAsync(
         Guid orderId, Guid driverUserId, DbTransaction transaction, CancellationToken cancellationToken = default);
 
-    /// <summary>The driver completed the trip: the order becomes <c>completed</c>.</summary>
+    /// <summary>
+    /// The trip was completed (by the driver, or by the coordinator for them): the order becomes <c>completed</c>.
+    /// <paramref name="actorUserId"/> is whoever completed it.
+    /// </summary>
     Task<OrderTripResult> MarkCompletedAsync(
-        Guid orderId, Guid driverUserId, DbTransaction transaction, CancellationToken cancellationToken = default);
+        Guid orderId, Guid actorUserId, DbTransaction transaction, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The coordinator cancelled the trip: the order becomes <c>cancelled</c>. A paid order keeps <c>paid</c> until the

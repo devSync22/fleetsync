@@ -139,7 +139,8 @@ as a global alias). Coordinator endpoints so far (slices 2 and 3): `GET /api/tri
 `GET /api/trips/candidates`, `POST /api/trips`, `GET /api/trips` (list, search, status counts),
 `GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `PUT /api/trips/{tripNumber}/assignment` (assign a draft,
 reassign or reschedule; a reason is required once assigned) and `POST /api/trips/{tripNumber}/cancel` (DI-06: refused
-once cargo is picked up). Availability page (slice 4, `RequireOperations`): `GET /api/availability/day?date=` — every
+once cargo is picked up), and `POST /api/trips/{tripNumber}/mark-completed` (KAN-294: the coordinator completes the
+trip for the driver after the proof of delivery, with the ending odometer and a reason; plan §7.1). Availability page (slice 4, `RequireOperations`): `GET /api/availability/day?date=` — every
 vehicle, active driver and active mechanic with their trips on one Sri Lankan day (UTC instants plus `HH:mm` clipped
 to the day), the mechanic's peak overlapping trips, and an all-day `service` block for a vehicle under maintenance or
 out of service from today on (`AvailabilityDayService`). Driver reads (KAN-309, `RequireDriver`):

@@ -95,6 +95,12 @@ internal sealed class Trip
 
     public int? EndOdometerKm { get; private set; }
 
+    /// <summary>Who closed the trip: the driver, or the coordinator for them (<see cref="MarkCompleted"/>).</summary>
+    public Guid? CompletedByUserId { get; private set; }
+
+    /// <summary>Why the coordinator closed the trip for the driver; null when the driver completed it.</summary>
+    public string? CompletionReason { get; private set; }
+
     // ── Cancellation ───────────────────────────────────────────────────────────────────────────
 
     public DateTimeOffset? CancelledAt { get; private set; }
@@ -151,6 +157,12 @@ internal sealed class Trip
     /// <summary>Draft, assigned, or in progress before the cargo is picked up (DI-06).</summary>
     public bool CanBeCancelled =>
         (Status is TripStatus.Draft or TripStatus.Assigned or TripStatus.InProgress) && CargoPickedUpAt is null;
+
+    /// <summary>
+    /// The coordinator may close the trip for the driver (KAN-294) at the same point the driver could: in progress, after
+    /// the proof of delivery.
+    /// </summary>
+    public bool CanBeMarkedCompleted => Allows(DriverStep.Complete);
 
     /// <summary>The trip window when the coordinator doesn't choose one (§5, DI-07).</summary>
     public static (DateTimeOffset Start, DateTimeOffset End) DefaultWindow(DateTimeOffset pickupAt, DateTimeOffset? deliverBy) =>
@@ -287,6 +299,28 @@ internal sealed class Trip
     public void Complete(Guid driverUserId, int endOdometerKm, DateTimeOffset now)
     {
         RequireDriverStep(driverUserId, Allows(DriverStep.Complete), "complete");
+        Close(driverUserId, endOdometerKm, null, now);
+    }
+
+    /// <summary>
+    /// The coordinator closes the trip for the driver (e.g. the driver's phone died after the delivery), with the ending
+    /// odometer and a reason. Same point as the driver's step: in progress, after the proof of delivery.
+    /// </summary>
+    public void MarkCompleted(Guid coordinatorUserId, int endOdometerKm, string reason, DateTimeOffset now)
+    {
+        if (Status == TripStatus.InProgress && Stage != TripStage.Delivered)
+        {
+            throw new TripRuleException(TripErrorCodes.ProofOfDeliveryRequired, TripNumber, Status,
+                $"The driver hasn't sent the proof of delivery for {TripNumber} yet, so it can't be marked completed.");
+        }
+
+        RequireCoordinator(CanBeMarkedCompleted, "marked completed");
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Close(coordinatorUserId, endOdometerKm, reason.Trim(), now);
+    }
+
+    private void Close(Guid userId, int endOdometerKm, string? reason, DateTimeOffset now)
+    {
         if (endOdometerKm <= StartOdometerKm)
         {
             throw new TripRuleException(TripErrorCodes.OdometerNotAboveStart, TripNumber, Status,
@@ -295,8 +329,11 @@ internal sealed class Trip
 
         CompletedAt = now;
         EndOdometerKm = endOdometerKm;
+        CompletedByUserId = userId;
+        CompletionReason = reason;
         Status = TripStatus.Completed;
-        Record(TripEventType.Completed, now, driverUserId, $"{endOdometerKm} km");
+        // The detail stays "<km> km" (the web reads the number from it); the reason has its own column.
+        Record(TripEventType.Completed, now, userId, $"{endOdometerKm} km");
     }
 
     /// <summary>The coordinator cancels the trip, with a reason (use case Provide Cancellation Reason).</summary>
