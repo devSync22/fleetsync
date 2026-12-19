@@ -222,6 +222,76 @@ public sealed class TripTests
         Assert.Equal(TripStatus.InProgress, trip.Status);
     }
 
+    [Fact]
+    public void Complete_ByTheDriver_RecordsTheDriverAndNoReason()
+    {
+        var trip = Delivered();
+
+        trip.Complete(Driver, 174_426, Now);
+
+        Assert.Equal(Driver, trip.CompletedByUserId);
+        Assert.Null(trip.CompletionReason);
+    }
+
+    // ── Mark completed by the coordinator (KAN-294) ─────────────────────────────────────────────
+
+    [Fact]
+    public void MarkCompleted_AfterTheProofOfDelivery_ClosesTheTripForTheDriver()
+    {
+        var trip = Delivered();
+        Assert.True(trip.CanBeMarkedCompleted);
+
+        trip.MarkCompleted(Coordinator, 174_426, "  Driver's phone died after the delivery  ", Now);
+
+        Assert.Equal(TripStatus.Completed, trip.Status);
+        Assert.Equal(174_426, trip.EndOdometerKm);
+        Assert.Equal(Now, trip.CompletedAt);
+        Assert.Equal(Coordinator, trip.CompletedByUserId);
+        Assert.Equal("Driver's phone died after the delivery", trip.CompletionReason);
+        var completed = trip.Events[^1];
+        Assert.Equal(TripEventType.Completed, completed.Type);
+        Assert.Equal(Coordinator, completed.ActorUserId);
+        Assert.Equal("174426 km", completed.Detail);
+        Assert.False(trip.CanBeMarkedCompleted);
+    }
+
+    [Fact]
+    public void MarkCompleted_BeforeTheProofOfDelivery_IsRefused()
+    {
+        var trip = PickedUp();
+        Assert.False(trip.CanBeMarkedCompleted);
+
+        var error = Assert.Throws<TripRuleException>(() => trip.MarkCompleted(Coordinator, 174_426, "Phone died", Now));
+
+        Assert.Equal(TripErrorCodes.ProofOfDeliveryRequired, error.Code);
+        Assert.Equal(TripStatus.InProgress, trip.Status);
+    }
+
+    [Fact]
+    public void MarkCompleted_ATripNotInProgress_IsAnInvalidTransition()
+    {
+        var completed = Delivered();
+        completed.Complete(Driver, 174_500, Now);
+
+        foreach (var trip in new[] { Draft(), Assigned(), completed })
+        {
+            Assert.False(trip.CanBeMarkedCompleted);
+            Assert.Equal(TripErrorCodes.InvalidTransition,
+                Assert.Throws<TripRuleException>(() => trip.MarkCompleted(Coordinator, 174_600, "Phone died", Now)).Code);
+        }
+    }
+
+    [Fact]
+    public void MarkCompleted_NeedsAReasonAndAnEndingOdometerAboveTheStart()
+    {
+        var trip = Delivered();
+
+        Assert.Throws<ArgumentException>(() => trip.MarkCompleted(Coordinator, 174_426, " ", Now));
+        Assert.Equal(TripErrorCodes.OdometerNotAboveStart,
+            Assert.Throws<TripRuleException>(() => trip.MarkCompleted(Coordinator, 174_330, "Phone died", Now)).Code);
+        Assert.Equal(TripStatus.InProgress, trip.Status);
+    }
+
     // ── Cancel (DI-06) ───────────────────────────────────────────────────────────────────────
 
     [Fact]

@@ -7,6 +7,7 @@ import {
   getTripCancellation,
   getTripDetail,
   getTripsOverview,
+  markTripCompleted,
 } from './tripsApi'
 import { weightLabel, windowLabel } from './tripLabels'
 
@@ -92,8 +93,10 @@ function detail(overrides: Partial<ApiTripDetail> = {}): ApiTripDetail {
       endOdometerKm: null,
     },
     cancellation: null,
+    markedCompleted: null,
     canBeChanged: false,
     canBeCancelled: true,
+    canBeMarkedCompleted: false,
     assignments: [
       { vehicle: { vehicleId: 'v1', plate: 'CP LF-2210' }, driver: kasun, mechanic: chaminda, assignedBy: nimal, assignedAt, endedAt: null, reason: null },
     ],
@@ -232,6 +235,50 @@ describe('getTripDetail', () => {
       ['Cancelled', 'current'],
     ])
     expect(trip.lifecycle[3].detail).toBe('By Nimal Perera')
+  })
+})
+
+describe('marking completed', () => {
+  it('posts the reading and the trimmed reason, then shows who marked it and why', async () => {
+    const completedAt = colombo('2026-10-22', '14:05')
+    post.mockResolvedValue({
+      data: detail({
+        status: 'completed',
+        stage: 'delivered',
+        canBeCancelled: false,
+        progress: {
+          ...detail().progress,
+          cargoPickedUpAt: colombo('2026-10-22', '09:10'),
+          deliveredAt: colombo('2026-10-22', '12:40'),
+          completedAt,
+          endOdometerKm: 203906,
+        },
+        markedCompleted: { completedAt, markedBy: nimal, reason: 'Phone died after the delivery' },
+        activity: [
+          { type: 'completed', occurredAt: completedAt, actorName: 'Nimal Perera', detail: '203906 km' },
+          ...detail().activity,
+        ],
+      }),
+    })
+
+    const trip = await markTripCompleted('TRP-2203', 203906, '  Phone died after the delivery  ')
+
+    expect(post).toHaveBeenCalledWith('/trips/TRP-2203/mark-completed', {
+      endOdometerKm: 203906,
+      reason: 'Phone died after the delivery',
+    })
+    expect(trip.markedCompleted).toEqual({ by: 'Nimal Perera', reason: 'Phone died after the delivery' })
+    expect(trip.lifecycle.at(-1)).toMatchObject({ label: 'Completed', detail: 'Marked by Nimal Perera · End odometer 203,906 km', state: 'done' })
+    expect(trip.activity[0]).toMatchObject({
+      title: 'Nimal Perera marked the trip completed',
+      detail: 'End odometer 203,906 km · Reason: Phone died after the delivery',
+    })
+  })
+
+  it('passes on whether the trip can be marked completed', async () => {
+    get.mockResolvedValue({ data: detail({ stage: 'delivered', canBeMarkedCompleted: true }) })
+
+    expect((await getTripDetail('TRP-2203')).canMarkCompleted).toBe(true)
   })
 })
 

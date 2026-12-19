@@ -8,8 +8,11 @@ using Microsoft.AspNetCore.Routing;
 
 namespace FleetSync.Modules.Notifications.Endpoints;
 
-/// <summary>Body of POST /api/notifications/dev/test. Type defaults to trip-assigned.</summary>
-internal sealed record DevTestNotificationRequest(NotificationType? Type);
+/// <summary>
+/// Body of POST /api/notifications/dev/test. Type defaults to trip-assigned. OrderNumber: a chat room you are in, so a
+/// chat-message sample opens it when tapped.
+/// </summary>
+internal sealed record DevTestNotificationRequest(NotificationType? Type, string? OrderNumber);
 
 /// <summary>
 /// Draft (mapped only with Drafts:Enabled): sends a sample notification to the signed-in seeded account (…@fleetsync.local)
@@ -21,7 +24,8 @@ internal static class DevEndpoints
         group.MapPost("/dev/test", SendTestAsync)
             .WithSummary("Draft: send a sample notification to your seeded test account")
             .WithDescription("Goes through INotificationSender, so your Profile switches apply: a switched-off type is not stored. " +
-                             "Also pushed to your registered phones when Push:Enabled is true.");
+                             "Also pushed to your registered phones when Push:Enabled is true. For chat-message, pass the orderNumber " +
+                             "of a chat room you are in so the tap opens it; without it the tap opens nothing.");
 
     private static async Task<Results<NoContent, ForbidHttpResult>> SendTestAsync(
         DevTestNotificationRequest? request,
@@ -35,7 +39,7 @@ internal static class DevEndpoints
         }
 
         var type = request?.Type ?? NotificationType.TripAssigned;
-        var (title, body, data) = Sample(type);
+        var (title, body, data) = Sample(type, request?.OrderNumber);
 
         await sender.SendAsync(
             new NotificationRequest([user.GetUserId()], type, title, body, data, NotificationChannels.InApp | NotificationChannels.Push),
@@ -44,7 +48,7 @@ internal static class DevEndpoints
         return TypedResults.NoContent();
     }
 
-    private static (string Title, string Body, NotificationData Data) Sample(NotificationType type) => type switch
+    private static (string Title, string Body, NotificationData Data) Sample(NotificationType type, string? orderNumber) => type switch
     {
         NotificationType.TripAssigned => (
             "New trip assigned · TRP-2208",
@@ -53,8 +57,8 @@ internal static class DevEndpoints
         NotificationType.ChatMessage => (
             "New message from Coordinator",
             "Please call me when you reach the warehouse.",
-            // The dev chat sample room (POST /api/chat/dev/join), so the web bell and the app can open a real thread.
-            new NotificationData(OrderNumber: "ORD-DEV-1001", ThreadId: Guid.NewGuid(), ParticipantId: Guid.NewGuid())),
+            // Rooms are real orders only (KAN-342), and Notifications can't look one up, so the caller names it.
+            new NotificationData(OrderNumber: orderNumber)),
         _ => ($"Test notification ({type})", "Sent from the draft test endpoint.", new NotificationData()),
     };
 }

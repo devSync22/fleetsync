@@ -57,7 +57,8 @@ function toRoom(room: ApiRoom): ChatRoom {
     orderId: room.orderNumber,
     tripId: room.tripNumber,
     customerName: room.customerName,
-    route: room.route,
+    // Empty until a contract gives the order's cities to chat (DI-45).
+    route: room.route || 'Route not available yet',
     status: statusOf(room),
     unread: room.unreadCount,
     lastMessage: last && {
