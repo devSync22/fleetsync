@@ -114,7 +114,7 @@ public sealed class ChatHubTests(AuthApiFactory factory)
         };
         await using var outsider = await ConnectAsync(other.Driver);
 
-        await SetStatusAsync(factory, o.Number, "completed", "completed");
+        await CompleteTripAsync(factory, o);
 
         foreach (var listener in listeners)
         {
@@ -131,12 +131,30 @@ public sealed class ChatHubTests(AuthApiFactory factory)
     }
 
     [Fact]
-    public async Task Saving_a_room_without_changes_sends_no_RoomUpdated()
+    public async Task A_reassignment_sends_RoomUpdated_to_the_new_and_the_removed_driver()
+    {
+        var o = await CreateOrderAsync(factory);
+        var newDriver = await CreateUserAsync(factory, AuthRoles.Driver);
+        await using var removed = await ConnectAsync(o.Driver);
+        await using var added = await ConnectAsync(newDriver);
+
+        await ReassignDriverAsync(factory, o, newDriver.Id);
+
+        foreach (var listener in new[] { removed, added })
+        {
+            var updated = await listener.NextAsync("RoomUpdated");
+            Assert.Equal(o.Number, updated.GetProperty("orderNumber").GetString());
+            Assert.False(updated.GetProperty("isReadOnly").GetBoolean());
+        }
+    }
+
+    [Fact]
+    public async Task A_trip_event_that_changes_nothing_sends_no_RoomUpdated()
     {
         var o = await CreateOrderAsync(factory);
         await using var driver = await ConnectAsync(o.Driver);
 
-        await SetStatusAsync(factory, o.Number, "in-progress", "in-progress"); // the same as CreateOrderAsync
+        await StartTripAsync(factory, o); // already started by CreateOrderAsync
 
         await Task.Delay(Quiet);
         Assert.Empty(driver.Events);

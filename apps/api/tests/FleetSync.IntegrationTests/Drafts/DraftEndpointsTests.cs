@@ -12,17 +12,15 @@ using Microsoft.Extensions.DependencyInjection;
 namespace FleetSync.IntegrationTests.Drafts;
 
 /// <summary>
-/// The chat and notification draft endpoints: they don't exist with Drafts:Enabled off (404), and with it on they serve
+/// The notification draft endpoint: it doesn't exist with Drafts:Enabled off (404), and with it on it serves
 /// only the seeded test accounts (…@fleetsync.local); a real account gets 403.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
 public sealed class DraftEndpointsTests(AuthApiFactory factory)
 {
-    private const string ChatJoin = "/api/chat/dev/join";
     private const string NotificationTest = "/api/notifications/dev/test";
 
     [Theory]
-    [InlineData(ChatJoin)]
     [InlineData(NotificationTest)]
     public async Task Draft_endpoints_do_not_exist_when_drafts_are_off(string url)
     {
@@ -34,7 +32,6 @@ public sealed class DraftEndpointsTests(AuthApiFactory factory)
     }
 
     [Theory]
-    [InlineData(ChatJoin)]
     [InlineData(NotificationTest)]
     public async Task Draft_endpoints_refuse_real_accounts_when_drafts_are_on(string url)
     {
@@ -44,18 +41,6 @@ public sealed class DraftEndpointsTests(AuthApiFactory factory)
         using var response = await client.PostAsJsonAsync(url, new { });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Seeded_account_joins_the_sample_chat_rooms_when_drafts_are_on()
-    {
-        await using var drafts = DraftsOn();
-        using var client = Client(drafts, seeded: true);
-
-        using var response = await client.PostAsJsonAsync(ChatJoin, new { });
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("ORD-DEV-1001", await response.Content.ReadFromJsonAsync<string[]>() ?? []);
     }
 
     [Fact]
