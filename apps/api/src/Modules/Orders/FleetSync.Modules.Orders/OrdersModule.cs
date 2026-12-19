@@ -2,6 +2,7 @@ using FleetSync.Application.Security;
 using FleetSync.Modules.Orders.Application.Abstractions;
 using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Application.Details;
+using FleetSync.Modules.Orders.Application.ForReports;
 using FleetSync.Modules.Orders.Application.ForTrips;
 using FleetSync.Modules.Orders.Contracts;
 using FleetSync.Modules.Orders.Application.Listing;
@@ -73,6 +74,8 @@ public static class OrdersModule
 
         // The public contract for the Trips module (Orders.Contracts).
         services.AddScoped<IOrdersForTrips, OrdersForTrips>();
+        // Read-only facts for the Reports module (Orders.Contracts).
+        services.AddScoped<IOrdersForReports, OrdersForReports>();
 
         services.AddHostedService<DevOrdersSeeder>();
 
