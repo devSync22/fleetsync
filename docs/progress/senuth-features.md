@@ -236,6 +236,100 @@ sample trips (`ORD-SAMPLE-*`). With the setting off, the API returns null fields
 - **Push** is off in Development (`Push:Enabled` false); queued pushes and unchecked receipts are lost on an API restart.
 - **Load testing** for chat (KAN-343) has not started.
 
+## End-to-end tests
+
+Run against the local `fleetsync_dev` database only (never Supabase), with the seeded `…@fleetsync.local` accounts.
+
+### Web results (Playwright, `apps/web/e2e`)
+
+19 Dec 2026: **9 of 9 passed** (about 26 s), and 36 of 36 over four repeats, no retries. The tests run one at a time
+(`workers: 1`): they share the four dev accounts, so in parallel they changed each other's unread counts.
+
+| Test | Result |
+|---|---|
+| Coordinator opens an order room from the list, sends a message; it is still there after a reload | ✓ |
+| Customer sends to the coordinator; it arrives live in the coordinator's open page | ✓ |
+| A completed trip's room shows Completed and keeps its history | ✓ |
+| A new chat message raises the coordinator's bell count; opening it marks it read | ✓ |
+| Wrong password shows "Incorrect email or password" | ✓ |
+| A signed-out visitor is sent to sign in | ✓ |
+| A customer opening a coordinator page is sent back to `/customer` | ✓ |
+| Sending in a read-only room shows the server's reason | ✓ |
+| With the API down, sign-in shows "Can't reach FleetSync" instead of a blank page | ✓ |
+
+### Mobile results (Maestro, `apps/mobile/e2e`)
+
+19 Dec 2026: **6 of 6 passed in one run** on the Android emulator (Pixel 7, Android 15, Expo Go 58), against the local API.
+
+| Test | Result |
+|---|---|
+| Happy path: sign in, profile, today's trip, start (valid odometer), pickup with a gallery photo, note, chat to the coordinator, proof of delivery with signature, complete, trip in history | ✓ |
+| Wrong password shows "Incorrect email or password" | ✓ |
+| Odometer below the vehicle's last reading shows the server's message | ✓ |
+| Completing before the proof of delivery is blocked | ✓ |
+| A chat message sent offline shows "Not sent · Tap to retry" and sends on retry | ✓ |
+| A notification switch that fails to save reverts and shows "Not saved" | ✓ |
+
+Found by the device runs:
+
+| Issue | Status |
+|---|---|
+| Every proof-of-delivery signature from a phone was rejected: the app sent the pad size as a fraction (e.g. 331.43) and the API reads whole numbers | Fixed in `podApi.ts`, with a Jest test |
+| "Received by" on the proof of delivery starts filled with the text "Not available yet" when the trip has no receiver contact | Open |
+| `POST /api/auth/login` with no email returns 500 instead of a validation error (`FieldRules.Email`, Auth) | Open, for the Auth owner |
+
+### How to run E2E tests
+
+Both suites need the API running against local `fleetsync_dev` (Docker Postgres, all migrations applied), with the
+dev-account password in `E2E_PASSWORD` (from `dotnet user-secrets list`, `Auth:DevTestAccounts:Password`). Before
+signing anyone in, each suite checks that the API reads the local database and stops if it does not.
+
+Start the API (port 5216 here, so it never clashes with an API on 5215 pointed elsewhere):
+
+```
+cd apps/api/src/FleetSync.Api
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://0.0.0.0:5216 Drafts__Enabled=true \
+  Auth__RateLimiting__PermitLimit=10000 dotnet run --no-launch-profile
+```
+
+Web (Playwright starts the Vite dev server itself):
+
+```
+cd apps/web
+API_PROXY_TARGET=http://localhost:5216 E2E_PASSWORD=… npm run test:e2e
+```
+
+Mobile (Maestro, Android emulator with Expo Go installed; `~/.maestro/bin` and `~/Android/Sdk/platform-tools` on `PATH`):
+
+```
+cd apps/mobile
+E2E_API_URL=http://localhost:5216 E2E_PASSWORD=… npm run test:e2e            # all flows
+E2E_API_URL=http://localhost:5216 E2E_PASSWORD=… npm run test:e2e -- wrong-password   # one flow
+```
+
+The runner creates its own vehicle and trips, pauses the driver's other in-progress trip for the run, and removes or
+restores everything at the end. It starts Metro with `--no-dev`, because a development bundle lets `.env.local`
+override the API address. Screenshots of a failed step are under `~/.maestro/tests/`.
+
+### Audit findings (19 Dec 2026)
+
+A read-only review of the auth, chat, notifications and driver-trip code, plus CI. Most of it holds up well:
+transactions, idempotent retries, customer scoping and file storage are done carefully. These are the issues found.
+
+| # | Severity | Issue | Where | Fix | Status |
+|---|---|---|---|---|---|
+| 1 | Must fix | Two browser tabs refreshing at the same moment look like token theft, so the server ends every session from that sign-in | `SessionService.RefreshAsync` (Auth) | Skip the family revoke when the token was replaced in the last ~30 s; add an integration test | Open |
+| 2 | Must fix | The mobile app signs the driver out, and deletes "Keep me signed in", on any refresh failure, including a lost signal | `apps/mobile/src/contexts/AuthContext.tsx` | Sign out only when the refresh answers 401; add a Jest test. The web has the same pattern, milder (a reload recovers) | Open |
+| 3 | Should fix | CI never runs the web (Vitest) or mobile (Jest) unit tests | `.github/workflows/ci.yml` | Add `npm test` for both workspaces | Open |
+| 4 | Should fix | The login/refresh rate limit (10 a minute) is per connection IP with no forwarded headers, so users behind one proxy or campus Wi-Fi share it | `AuthModule.AddRateLimits`, `SessionEndpoints` | `UseForwardedHeaders` in the host; take refresh off the public limit or raise it | Open |
+| 5 | Should fix | The web chat ignores the room's `isReadOnly`, so you can type in a closed room and only learn on send (mobile already closes the composer) | `apps/web/src/features/chat` | Read `isReadOnly`; disable the composer and show the reason | Open |
+
+Smaller items: a first-time concurrent `PUT /notifications/preferences` can return 500; re-registering a push token
+moves it without proof of ownership; `POST /notifications/read` does not cap the number of ids.
+
+Not reviewed: Reports, Orders pricing, Fleet, Auth registration and password reset, most web pages outside chat and
+notifications, the mechanic app, and the migrations.
+
 ## Demo script (10 minutes)
 
 Accounts: `driver@`, `coordinator@`, `customer@`, `mechanic@fleetsync.local` (passwords from the team, not written here).

@@ -1,0 +1,143 @@
+# The whole driver day on one trip: profile, start, pickup with a gallery photo, note, chat, proof of delivery,
+# complete, and the trip in history. The runner made trip ${MAESTRO_TRIP} (vehicle at 100,000 km, destination
+# ${MAESTRO_CITY}) and its chat room.
+appId: host.exp.exponent
+name: Driver happy path
+---
+- runFlow: common/sign-in-driver.yaml
+
+# Profile loads from the API.
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "driver@fleetsync.local"
+    timeout: 20000
+- assertVisible: "Personal details"
+
+# Today's trip on Home.
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: ".*${MAESTRO_TRIP}.*"
+    timeout: 20000
+- tapOn: "View trip details"
+- tapOn: "Start trip"
+
+# Start with a valid odometer (last reading 100,000 → 100,050).
+- extendedWaitUntil:
+    visible: "Starting odometer reading"
+    timeout: 20000
+- tapOn:
+    id: "keypad-1"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-5"
+- tapOn:
+    id: "keypad-0"
+- assertVisible: "50 km more than the last reading"
+- tapOn: "Confirm and start trip"
+
+# Cargo picked up, with a photo from the gallery (the runner put one there).
+- extendedWaitUntil:
+    visible: "Cargo picked up"
+    timeout: 20000
+# The progress tracker also says "Cargo picked up"; the button sits below the pickup card.
+- tapOn:
+    text: "Cargo picked up"
+    below: "PICK UP FROM"
+- extendedWaitUntil:
+    visible: "Confirm cargo picked up"
+    timeout: 20000
+- tapOn: "Take photo"
+- tapOn: "Choose from gallery"
+# Android's photo picker: pick the newest photo, then confirm if it asks.
+- tapOn:
+    text: "Photo taken on.*"
+    index: 0
+- tapOn:
+    text: "Add.*|Done"
+    optional: true
+- tapOn: "Name · role, e.g. Ruwini Fonseka · Warehouse"
+- inputText: "Ruwini Fonseka · Warehouse"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Confirm pickup"
+- tapOn: "Confirm pickup"
+
+# A note on the active trip.
+- extendedWaitUntil:
+    visible: "Add a note for this trip"
+    timeout: 20000
+- tapOn: "Add a note for this trip"
+- inputText: "Loaded at bay 3 ${MAESTRO_TRIP}"
+- tapOn: "Send note"
+- assertVisible: "Loaded at bay 3 ${MAESTRO_TRIP}"
+
+# A chat message to the coordinator.
+- tapOn: "Chat"
+- tapOn: ".*, Coordinator.*"
+- tapOn: "Message .*"
+- inputText: "On the way ${MAESTRO_TRIP}"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "On the way ${MAESTRO_TRIP}"
+    timeout: 15000
+- assertNotVisible: "Sending…"
+
+# Back to the trip: proof of delivery. The keyboard stays open after sending and covers the tab bar.
+- hideKeyboard
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "Complete trip"
+    timeout: 20000
+- tapOn: "Complete trip"
+- extendedWaitUntil:
+    visible: "Proof of delivery"
+    timeout: 20000
+- tapOn: "Name · role, e.g. Pradeep Kumara · Store keeper"
+# The field starts with the trip's receiver contact, which is "Not available yet" on test trips.
+- eraseText: 40
+- inputText: "Pradeep Kumara · Store keeper"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Receiver signature pad.*"
+- swipe:
+    from: "Receiver signature pad.*"
+    direction: RIGHT
+- assertVisible: "Receiver signature, signed"
+- scrollUntilVisible:
+    element: "Continue"
+- tapOn: "Continue"
+
+# Complete with the ending odometer (100,150).
+- extendedWaitUntil:
+    visible: "Ending odometer reading"
+    timeout: 20000
+- tapOn:
+    id: "keypad-1"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-1"
+- tapOn:
+    id: "keypad-5"
+- tapOn:
+    id: "keypad-0"
+- tapOn: "Confirm and complete trip"
+- extendedWaitUntil:
+    visible: "Trip completed"
+    timeout: 20000
+
+# The trip is in history.
+- tapOn: "Trips"
+- tapOn:
+    text: "History"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*${MAESTRO_CITY}.*Completed.*"
+    timeout: 20000
