@@ -255,8 +255,8 @@ npm install && npm run dev:web                            # Vite proxies /api to
 # 3. Mobile on the Android emulator (third terminal; start the emulator first)
 #    apps/mobile/.env.local: EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:5215/api
 cd apps/mobile && npx expo start --android
-#    If Metro can't resolve modules (Expo fix not merged yet): point it at the hoisted workspace packages
-cd apps/mobile && NODE_PATH="$(cd ../.. && pwd)/node_modules" npx expo start --android
+#    If Metro can't resolve modules (Expo fix not merged yet), run from the repo root instead:
+NODE_PATH=$PWD/apps/mobile/node_modules npm run dev:mobile -- --clear
 ```
 
 Then on the web as **coordinator@**: Trips → Create trip → choose an order placed by **customer@** → set the window
