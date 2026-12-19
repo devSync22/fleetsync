@@ -261,6 +261,82 @@ public sealed class TripManagementApiTests(AuthApiFactory factory)
         await AssertProblemAsync(response, HttpStatusCode.Conflict, "trips.invalid_transition");
     }
 
+    // ── Candidates for changing a trip ───────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ChangeCandidates_KeepTheTripsOwnTeamAvailable_AndShowOverlappingTripsAsBooked()
+    {
+        var mine = await TeamAsync();
+        var (_, tripNumber) = await CreateAssignedAsync(mine);
+        var other = await TeamAsync();
+        var (_, otherTrip) = await CreateAssignedAsync(other);
+        using var client = Coordinator();
+
+        var body = await GetJsonAsync(client, $"/api/trips/{tripNumber}/candidates");
+
+        var vehicles = body.GetProperty("vehicles").EnumerateArray().ToList();
+        var own = vehicles.Single(v => v.GetProperty("vehicleId").GetGuid() == mine.Vehicle.Id);
+        var booked = vehicles.Single(v => v.GetProperty("vehicleId").GetGuid() == other.Vehicle.Id);
+        Assert.True(own.GetProperty("available").GetBoolean());
+        Assert.False(booked.GetProperty("available").GetBoolean());
+        Assert.Equal([otherTrip], booked.GetProperty("conflictingTrips").EnumerateArray().Select(t => t.GetString()));
+
+        var ownDriver = body.GetProperty("drivers").EnumerateArray().Single(d => d.GetProperty("userId").GetGuid() == mine.Driver);
+        Assert.True(ownDriver.GetProperty("available").GetBoolean());
+        var ownMechanic = body.GetProperty("mechanics").EnumerateArray().Single(m => m.GetProperty("userId").GetGuid() == mine.Mechanic);
+        Assert.Equal(0, ownMechanic.GetProperty("overlappingTrips").GetInt32());
+        Assert.Equal("heavy-9", body.GetProperty("requiredVehicleType").GetString());
+    }
+
+    [Fact]
+    public async Task ChangeCandidates_ForNewTimes_CheckThatWindow()
+    {
+        var other = await TeamAsync();
+        await CreateAssignedAsync(other);
+        var (_, tripNumber) = await CreateAssignedAsync(await TeamAsync());
+        var start = DateTimeOffset.UtcNow.AddDays(9);
+        using var client = Coordinator();
+
+        var body = await GetJsonAsync(client,
+            $"/api/trips/{tripNumber}/candidates?plannedStart={Uri.EscapeDataString(start.ToString("O"))}" +
+            $"&plannedEnd={Uri.EscapeDataString(start.AddHours(5).ToString("O"))}");
+
+        Assert.Equal(start.ToUnixTimeSeconds(), body.GetProperty("plannedStart").GetDateTimeOffset().ToUnixTimeSeconds());
+        var vehicle = body.GetProperty("vehicles").EnumerateArray().Single(v => v.GetProperty("vehicleId").GetGuid() == other.Vehicle.Id);
+        Assert.True(vehicle.GetProperty("available").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ChangeCandidates_WorkForADraft()
+    {
+        var order = await TripsTestHelpers.CreateOrderAsync(factory);
+        using var client = Coordinator();
+        var draft = await ReadJsonAsync(await client.PostAsJsonAsync("/api/trips", new { orderNumber = order.OrderNumber }), HttpStatusCode.Created);
+
+        var body = await GetJsonAsync(client, $"/api/trips/{draft.GetProperty("tripNumber").GetString()}/candidates");
+
+        Assert.Equal(order.OrderNumber, body.GetProperty("orderNumber").GetString());
+        Assert.NotEmpty(body.GetProperty("vehicles").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task ChangeCandidates_AreRefused_AfterTheDriverStarted_ForAnUnknownTrip_AndForHalfAWindow()
+    {
+        var team = await TeamAsync();
+        var (_, tripNumber) = await CreateAssignedAsync(team);
+        await DriveAsync(tripNumber, team.Driver);
+        using var client = Coordinator();
+
+        using var started = await client.GetAsync($"/api/trips/{tripNumber}/candidates");
+        using var unknown = await client.GetAsync("/api/trips/TRP-0000001/candidates");
+        using var half = await client.GetAsync(
+            $"/api/trips/{tripNumber}/candidates?plannedStart={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"))}");
+
+        await AssertProblemAsync(started, HttpStatusCode.Conflict, "trips.invalid_transition");
+        await AssertProblemAsync(unknown, HttpStatusCode.NotFound, "trips.not_found");
+        await AssertProblemAsync(half, HttpStatusCode.BadRequest, "validation_failed");
+    }
+
     // ── Cancel ────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -440,9 +516,10 @@ public sealed class TripManagementApiTests(AuthApiFactory factory)
         using var assign = await client.PutAsJsonAsync("/api/trips/TRP-1/assignment",
             new { vehicleId = Guid.NewGuid(), driverUserId = Guid.NewGuid(), mechanicUserId = Guid.NewGuid() });
         using var cancel = await client.PostAsJsonAsync("/api/trips/TRP-1/cancel", new { reason = "x" });
+        using var candidates = await client.GetAsync("/api/trips/TRP-1/candidates");
         using var complete = await client.PostAsJsonAsync("/api/trips/TRP-1/mark-completed", new { endOdometerKm = 1, reason = "x" });
 
-        Assert.All([list, attention, details, assign, cancel, complete], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        Assert.All([list, attention, details, assign, cancel, candidates, complete], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────────────

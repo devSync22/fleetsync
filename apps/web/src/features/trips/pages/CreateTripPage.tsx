@@ -4,26 +4,21 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { Breadcrumbs } from '@/components/shared/Breadcrumbs'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { FilterSelect } from '@/components/shared/FilterSelect'
-import { InitialsAvatar } from '@/components/shared/InitialsAvatar'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { StatusBadge } from '@/components/shared/StatusBadge'
 import { TableSkeleton } from '@/components/shared/TableSkeleton'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAction } from '@/hooks/useAction'
-import { ChoiceCard } from '../components/ChoiceCard'
+import { CandidateChoices, type CandidateSelection } from '../components/CandidateChoices'
 import { ChooseOrderDialog } from '../components/ChooseOrderDialog'
 import { OrderSummaryStrip } from '../components/OrderSummaryStrip'
 import { TripSummaryCard } from '../components/TripSummaryCard'
 import { useReadyOrders } from '../hooks/useReadyOrders'
 import { useTripCandidates } from '../hooks/useTripCandidates'
 import { createTrip } from '../services/tripCreationApi'
-import type { DriverCandidate, MechanicCandidate, ReadyOrder, TripCandidates, VehicleCandidate } from '../types'
+import type { ReadyOrder, TripCandidates } from '../types'
 
 const TRIPS_PATH = '/coordinator/trips'
-
-type Show = 'free' | 'all'
 
 function RetryBanner({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
   return (
@@ -142,33 +137,11 @@ function CreateTripContent({ order, header }: { order: ReadyOrder; header: React
   )
 }
 
-function countLabel(free: number, total: number, noun: string, show: Show) {
-  return show === 'free' ? `${free} of ${total} ${noun} are free for this trip` : `${total} ${noun} · ${free} free for this trip`
-}
-
-const showOptions = (noun: string) => [
-  { id: 'free' as const, label: `Free ${noun}` },
-  { id: 'all' as const, label: `All ${noun}` },
-]
-
-function Reason({ text }: { text: string | null }) {
-  return text ? <span className="text-xs text-muted-foreground">{text}</span> : null
-}
-
 function CreateTripForm({ order, candidates }: { order: ReadyOrder; candidates: TripCandidates }) {
   const navigate = useNavigate()
-  const [vehicleShow, setVehicleShow] = useState<Show>('free')
-  const [driverShow, setDriverShow] = useState<Show>('free')
-  const [mechanicShow, setMechanicShow] = useState<Show>('free')
-  const [vehicleId, setVehicleId] = useState<string | null>(null)
-  const [driverUserId, setDriverUserId] = useState<string | null>(null)
-  const [mechanicUserId, setMechanicUserId] = useState<string | null>(null)
+  const [selection, setSelection] = useState<CandidateSelection>({ vehicleId: null, driverUserId: null, mechanicUserId: null })
   const { run, pending, error } = useAction(createTrip)
-
-  const free = <T extends { available: boolean }>(rows: T[], show: Show) => (show === 'all' ? rows : rows.filter((r) => r.available))
-  const freeVehicles = candidates.vehicles.filter((v) => v.available).length
-  const freeDrivers = candidates.drivers.filter((d) => d.available).length
-  const freeMechanics = candidates.mechanics.filter((m) => m.available).length
+  const { vehicleId, driverUserId, mechanicUserId } = selection
 
   const vehicle = candidates.vehicles.find((v) => v.id === vehicleId) ?? null
   const driver = candidates.drivers.find((d) => d.id === driverUserId) ?? null
@@ -183,105 +156,11 @@ function CreateTripForm({ order, candidates }: { order: ReadyOrder; candidates: 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-5">
-        <ChoiceCard<VehicleCandidate>
-          title="1. Choose a vehicle"
-          subtitle={`${countLabel(freeVehicles, candidates.vehicles.length, 'vehicles', vehicleShow)} · needs ${order.vehicleTypeLabel}`}
-          filter={<FilterSelect label="Filter vehicles" value={vehicleShow} onChange={setVehicleShow} options={showOptions('vehicles')} />}
-          name="vehicle"
-          mainHeader="Vehicle"
-          renderMain={(v) => (
-            <div className="flex flex-col gap-px">
-              <span className="font-mono text-sm font-medium">{v.plate}</span>
-              <span className="text-xs text-muted-foreground">{v.model}</span>
-              <Reason text={v.reason} />
-            </div>
-          )}
-          columns={[
-            { header: 'Capacity', width: 'w-16', render: (v) => <span className="font-mono text-sm">{v.capacityTonnes} t</span> },
-            { header: 'Home base', width: 'w-[120px]', render: (v) => v.homeBase },
-            {
-              header: 'Odometer',
-              width: 'w-24',
-              render: (v) => <span className="font-mono text-muted-foreground">{v.odometerKm.toLocaleString('en-LK')} km</span>,
-            },
-            { header: 'Status', width: 'w-[110px]', render: (v) => <StatusBadge status={v.status} /> },
-          ]}
-          rows={free(candidates.vehicles, vehicleShow)}
-          getKey={(v) => v.id}
-          isDisabled={(v) => !v.available}
-          selected={vehicleId}
-          onSelect={setVehicleId}
-          footnote="Vehicles booked in this window (including the turnaround time), in maintenance or too small are greyed out."
-          emptyText="No vehicle is free for this trip window. Show all vehicles to see why."
-        />
-
-        <ChoiceCard<DriverCandidate>
-          title="2. Choose a driver"
-          subtitle={countLabel(freeDrivers, candidates.drivers.length, 'drivers', driverShow)}
-          filter={<FilterSelect label="Filter drivers" value={driverShow} onChange={setDriverShow} options={showOptions('drivers')} />}
-          name="driver"
-          mainHeader="Driver"
-          renderMain={(d) => (
-            <div className="flex items-center gap-2.5">
-              <InitialsAvatar initials={d.initials} size={32} tone="surface" />
-              <div className="flex flex-col gap-px">
-                <span className="text-sm font-medium">{d.name}</span>
-                {d.reason ? <Reason text={d.reason} /> : d.phone && <span className="text-xs text-muted-foreground">{d.phone}</span>}
-              </div>
-            </div>
-          )}
-          columns={[
-            { header: 'Licence', width: 'w-20', render: (d) => d.licence },
-            { header: 'Last trip ended', width: 'w-[120px]', render: (d) => d.lastTripEnded },
-            {
-              header: 'Trips this week',
-              width: 'w-24',
-              render: (d) => <span className="text-muted-foreground">{d.tripsThisWeek} {d.tripsThisWeek === 1 ? 'trip' : 'trips'}</span>,
-            },
-            { header: 'Status', width: 'w-[110px]', render: (d) => <StatusBadge status={d.status} /> },
-          ]}
-          rows={free(candidates.drivers, driverShow)}
-          getKey={(d) => d.id}
-          isDisabled={(d) => !d.available}
-          selected={driverUserId}
-          onSelect={setDriverUserId}
-          emptyText="No driver with a valid licence for this vehicle type is free in the trip window. Show all drivers to see why."
-        />
-
-        <ChoiceCard<MechanicCandidate>
-          title="3. Choose a mechanic"
-          subtitle={`Covers breakdowns and repairs on this route · ${countLabel(freeMechanics, candidates.mechanics.length, 'mechanics', mechanicShow)}`}
-          filter={<FilterSelect label="Filter mechanics" value={mechanicShow} onChange={setMechanicShow} options={showOptions('mechanics')} />}
-          name="mechanic"
-          mainHeader="Mechanic"
-          renderMain={(m) => (
-            <div className="flex items-center gap-2.5">
-              <InitialsAvatar initials={m.initials} size={32} tone="surface" />
-              <div className="flex flex-col gap-px">
-                <span className="text-sm font-medium">{m.name}</span>
-                {m.reason ? <Reason text={m.reason} /> : m.phone && <span className="text-xs text-muted-foreground">{m.phone}</span>}
-              </div>
-            </div>
-          )}
-          columns={[
-            {
-              header: 'Trips in window',
-              width: 'w-28',
-              render: (m) => (
-                <span className="text-muted-foreground">
-                  {m.overlappingTrips} of {m.maxTrips} trips
-                </span>
-              ),
-            },
-            { header: 'Status', width: 'w-[110px]', render: (m) => <StatusBadge status={m.status} /> },
-          ]}
-          rows={free(candidates.mechanics, mechanicShow)}
-          getKey={(m) => m.id}
-          isDisabled={(m) => !m.available}
-          selected={mechanicUserId}
-          onSelect={setMechanicUserId}
-          footnote="A mechanic can cover a limited number of trips at the same time."
-          emptyText="No mechanic is free in the trip window. Show all mechanics to see why."
+        <CandidateChoices
+          candidates={candidates}
+          vehicleTypeLabel={order.vehicleTypeLabel}
+          selection={selection}
+          onChange={setSelection}
         />
       </div>
 

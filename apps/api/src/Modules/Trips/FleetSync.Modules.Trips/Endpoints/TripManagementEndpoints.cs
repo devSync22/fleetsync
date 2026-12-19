@@ -26,6 +26,12 @@ internal static class TripManagementEndpoints
             .WithName("GetTrip")
             .WithSummary("Trip details: order, route, cargo, people, progress, assignment history and activity");
 
+        group.MapGet("/{tripNumber}/candidates", GetCandidatesAsync)
+            .WithName("GetTripChangeCandidates")
+            .WithSummary("Every vehicle, active driver and active mechanic for changing this trip's assignment, checked " +
+                         "against its window (or new times) with the trip itself left out of the overlap check")
+            .WithValidation<TripWindowQuery>();
+
         group.MapPut("/{tripNumber}/assignment", AssignAsync)
             .WithName("AssignTrip")
             .WithSummary("Assign a draft (the order becomes trip-scheduled) or reassign before the driver starts (reason required)")
@@ -54,6 +60,14 @@ internal static class TripManagementEndpoints
         string tripNumber, TripQueryService trips, CancellationToken cancellationToken)
     {
         var result = await trips.GetDetailAsync(tripNumber, cancellationToken);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error.ToProblem();
+    }
+
+    private static async Task<Results<Ok<TripCandidatesResponse>, ProblemHttpResult>> GetCandidatesAsync(
+        string tripNumber, [AsParameters] TripWindowQuery query, TripCreationService trips,
+        CancellationToken cancellationToken)
+    {
+        var result = await trips.GetCandidatesForTripAsync(tripNumber, query, cancellationToken);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error.ToProblem();
     }
 

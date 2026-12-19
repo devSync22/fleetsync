@@ -23,6 +23,9 @@ internal sealed record CreateTripRequest(
 /// <summary>GET /api/trips/candidates query. Leave out the times to use the order's window.</summary>
 internal sealed record TripCandidatesQuery(string? OrderNumber, DateTimeOffset? PlannedStart, DateTimeOffset? PlannedEnd);
 
+/// <summary>GET /api/trips/{tripNumber}/candidates query. Leave out the times to use the trip's current window.</summary>
+internal sealed record TripWindowQuery(DateTimeOffset? PlannedStart, DateTimeOffset? PlannedEnd);
+
 internal static class TripWindowRules
 {
     /// <summary>Longest window a coordinator may plan; longer is almost certainly a typo in the date.</summary>
@@ -71,6 +74,23 @@ internal sealed class TripCandidatesQueryValidator : AbstractValidator<TripCandi
     {
         RuleFor(q => q.OrderNumber).NotEmpty().MaximumLength(30);
 
+        RuleFor(q => q.PlannedEnd)
+            .NotNull().When(q => q.PlannedStart is not null).WithMessage("Give both the start and the end, or neither.");
+        RuleFor(q => q.PlannedStart)
+            .NotNull().When(q => q.PlannedEnd is not null).WithMessage("Give both the start and the end, or neither.");
+        RuleFor(q => q.PlannedEnd)
+            .Must((q, end) => end > q.PlannedStart).When(q => q.PlannedStart is not null && q.PlannedEnd is not null)
+            .WithMessage("The trip must end after it starts.")
+            .Must((q, end) => end - q.PlannedStart <= TripWindowRules.MaxLength)
+            .When(q => q.PlannedStart is not null && q.PlannedEnd is not null)
+            .WithMessage("A trip can't be planned for longer than 7 days.");
+    }
+}
+
+internal sealed class TripWindowQueryValidator : AbstractValidator<TripWindowQuery>
+{
+    public TripWindowQueryValidator()
+    {
         RuleFor(q => q.PlannedEnd)
             .NotNull().When(q => q.PlannedStart is not null).WithMessage("Give both the start and the end, or neither.");
         RuleFor(q => q.PlannedStart)

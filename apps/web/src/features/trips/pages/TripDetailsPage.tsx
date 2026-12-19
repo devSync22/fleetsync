@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SearchX } from 'lucide-react'
-import { Link, Navigate, useMatch, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useMatch, useNavigate, useParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { InfoNote } from '@/components/shared/InfoNote'
@@ -20,6 +20,7 @@ import { TripActivityCard } from '../components/TripActivityCard'
 import { TripNotesCard } from '../components/TripNotesCard'
 import { useTripDetail } from '../hooks/useTripDetail'
 import type { TripDetail } from '../types'
+import type { AssignmentSavedState } from './ChangeAssignmentPage'
 
 function cancelNote(trip: TripDetail) {
   if (trip.status !== 'in-progress') return null
@@ -37,6 +38,7 @@ export function TripDetailsPage() {
   const navigate = useNavigate()
   const cancelling = useMatch('/coordinator/trips/:tripId/cancel') !== null
   const { state, retry, reload } = useTripDetail(tripId)
+  const saved = (useLocation().state as Partial<AssignmentSavedState> | null)?.assignmentSaved
   const [completing, setCompleting] = useState(false)
   const [justCompleted, setJustCompleted] = useState(false)
   const detailsPath = `/coordinator/trips/${tripId}`
@@ -137,6 +139,17 @@ export function TripDetailsPage() {
         </div>
       </div>
 
+      {saved && (
+        <Banner
+          tone="success"
+          title={saved === 'assigned' ? 'Trip assigned' : 'Assignment saved'}
+          message={
+            saved === 'assigned'
+              ? 'The driver, the mechanic and the customer have been notified.'
+              : 'The driver and mechanic on the trip, and anyone taken off it, have been notified.'
+          }
+        />
+      )}
       {justCompleted && trip.status === 'completed' && (
         <Banner tone="success" title="Trip completed" message="The driver has been notified, and the order is now Completed." />
       )}

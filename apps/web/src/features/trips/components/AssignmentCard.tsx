@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Truck } from 'lucide-react'
+import { Link } from 'react-router'
 import { InfoNote } from '@/components/shared/InfoNote'
 import { InitialsAvatar } from '@/components/shared/InitialsAvatar'
 import { SectionCard } from '@/components/shared/SectionCard'
@@ -12,10 +13,11 @@ type RowProps = {
   title: string | null
   subtitle: string
   mono?: boolean
-  canChange: boolean
+  /** Link to Change assignment, or null when the trip can't be changed any more. */
+  changeTo: string | null
 }
 
-function AssignmentRow({ media, title, subtitle, mono, canChange }: RowProps) {
+function AssignmentRow({ media, title, subtitle, mono, changeTo }: RowProps) {
   return (
     <li className="flex items-center gap-3 border-b px-5 py-3">
       {media}
@@ -27,10 +29,9 @@ function AssignmentRow({ media, title, subtitle, mono, canChange }: RowProps) {
         )}
         <p className="text-xs text-muted-foreground">{subtitle}</p>
       </div>
-      {canChange && title && (
-        // TODO: open the change-assignment flow once it is designed
-        <Button type="button" variant="outline" size="sm">
-          Change
+      {changeTo && title && (
+        <Button asChild variant="outline" size="sm">
+          <Link to={changeTo}>Change</Link>
         </Button>
       )}
     </li>
@@ -39,13 +40,25 @@ function AssignmentRow({ media, title, subtitle, mono, canChange }: RowProps) {
 
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ')
 
-/** Vehicle, driver and mechanic on the trip, each changeable while the trip is still running. */
+/** Vehicle, driver and mechanic on the trip, each changeable until the driver starts (a draft gets "Assign"). */
 export function AssignmentCard({ trip }: { trip: TripDetail }) {
-  const canChange = trip.status === 'assigned' || trip.status === 'in-progress'
+  const changeTo = trip.canChange ? `/coordinator/trips/${trip.tripId}/assignment` : null
+  const isDraft = trip.status === 'draft'
   return (
     <SectionCard
       title="Assignment"
-      subtitle="Change the vehicle, driver or mechanic if something goes wrong on the trip"
+      subtitle={
+        trip.canChange
+          ? 'Change the vehicle, driver or mechanic, or move the times, until the driver starts the trip'
+          : 'The team can’t be changed once the driver has started the trip'
+      }
+      action={
+        changeTo && isDraft ? (
+          <Button asChild size="sm">
+            <Link to={changeTo}>Assign</Link>
+          </Button>
+        ) : undefined
+      }
     >
       <ul>
         <AssignmentRow
@@ -57,22 +70,22 @@ export function AssignmentCard({ trip }: { trip: TripDetail }) {
           title={trip.vehicle?.plate ?? null}
           subtitle={join('Vehicle', trip.vehicle?.description)}
           mono
-          canChange={canChange}
+          changeTo={changeTo}
         />
         <AssignmentRow
           media={<InitialsAvatar initials={trip.driver?.initials ?? '—'} />}
           title={trip.driver?.name ?? null}
           subtitle={join('Driver', trip.driver?.code, trip.driver?.licence)}
-          canChange={canChange}
+          changeTo={changeTo}
         />
         <AssignmentRow
           media={<InitialsAvatar initials={trip.mechanic?.initials ?? '—'} />}
           title={trip.mechanic?.name ?? null}
           subtitle={join('Mechanic', trip.mechanic?.code, trip.mechanic?.workshop)}
-          canChange={canChange}
+          changeTo={changeTo}
         />
       </ul>
-      <InfoNote className="px-5 py-3">Only free vehicles and staff are offered. The new person gets a push notification.</InfoNote>
+      <InfoNote className="px-5 py-3">Only free vehicles and staff are offered. Anyone added or removed gets a notification.</InfoNote>
     </SectionCard>
   )
 }
