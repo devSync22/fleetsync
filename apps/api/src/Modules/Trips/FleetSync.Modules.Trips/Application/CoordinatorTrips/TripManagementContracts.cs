@@ -41,6 +41,9 @@ internal sealed record AssignTripRequest(
 /// <summary>POST /api/trips/{tripNumber}/cancel (use case Provide Cancellation Reason).</summary>
 internal sealed record CancelTripRequest(string Reason);
 
+/// <summary>The coordinator closes the trip for the driver (KAN-294): the ending odometer and why the driver couldn't.</summary>
+internal sealed record MarkTripCompletedRequest(int? EndOdometerKm, string Reason);
+
 internal sealed class TripListQueryValidator : AbstractValidator<TripListQuery>
 {
     public TripListQueryValidator()
@@ -82,6 +85,17 @@ internal sealed class CancelTripRequestValidator : AbstractValidator<CancelTripR
     public CancelTripRequestValidator()
     {
         RuleFor(r => r.Reason).NotEmpty().WithMessage("Give a reason for the cancellation.")
+            .MaximumLength(TripWindowRules.NoteMaxLength);
+    }
+}
+
+internal sealed class MarkTripCompletedRequestValidator : AbstractValidator<MarkTripCompletedRequest>
+{
+    public MarkTripCompletedRequestValidator()
+    {
+        RuleFor(r => r.EndOdometerKm).NotNull().WithMessage("Enter the ending odometer reading.")
+            .GreaterThan(0).WithMessage("The odometer reading must be more than 0 km.");
+        RuleFor(r => r.Reason).NotEmpty().WithMessage("Say why the driver couldn't complete the trip.")
             .MaximumLength(TripWindowRules.NoteMaxLength);
     }
 }
@@ -179,6 +193,9 @@ internal sealed record TripProgressResponse(
 
 internal sealed record TripCancellationInfo(DateTimeOffset CancelledAt, TripPersonRef CancelledBy, string Reason);
 
+/// <summary>Set only when the coordinator closed the trip for the driver (KAN-294).</summary>
+internal sealed record TripMarkedCompletedInfo(DateTimeOffset CompletedAt, TripPersonRef MarkedBy, string Reason);
+
 /// <summary>One assignment in the history (DI-08). <see cref="EndedAt"/> is null for the current one.</summary>
 internal sealed record TripAssignmentResponse(
     TripVehicleRef Vehicle,
@@ -215,8 +232,10 @@ internal sealed record TripDetailResponse(
     DateTimeOffset CreatedAt,
     TripProgressResponse Progress,
     TripCancellationInfo? Cancellation,
+    TripMarkedCompletedInfo? MarkedCompleted,
     bool CanBeChanged,
     bool CanBeCancelled,
+    bool CanBeMarkedCompleted,
     IReadOnlyList<TripAssignmentResponse> Assignments,
     IReadOnlyList<TripActivityResponse> Activity);
 

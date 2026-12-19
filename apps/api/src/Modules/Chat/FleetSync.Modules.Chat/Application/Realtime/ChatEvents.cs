@@ -1,5 +1,5 @@
 using FleetSync.Modules.Chat.Application.Messages;
-using FleetSync.Modules.Chat.Application.Participants;
+using FleetSync.Modules.Chat.Domain;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 
@@ -23,13 +23,16 @@ internal sealed partial class ChatEvents(IHubContext<ChatHub> hub, ILogger<ChatE
     /// <summary>To the author of the messages the reader has just seen.</summary>
     public Task MessagesSeenAsync(Guid authorId, MessagesSeenEvent seen) => PushAsync(authorId, ChatHub.MessagesSeen, seen);
 
-    /// <summary>To everyone now in the room: its status or members changed (plan §5); clients reload the participants.</summary>
-    public async Task RoomUpdatedAsync(ChatOrder order)
+    /// <summary>
+    /// The room's status or members changed (plan §5); clients reload the room list and participants. Sent to everyone
+    /// in the room and to anyone just taken off it, whose reload then drops the room.
+    /// </summary>
+    public async Task RoomUpdatedAsync(string orderNumber, string orderStatus, string? tripStatus, IReadOnlyList<Guid> userIds)
     {
-        var updated = new RoomUpdatedEvent(order.OrderNumber, order.OrderStatus, order.TripStatus, order.IsReadOnly);
-        foreach (var member in order.Members)
+        var updated = new RoomUpdatedEvent(orderNumber, orderStatus, tripStatus, ChatRules.IsReadOnly(orderStatus, tripStatus));
+        foreach (var userId in userIds)
         {
-            await PushAsync(member.UserId, ChatHub.RoomUpdated, updated);
+            await PushAsync(userId, ChatHub.RoomUpdated, updated);
         }
     }
 

@@ -43,6 +43,15 @@ Schema **`chat`** (not Supabase-reserved). Tables PascalCase. Error codes `chat.
 | Coordinator | the order's `ReviewedByUserId` | Once a coordinator has reviewed the order |
 | Driver, mechanic | the trip's current assignment | Once a trip exists and they are assigned |
 
+**Where rooms come from today (DI-45, KAN-342):** no Orders or Trips contract can be asked who is on an order, so Chat
+keeps its own `chat."ChatRooms"` row per order. Trip events fill it (`TripAssigned`, `TripUpdated`: coordinator, driver,
+mechanic, trip `assigned`; `TripStarted`, `CargoPickedUp`, `TripDelivered`: `in-progress`; `TripCompleted`: `completed`;
+`TripCancelled`: `cancelled`), with the customer, company and order status read from `IOrdersForTrips.GetOrderFactsAsync`
+and names and phones from `IStaffDirectory.FindUsersAsync`. So a room exists from the trip's first event, not from order
+placement; a trip assigned before Chat listened gets its room at its next step, without a coordinator until it is
+reassigned. The room's `route` is empty and the driver's `detail` is just "Driver" until a contract gives the cities and
+plate. Mechanics are included: the trip events carry them.
+
 **Before a coordinator is assigned** the room is listed for the customer but has no participants, and sending returns
 `chat.no_coordinator` (409) — to confirm with Thamod. If a driver or mechanic is reassigned, the person removed loses
 access to the room (404); their messages stay for the others.
@@ -89,9 +98,8 @@ All routes require one of the roles `coordinator`, `customer`, `driver`, `mechan
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/messages` | `SendChatMessageRequest { clientMessageId, text }` | 201 `ChatMessageResponse` (200 with the stored message when `clientMessageId` was already used) |
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/seen` | — | 204. Marks the participant's messages to the user as seen |
 
-**Draft, only with `Drafts:Enabled`:** `POST /api/chat/dev/join` puts the signed-in seeded account (`…@fleetsync.local`; real accounts get 403) on three sample orders
-(`ORD-DEV-1001` open, `ORD-DEV-1002` completed, `ORD-DEV-1003` without a coordinator), because the participant resolver
-is in memory until the Orders and Trips contracts exist. Call it once per account after each API restart.
+Rooms are real orders only. The development sample rooms (`POST /api/chat/dev/join`, `ORD-DEV-100x`) were removed with
+the real participant resolver (KAN-342).
 
 Lists: `pageSize` default 20, max 100. Sending is rate-limited per user (proposed 30 messages a minute).
 
@@ -142,8 +150,8 @@ plan): title "New message from <sender>", body the text cut to 100 characters, d
 (the sender). Only for a newly stored message, never for a `clientMessageId` retry; a failure is logged and never fails
 the send. The mobile app skips showing it while that thread is on screen.
 
-`RoomUpdated` is sent after the room's status or members are saved. Until the real resolver exists that is the
-in-memory resolver's save (the dev join, and with `Drafts:Enabled` `POST /api/chat/dev/rooms/{orderNumber}/status`).
+`RoomUpdated` is sent after the room's status or members are saved: when a trip event (§7) changes the room. A person
+taken off the trip (reassignment) gets it too; their reload then drops the room.
 
 ## 6. Errors
 
@@ -197,5 +205,5 @@ Part 1 is the REST API with an in-memory participant resolver. Still to do:
 | SignalR hub (`/api/chat/hub`, §5) | Part 2 |
 | Rate limit on sending (30 messages a minute per user, §4) | Proposed only; added with the hub |
 | Event messages from trip and issue events (§3) | Needs the Trips and Maintenance events |
-| Real `IChatParticipantResolver` from the Orders, Trips and Auth contracts (§7) | Those contracts don't exist yet; the in-memory one is swapped out without changing chat code |
+| Read rooms from Orders/Trips contracts instead of the `ChatRooms` copy (§2, DI-45) | The read contracts don't exist yet; the copy from trip events is in place (KAN-342) |
 | The shared "chat user" policy (§10 #4) | Owned by Auth; the module has its own policy until then |

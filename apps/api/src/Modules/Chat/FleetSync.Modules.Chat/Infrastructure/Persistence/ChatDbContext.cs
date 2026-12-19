@@ -15,9 +15,30 @@ internal sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : D
 
     public DbSet<ChatMessage> Messages => Set<ChatMessage>();
 
+    public DbSet<ChatRoom> Rooms => Set<ChatRoom>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema(Schema);
+
+        builder.Entity<ChatRoom>(r =>
+        {
+            r.ToTable("ChatRooms");
+            r.HasKey(x => x.OrderId);
+            r.Property(x => x.OrderId).ValueGeneratedNever();
+            r.Property(x => x.OrderNumber).HasMaxLength(30).IsRequired();
+            r.Property(x => x.TripNumber).HasMaxLength(30).IsRequired();
+            r.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
+            r.Property(x => x.OrderStatus).HasMaxLength(30).IsRequired();
+            r.Property(x => x.TripStatus).HasMaxLength(30).IsRequired();
+
+            r.HasIndex(x => x.OrderNumber).IsUnique();
+            // "My rooms" looks the user up in any of the four roles.
+            r.HasIndex(x => x.CustomerUserId);
+            r.HasIndex(x => x.CoordinatorUserId);
+            r.HasIndex(x => x.DriverUserId);
+            r.HasIndex(x => x.MechanicUserId);
+        });
 
         builder.Entity<ChatConversation>(c =>
         {

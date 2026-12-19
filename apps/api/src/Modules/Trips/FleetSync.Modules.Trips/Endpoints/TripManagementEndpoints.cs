@@ -41,6 +41,11 @@ internal static class TripManagementEndpoints
             .WithName("CancelTrip")
             .WithSummary("Cancel the trip and its order; refused once the cargo is picked up. A paid order awaits a full refund")
             .WithValidation<CancelTripRequest>();
+
+        group.MapPost("/{tripNumber}/mark-completed", MarkCompletedAsync)
+            .WithName("MarkTripCompleted")
+            .WithSummary("Complete the trip for the driver (after the proof of delivery) with the ending odometer and a reason")
+            .WithValidation<MarkTripCompletedRequest>();
     }
 
     private static async Task<Ok<TripListResponse>> ListAsync(
@@ -79,6 +84,14 @@ internal static class TripManagementEndpoints
         CancellationToken cancellationToken)
     {
         var result = await trips.CancelAsync(tripNumber, request, user.GetUserId(), cancellationToken);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error.ToProblem();
+    }
+
+    private static async Task<Results<Ok<TripDetailResponse>, ProblemHttpResult>> MarkCompletedAsync(
+        string tripNumber, MarkTripCompletedRequest request, ClaimsPrincipal user, TripCompletionService trips,
+        CancellationToken cancellationToken)
+    {
+        var result = await trips.MarkCompletedAsync(tripNumber, request, user.GetUserId(), cancellationToken);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.Error.ToProblem();
     }
 }

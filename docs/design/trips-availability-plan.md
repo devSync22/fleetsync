@@ -102,7 +102,8 @@ Minimal APIs, `Result<T>` with `trips.*` / `fleet.*` error codes, FluentValidati
 | `PlannedStart`, `PlannedEnd` (DI-07) | The window used for availability (§5) |
 | Current assignment | `VehicleId?`, `DriverUserId?`, `MechanicUserId?` — empty while `draft` (EER 0..1) |
 | `CreatedByUserId`, `CoordinatorNote?` | The note is shown to the driver (driver plan `coordinatorNote`) |
-| Driver progress | `StartedAt`, `StartOdometerKm`, `CargoPickedUpAt` + pickup fields (DI-35), `DeliveredAt`, `CompletedAt`, `EndOdometerKm` — written only by the driver endpoints |
+| Driver progress | `StartedAt`, `StartOdometerKm`, `CargoPickedUpAt` + pickup fields (DI-35), `DeliveredAt`, `CompletedAt`, `EndOdometerKm` — written by the driver endpoints; `CompletedAt` and `EndOdometerKm` also by *Mark completed* (§7.1) |
+| Completion | `CompletedByUserId` (the driver, or the coordinator for them), `CompletionReason?` (only when the coordinator marked it completed) |
 | Cancellation | `CancelledAt`, `CancelledByUserId`, `CancellationReason` |
 | `Version` | `xmin`: a coordinator cancelling while the driver picks up — exactly one wins (driver plan §5) |
 
@@ -160,7 +161,7 @@ change run in **one database transaction** (both contexts share the connection),
 | `GetTripReadyOrdersAsync()` / `GetTripReadyOrderAsync(orderNumber)` | Create trip screen | — (accepted + paid, no active trip) |
 | `MarkTripScheduledAsync(orderId, tripId, tripNumber, coordinatorUserId)` | Trip created **with** an assignment | `trip-scheduled` |
 | `MarkInProgressAsync(orderId, driverUserId)` | Driver **starts** the trip | `in-progress` |
-| `MarkCompletedAsync(orderId, driverUserId)` | Driver completes the trip | `completed` |
+| `MarkCompletedAsync(orderId, actorUserId)` | Driver completes the trip, or the coordinator marks it completed (§7.1) | `completed` |
 | `MarkCancelledAsync(orderId, reason, userId)` | Coordinator cancels the trip | `cancelled` |
 
 **Refund — deferred.** The rule stays as decided (DI-06): cancelling a trip whose order was paid gets an automatic full
@@ -188,11 +189,27 @@ Shapes follow the web types in `apps/web/src/features/trips/types.ts` and `avail
 | GET | `/api/trips/{tripNumber}/candidates?plannedStart=&plannedEnd=` | Change assignment → the same lists for a draft or assigned trip, in its own window or new times; the trip's own booking doesn't count as a clash. Refused (409) once the driver has started |
 | PUT | `/api/trips/{tripNumber}/assignment` | *Manage Trip*: assign a draft or reassign before start, with `reason` (writes `TripAssignment`) |
 | POST | `/api/trips/{tripNumber}/cancel` | *Cancel Trip*: `{ reason }` (required). Allowed while `draft`, `assigned`, or `in-progress` **before cargo pickup** (DI-06) |
+| POST | `/api/trips/{tripNumber}/mark-completed` | *Mark completed* (§7.1): `{ endOdometerKm, reason }` → the updated trip details |
 | GET | `/api/availability/day?date=` | Availability page — vehicles with trip bookings, drivers, mechanics |
 
 A trip leaves `draft` only with a vehicle, a driver **and a mechanic** (DI-09). On create / reassign / cancel, Trips sends
 through `INotificationSender`: `TripAssigned`, `TripUpdated` or `TripCancelled` to the driver and mechanic (push + in-app),
 and the trip detail email to the customer. A notification failure never undoes the trip.
+
+### 7.1 Mark completed (KAN-294, decided 2026-12-17)
+
+Completing a trip is the driver's step (*Complete Trip*). When the driver can't (e.g. their phone died after the
+delivery), the coordinator can close the trip for them from Trip details. This is **not on the use case diagram**;
+Thamod decided to add it, so the diagram should get it as an extension of *Manage Trip*.
+
+- **Same rules as the driver:** only `in-progress` **after the proof of delivery** (`trips.pod_required` before it); the
+  ending odometer must be above the start (`trips.odometer_not_above_start`) and within `Trips:MaxOdometerJumpKm`
+  (`trips.odometer_jump_too_large`). A **reason** is required.
+- One transaction, like the driver's step: the trip (`CompletedByUserId` = the coordinator, `CompletionReason`), the
+  Fleet odometer reading (`trip-end`, recorded by the coordinator) and the order (`completed`).
+- After the commit: an in-app + push notification to the driver with the reason, and `TripCompleted` is published as
+  for the driver's step. The Trips page's "driver updates" list leaves it out (it isn't the driver's update).
+- `GET /api/trips/{tripNumber}` adds `canBeMarkedCompleted` and `markedCompleted { completedAt, markedBy, reason }`.
 
 **Errors** (`trips.*`): `trips.not_found`, `trips.order_not_ready` (not paid, or already has an active trip),
 `trips.vehicle_unavailable`, `trips.driver_unavailable`, `trips.mechanic_unavailable`, `trips.licence_not_valid`,

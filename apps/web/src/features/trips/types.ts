@@ -105,6 +105,10 @@ export interface TripDetail {
   canCancel: boolean
   /** From the API: draft, or assigned before the driver starts. Opens Change assignment. */
   canChange: boolean
+  /** From the API: in progress and the driver sent the proof of delivery (KAN-294). */
+  canMarkCompleted: boolean
+  /** Set when the coordinator completed the trip for the driver. */
+  markedCompleted: { by: string; reason: string } | null
   lifecycle: LifecycleStep[]
   activity: TripActivity[]
 }

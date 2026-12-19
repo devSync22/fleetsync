@@ -409,6 +409,95 @@ public sealed class TripManagementApiTests(AuthApiFactory factory)
         await AssertProblemAsync(response, HttpStatusCode.BadRequest, "validation_failed");
     }
 
+    // ── Mark completed (KAN-294) ──────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task MarkCompleted_AfterTheProofOfDelivery_ClosesTripAndOrder_AndTellsTheDriver()
+    {
+        var team = await TeamAsync();
+        var (order, tripNumber) = await CreateAssignedAsync(team);
+        await DriveAsync(tripNumber, team.Driver, deliver: true, startOrder: order.Id);
+        using var client = Coordinator();
+
+        var before = await GetJsonAsync(client, $"/api/trips/{tripNumber}");
+        Assert.True(before.GetProperty("canBeMarkedCompleted").GetBoolean());
+
+        using var response = await client.PostAsJsonAsync($"/api/trips/{tripNumber}/mark-completed",
+            new { endOdometerKm = 50_196, reason = "  Driver's phone died after the delivery  " });
+
+        var body = await ReadJsonAsync(response, HttpStatusCode.OK);
+        Assert.Equal("completed", body.GetProperty("status").GetString());
+        Assert.Equal(50_196, body.GetProperty("progress").GetProperty("endOdometerKm").GetInt32());
+        Assert.False(body.GetProperty("canBeMarkedCompleted").GetBoolean());
+        var marked = body.GetProperty("markedCompleted");
+        Assert.Equal("Driver's phone died after the delivery", marked.GetProperty("reason").GetString());
+        var completed = Assert.Single(body.GetProperty("activity").EnumerateArray(),
+            e => e.GetProperty("type").GetString() == "completed");
+        Assert.Equal("50196 km", completed.GetProperty("detail").GetString());
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var savedOrder = await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Orders.AsNoTracking()
+            .SingleAsync(o => o.Id == order.Id);
+        Assert.Equal(OrderStatus.Completed, savedOrder.Status);
+        var vehicle = await scope.ServiceProvider.GetRequiredService<FleetDbContext>().Vehicles.AsNoTracking()
+            .SingleAsync(v => v.Id == team.Vehicle.Id);
+        Assert.Equal(50_196, vehicle.CurrentOdometerKm);
+        Assert.True(await HasNotificationAsync(team.Driver, $"Trip completed · {tripNumber}"));
+
+        // Not a driver update: the dashboard's "driver updates" list only shows what drivers did.
+        var attention = await GetJsonAsync(client, "/api/trips/attention");
+        Assert.DoesNotContain(attention.GetProperty("driverUpdates").EnumerateArray(),
+            u => u.GetProperty("tripNumber").GetString() == tripNumber && u.GetProperty("action").GetString() == "completed");
+
+        using var again = await client.PostAsJsonAsync($"/api/trips/{tripNumber}/mark-completed",
+            new { endOdometerKm = 50_200, reason = "Again" });
+        await AssertProblemAsync(again, HttpStatusCode.Conflict, "trips.invalid_transition");
+    }
+
+    [Fact]
+    public async Task MarkCompleted_BeforeTheProofOfDelivery_IsRefused()
+    {
+        var team = await TeamAsync();
+        var (order, tripNumber) = await CreateAssignedAsync(team);
+        await DriveAsync(tripNumber, team.Driver, pickUp: true, startOrder: order.Id);
+        using var client = Coordinator();
+
+        var details = await GetJsonAsync(client, $"/api/trips/{tripNumber}");
+        Assert.False(details.GetProperty("canBeMarkedCompleted").GetBoolean());
+        using var response = await client.PostAsJsonAsync($"/api/trips/{tripNumber}/mark-completed",
+            new { endOdometerKm = 50_196, reason = "Phone died" });
+
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "trips.pod_required");
+    }
+
+    [Fact]
+    public async Task MarkCompleted_ChecksTheOdometerAndTheReason()
+    {
+        var team = await TeamAsync();
+        var (order, tripNumber) = await CreateAssignedAsync(team);
+        await DriveAsync(tripNumber, team.Driver, deliver: true, startOrder: order.Id);
+        using var client = Coordinator();
+
+        using var notAbove = await client.PostAsJsonAsync($"/api/trips/{tripNumber}/mark-completed",
+            new { endOdometerKm = 50_100, reason = "Phone died" });
+        using var tooFar = await client.PostAsJsonAsync($"/api/trips/{tripNumber}/mark-completed",
+            new { endOdometerKm = 60_000, reason = "Phone died" });
+        using var noReason = await client.PostAsJsonAsync($"/api/trips/{tripNumber}/mark-completed",
+            new { endOdometerKm = 50_196, reason = " " });
+        using var noOdometer = await client.PostAsJsonAsync($"/api/trips/{tripNumber}/mark-completed",
+            new { reason = "Phone died" });
+        using var unknown = await client.PostAsJsonAsync("/api/trips/TRP-NOPE/mark-completed",
+            new { endOdometerKm = 50_196, reason = "Phone died" });
+
+        await AssertProblemAsync(notAbove, HttpStatusCode.BadRequest, "trips.odometer_not_above_start");
+        await AssertProblemAsync(tooFar, HttpStatusCode.BadRequest, "trips.odometer_jump_too_large");
+        await AssertProblemAsync(noReason, HttpStatusCode.BadRequest, "validation_failed");
+        await AssertProblemAsync(noOdometer, HttpStatusCode.BadRequest, "validation_failed");
+        await AssertProblemAsync(unknown, HttpStatusCode.NotFound, "trips.not_found");
+        var details = await GetJsonAsync(client, $"/api/trips/{tripNumber}");
+        Assert.Equal("in-progress", details.GetProperty("status").GetString());
+    }
+
     // ── Access ────────────────────────────────────────────────────────────────────────────────
 
     [Theory]
@@ -428,8 +517,9 @@ public sealed class TripManagementApiTests(AuthApiFactory factory)
             new { vehicleId = Guid.NewGuid(), driverUserId = Guid.NewGuid(), mechanicUserId = Guid.NewGuid() });
         using var cancel = await client.PostAsJsonAsync("/api/trips/TRP-1/cancel", new { reason = "x" });
         using var candidates = await client.GetAsync("/api/trips/TRP-1/candidates");
+        using var complete = await client.PostAsJsonAsync("/api/trips/TRP-1/mark-completed", new { endOdometerKm = 1, reason = "x" });
 
-        Assert.All([list, attention, details, assign, cancel, candidates], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        Assert.All([list, attention, details, assign, cancel, candidates, complete], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────────────
@@ -482,8 +572,18 @@ public sealed class TripManagementApiTests(AuthApiFactory factory)
         });
 
     /// <summary>The driver's steps, straight through the domain (the driver endpoints come with the driver plan).</summary>
-    private async Task DriveAsync(string tripNumber, Guid driver, bool pickUp = false, bool deliver = false)
+    /// <remarks><paramref name="startOrder"/> also moves that order to in progress, as the real start step does.</remarks>
+    private async Task DriveAsync(string tripNumber, Guid driver, bool pickUp = false, bool deliver = false, Guid? startOrder = null)
     {
+        if (startOrder is { } orderId)
+        {
+            await using var ordersScope = factory.Services.CreateAsyncScope();
+            var orders = ordersScope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+            var order = await orders.Orders.SingleAsync(o => o.Id == orderId);
+            order.StartTrip(driver, DateTimeOffset.UtcNow);
+            await orders.SaveChangesAsync();
+        }
+
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TripsDbContext>();
         var trip = await db.Trips.SingleAsync(t => t.TripNumber == tripNumber);

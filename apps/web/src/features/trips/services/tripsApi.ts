@@ -160,8 +160,10 @@ export interface ApiTripDetail {
     endOdometerKm: number | null
   }
   cancellation: { cancelledAt: string; cancelledBy: ApiPersonRef; reason: string } | null
+  markedCompleted: { completedAt: string; markedBy: ApiPersonRef; reason: string } | null
   canBeChanged: boolean
   canBeCancelled: boolean
+  canBeMarkedCompleted: boolean
   assignments: ApiAssignment[]
   activity: { type: ApiEventType; occurredAt: string; actorName: string | null; detail: string | null }[]
 }
@@ -319,7 +321,7 @@ function lifecycleOf(trip: ApiTripDetail): LifecycleStep[] {
     label: 'Completed',
     detail:
       progress.endOdometerKm !== null
-        ? `End odometer ${km(progress.endOdometerKm)}`
+        ? joinDot(trip.markedCompleted ? `Marked by ${trip.markedCompleted.markedBy.name}` : null, `End odometer ${km(progress.endOdometerKm)}`)
         : progress.deliveredAt
           ? 'Delivered · waiting for end odometer'
           : 'Waiting for delivery',
@@ -357,7 +359,9 @@ function activityOf(trip: ApiTripDetail): TripActivity[] {
       started: [`${actor} started the trip`, odometer('Start odometer')],
       'picked-up': [`${actor} picked up the cargo`, 'Driver app'],
       delivered: [`${actor} delivered the cargo`, 'Driver app'],
-      completed: [`${actor} completed the trip`, odometer('End odometer')],
+      completed: trip.markedCompleted
+        ? [`${actor} marked the trip completed`, joinDot(odometer('End odometer'), `Reason: ${trip.markedCompleted.reason}`)]
+        : [`${actor} completed the trip`, odometer('End odometer')],
       cancelled: [`${actor} cancelled the trip`, event.detail ? `Reason: ${event.detail}` : ''],
     }
     const [title, detail] = lines[event.type] ?? [`${actor} updated the trip`, event.detail ?? '']
@@ -406,6 +410,8 @@ export function toTripDetail(trip: ApiTripDetail): TripDetail {
     note: trip.note ? { text: trip.note.text, addedBy: `Added by ${trip.note.addedBy}` } : null,
     canCancel: trip.canBeCancelled,
     canChange: trip.canBeChanged,
+    canMarkCompleted: trip.canBeMarkedCompleted,
+    markedCompleted: trip.markedCompleted ? { by: trip.markedCompleted.markedBy.name, reason: trip.markedCompleted.reason } : null,
     lifecycle: lifecycleOf(trip),
     activity: activityOf(trip),
   }
@@ -513,6 +519,17 @@ export async function cancelTrip(tripId: string, reason: string): Promise<TripCa
     reason: reason.trim(),
   })
   return toCancellation(data)
+}
+
+// ---- Mark completed (KAN-294) ------------------------------------------------
+
+/** The coordinator completes the trip for the driver, after the proof of delivery. Returns the updated trip. */
+export async function markTripCompleted(tripId: string, endOdometerKm: number, reason: string): Promise<TripDetail> {
+  const { data } = await apiClient.post<ApiTripDetail>(`/trips/${encodeURIComponent(tripId)}/mark-completed`, {
+    endOdometerKm,
+    reason: reason.trim(),
+  })
+  return toTripDetail(data)
 }
 
 export async function getTripCancellation(tripId: string): Promise<TripCancellation> {
