@@ -517,9 +517,10 @@ internal static class DriverStepErrors
         orderErrorCode ?? OrderErrorCodes.InvalidTransition, StatusCodes.Status409Conflict, "Order can't follow the trip",
         $"{trip.OrderNumber} couldn't be updated with {trip.TripNumber}. Ask the coordinator to check the order.");
 
+    /// <summary>The trip's current status and stage; "tripStatus", because "status" is the problem's HTTP status.</summary>
     private static Dictionary<string, object?> Stage(Trip trip) => new()
     {
-        ["status"] = JsonNamingPolicy.KebabCaseLower.ConvertName(trip.Status.ToString()),
+        ["tripStatus"] = JsonNamingPolicy.KebabCaseLower.ConvertName(trip.Status.ToString()),
         ["stage"] = JsonNamingPolicy.KebabCaseLower.ConvertName(trip.Stage.ToString()),
     };
 }

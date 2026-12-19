@@ -195,7 +195,7 @@ public sealed class ChatApiTests(AuthApiFactory factory)
         var clientMessageId = Guid.NewGuid();
         (await SendAsync(o.Driver, o.Number, o.Coordinator.Id, "Delivered", clientMessageId)).EnsureSuccessStatusCode();
 
-        await SetStatusAsync(factory, o.Number, "completed", "completed");
+        await CompleteTripAsync(factory, o);
 
         await AssertProblemAsync(await SendAsync(o.Driver, o.Number, o.Coordinator.Id), HttpStatusCode.Conflict, "chat.room_closed");
         // A late retry of a message stored before the order closed still gets its message back.
@@ -207,9 +207,10 @@ public sealed class ChatApiTests(AuthApiFactory factory)
     }
 
     [Fact]
-    public async Task Before_a_coordinator_is_assigned_the_customer_sees_the_room_but_cannot_send()
+    public async Task Without_a_coordinator_the_customer_sees_the_room_but_cannot_send()
     {
-        var o = await CreateOrderAsync(factory, orderStatus: "pending-review", tripStatus: null, withCoordinator: false);
+        // A trip assigned before chat listened: TripStarted carries no coordinator (DI-45).
+        var o = await CreateOrderAsync(factory, withCoordinator: false);
 
         var rooms = await GetJsonAsync(o.Customer, "/api/chat/rooms");
         Assert.Equal(o.Number, rooms.GetProperty("items")[0].GetProperty("orderNumber").GetString());
@@ -250,6 +251,46 @@ public sealed class ChatApiTests(AuthApiFactory factory)
         var found = await GetJsonAsync(second.Customer, $"/api/chat/rooms?search={second.Number.ToLowerInvariant()}");
         Assert.Equal(1, found.GetProperty("totalCount").GetInt32());
         Assert.Equal(0, (await GetJsonAsync(second.Customer, "/api/chat/rooms?search=no-such-order")).GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_real_order_with_an_assigned_trip_gets_a_room_with_its_people()
+    {
+        var o = await CreateOrderAsync(factory);
+
+        var room = await GetJsonAsync(o.Coordinator, $"/api/chat/rooms/{o.Number}");
+        Assert.Equal(o.TripNumber, room.GetProperty("tripNumber").GetString());
+        Assert.Equal(o.CompanyName, room.GetProperty("customerName").GetString());
+        Assert.Equal("in-progress", room.GetProperty("orderStatus").GetString());
+        Assert.Equal("in-progress", room.GetProperty("tripStatus").GetString());
+        Assert.False(room.GetProperty("isReadOnly").GetBoolean());
+
+        var people = (await GetJsonAsync(o.Coordinator, $"/api/chat/rooms/{o.Number}/participants")).EnumerateArray()
+            .ToDictionary(p => p.GetProperty("userId").GetGuid());
+        Assert.Equal([o.Customer.Id, o.Driver.Id, o.Mechanic.Id], people.Keys.Order());
+        Assert.Equal(o.Customer.Name, people[o.Customer.Id].GetProperty("name").GetString());
+        Assert.Equal($"Customer · {o.CompanyName}", people[o.Customer.Id].GetProperty("detail").GetString());
+        Assert.Equal(o.Driver.Name, people[o.Driver.Id].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task A_driver_sees_only_rooms_of_trips_they_are_assigned_to_and_loses_the_room_when_reassigned()
+    {
+        var o = await CreateOrderAsync(factory);
+        var other = await CreateOrderAsync(factory);
+        var newDriver = await CreateUserAsync(factory, AuthRoles.Driver);
+
+        var rooms = await GetJsonAsync(o.Driver, "/api/chat/rooms");
+        Assert.Equal(o.Number, Assert.Single(rooms.GetProperty("items").EnumerateArray()).GetProperty("orderNumber").GetString());
+        await AssertProblemAsync(await o.Driver.Client.GetAsync($"/api/chat/rooms/{other.Number}"), HttpStatusCode.NotFound, "chat.room_not_found");
+
+        await ReassignDriverAsync(factory, o, newDriver.Id);
+
+        Assert.Equal(0, (await GetJsonAsync(o.Driver, "/api/chat/rooms")).GetProperty("totalCount").GetInt32());
+        await AssertProblemAsync(await o.Driver.Client.GetAsync($"/api/chat/rooms/{o.Number}"), HttpStatusCode.NotFound, "chat.room_not_found");
+        var forNewDriver = (await GetJsonAsync(newDriver, $"/api/chat/rooms/{o.Number}/participants")).EnumerateArray()
+            .Select(p => p.GetProperty("userId").GetGuid()).Order();
+        Assert.Equal(new[] { o.Coordinator.Id, o.Mechanic.Id }.Order(), forNewDriver);
     }
 
     [Fact]
