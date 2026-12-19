@@ -129,7 +129,7 @@ Every route needs a signed-in user. "Own" means the query is limited to the call
 
 | Method | Route | Purpose |
 |---|---|---|
-| POST | `/api/notifications/dev/test` | Sends a sample notification to the caller |
+| POST | `/api/notifications/dev/test` | Sends a sample notification to the caller; for `chat-message`, `orderNumber` names a chat room the caller is in |
 
 ## Screens connected to the real API
 
