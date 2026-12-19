@@ -69,9 +69,9 @@ internal sealed class OrdersForTrips(OrdersDbContext db, TimeProvider clock) : I
             (order, now) => order.StartTrip(driverUserId, now), cancellationToken);
 
     public Task<OrderTripResult> MarkCompletedAsync(
-        Guid orderId, Guid driverUserId, DbTransaction transaction, CancellationToken cancellationToken = default) =>
+        Guid orderId, Guid actorUserId, DbTransaction transaction, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, transaction, order => order.Status == OrderStatus.InProgress,
-            (order, now) => order.Complete(driverUserId, now), cancellationToken);
+            (order, now) => order.Complete(actorUserId, now), cancellationToken);
 
     public Task<OrderTripResult> MarkCancelledAsync(
         Guid orderId, string reason, Guid coordinatorUserId,

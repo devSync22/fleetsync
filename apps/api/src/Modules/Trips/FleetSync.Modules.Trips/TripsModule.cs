@@ -68,6 +68,7 @@ public static class TripsModule
         services.AddScoped<TripCreationService>();
         services.AddScoped<TripQueryService>();
         services.AddScoped<TripChangeService>();
+        services.AddScoped<TripCompletionService>();
         services.AddScoped<AvailabilityDayService>();
         services.AddScoped<DriverTripQueries>();
         services.AddScoped<DriverTripSteps>();
