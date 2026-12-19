@@ -18,6 +18,7 @@ export function KeypadKey({ accessibilityLabel, onPress, onLongPress, label, ico
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      testID={`keypad-${accessibilityLabel}`}
       accessibilityState={{ disabled }}
       onPress={onPress}
       onLongPress={onLongPress}
