@@ -18,7 +18,7 @@ namespace FleetSync.Modules.Chat.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("chat")
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -97,70 +97,6 @@ namespace FleetSync.Modules.Chat.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ChatMessages", "chat");
-                });
-
-            modelBuilder.Entity("FleetSync.Modules.Chat.Domain.ChatRoom", b =>
-                {
-                    b.Property<Guid>("OrderId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("CoordinatorUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("CustomerName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<Guid>("CustomerUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("DriverUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("MechanicUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("OrderNumber")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
-
-                    b.Property<string>("OrderStatus")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
-
-                    b.Property<Guid>("TripId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("TripNumber")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
-
-                    b.Property<string>("TripStatus")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("OrderId");
-
-                    b.HasIndex("CoordinatorUserId");
-
-                    b.HasIndex("CustomerUserId");
-
-                    b.HasIndex("DriverUserId");
-
-                    b.HasIndex("MechanicUserId");
-
-                    b.HasIndex("OrderNumber")
-                        .IsUnique();
-
-                    b.ToTable("ChatRooms", "chat");
                 });
 
             modelBuilder.Entity("FleetSync.Modules.Chat.Domain.ChatMessage", b =>

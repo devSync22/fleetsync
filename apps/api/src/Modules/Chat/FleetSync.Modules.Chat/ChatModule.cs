@@ -6,6 +6,7 @@ using FleetSync.Modules.Chat.Application.Realtime;
 using FleetSync.Modules.Chat.Endpoints;
 using FleetSync.Modules.Chat.Infrastructure.Participants;
 using FleetSync.Modules.Chat.Infrastructure.Persistence;
+using FleetSync.Modules.Orders.Contracts;
 using FleetSync.Modules.Trips.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
@@ -20,7 +21,7 @@ namespace FleetSync.Modules.Chat;
 
 /// <summary>
 /// The Chat module's public surface. The host calls <see cref="AddChatModule"/> and <see cref="MapChatEndpoints"/>;
-/// everything else is internal. Needs INotificationSender (Notifications), IOrdersForTrips (Orders) and IStaffDirectory (Auth).
+/// everything else is internal. Needs INotificationSender (Notifications), IOrdersForChat (Orders), ITripsForChat (Trips) and IStaffDirectory (Auth).
 /// </summary>
 public static class ChatModule
 {
@@ -40,17 +41,16 @@ public static class ChatModule
 
         services.TryAddSingleton(TimeProvider.System);
 
-        // Rooms come from chat's own ChatRooms rows, kept current by the trip events (DI-45). Needs IOrdersForTrips
-        // (Orders), IStaffDirectory (Auth) and the Trips module's event publisher.
+        // Rooms are read from IOrdersForChat (Orders), ITripsForChat (Trips) and IStaffDirectory (Auth); nothing is
+        // stored (DI-45). RoomUpdated follows the trip events and OrderStatusChanged.
         services.AddScoped<IChatParticipantResolver, ChatParticipantResolver>();
-        services.AddScoped<ChatRoomUpdater>();
-        services.AddScoped<ITripEventHandler<TripAssigned>>(sp => sp.GetRequiredService<ChatRoomUpdater>());
-        services.AddScoped<ITripEventHandler<TripUpdated>>(sp => sp.GetRequiredService<ChatRoomUpdater>());
-        services.AddScoped<ITripEventHandler<TripStarted>>(sp => sp.GetRequiredService<ChatRoomUpdater>());
-        services.AddScoped<ITripEventHandler<CargoPickedUp>>(sp => sp.GetRequiredService<ChatRoomUpdater>());
-        services.AddScoped<ITripEventHandler<TripDelivered>>(sp => sp.GetRequiredService<ChatRoomUpdater>());
-        services.AddScoped<ITripEventHandler<TripCompleted>>(sp => sp.GetRequiredService<ChatRoomUpdater>());
-        services.AddScoped<ITripEventHandler<TripCancelled>>(sp => sp.GetRequiredService<ChatRoomUpdater>());
+        services.AddScoped<ChatRoomNotifier>();
+        services.AddScoped<ITripEventHandler<TripAssigned>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripUpdated>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripStarted>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripCompleted>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripCancelled>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<IOrderEventHandler<OrderStatusChanged>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
 
         services.AddScoped<ChatService>();
 
