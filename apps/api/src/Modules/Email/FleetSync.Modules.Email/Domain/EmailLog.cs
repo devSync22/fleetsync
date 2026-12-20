@@ -186,21 +186,34 @@ internal sealed class EmailLog
             throw new InvalidOperationException($"Email {Id} is {Status} and cannot be claimed for sending.");
         }
 
+        AttemptCount += 1;
         Status = EmailDeliveryStatus.Sending;
         LastAttemptAt = now;
         NextRetryAt = null;
         UpdatedAt = now;
     }
 
-    public void RecoverStaleSending(DateTimeOffset now)
+    public void RecoverStaleSending(DateTimeOffset nextRetryAt, DateTimeOffset now)
     {
         if (Status != EmailDeliveryStatus.Sending)
         {
             throw new InvalidOperationException($"Email {Id} is {Status} and is not stale in Sending.");
         }
 
-        LastAttemptAt = now;
-        NextRetryAt = null;
+        LastErrorCode = "email.worker_timeout";
+        LastErrorMessage = "Dispatch attempt timed out before completion.";
+
+        if (AttemptCount < MaxAttempts)
+        {
+            Status = EmailDeliveryStatus.Retrying;
+            NextRetryAt = nextRetryAt;
+        }
+        else
+        {
+            Status = EmailDeliveryStatus.Failed;
+            NextRetryAt = null;
+        }
+
         UpdatedAt = now;
     }
 
@@ -211,7 +224,6 @@ internal sealed class EmailLog
             throw new InvalidOperationException($"Email {Id} is {Status} and cannot be marked sent.");
         }
 
-        AttemptCount += 1;
         Status = EmailDeliveryStatus.Sent;
         SentAt = now;
         ProviderMessageId = Clean(providerMessageId);
@@ -233,7 +245,6 @@ internal sealed class EmailLog
             throw new InvalidOperationException($"Email {Id} is {Status} and cannot record a send failure.");
         }
 
-        AttemptCount += 1;
         LastErrorCode = Truncate(Clean(errorCode), MaxErrorCodeLength);
         LastErrorMessage = Truncate(Clean(errorMessage), MaxErrorMessageLength);
 
@@ -256,6 +267,11 @@ internal sealed class EmailLog
         if (!CanRetry)
         {
             throw new InvalidOperationException($"Email {Id} is {Status} and cannot be retried.");
+        }
+
+        if (AttemptCount >= MaxAttempts)
+        {
+            MaxAttempts = AttemptCount + 1;
         }
 
         Status = EmailDeliveryStatus.Queued;

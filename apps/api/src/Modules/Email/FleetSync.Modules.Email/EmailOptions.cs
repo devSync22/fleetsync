@@ -12,6 +12,9 @@ internal sealed class EmailOptions
     [Required]
     public string Transport { get; set; } = "Pickup";
 
+    /// <summary>Allows disabling background polling in tests that verify queued state before dispatch.</summary>
+    public bool WorkerEnabled { get; set; } = true;
+
     [Required]
     public string PickupDirectory { get; set; } = "App_Data/dev-emails";
 

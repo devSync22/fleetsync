@@ -1,4 +1,7 @@
 using FleetSync.Application.Security;
+using FleetSync.Modules.Email.Application.Logs;
+using FleetSync.Modules.Email.Application.Sending;
+using FleetSync.Modules.Email.Contracts;
 using FleetSync.Modules.Email.Endpoints;
 using FleetSync.Modules.Email.Infrastructure.Delivery;
 using FleetSync.Modules.Email.Infrastructure.Persistence;
@@ -43,6 +46,8 @@ public static class EmailModule
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddSingleton<IAttachmentStorage, FileSystemAttachmentStorage>();
+        services.AddSingleton<IEmailTemplateRenderer, InMemoryEmailTemplateRenderer>();
+        services.AddSingleton<EmailDispatchSignal>();
         services.AddSingleton<MimeMessageFactory>();
         services.AddSingleton<PickupEmailTransport>();
         services.AddSingleton<MailKitSmtpTransport>();
@@ -58,9 +63,11 @@ public static class EmailModule
             };
         });
 
-        services.AddAuthorizationBuilder()
-            .AddPolicy(EmailPolicies.FleetAdministrator, policy =>
-                policy.RequireAuthenticatedUser().RequireRole(FleetSyncRoles.FleetAdministrator));
+        services.AddScoped<EmailService>();
+        services.AddScoped<IEmailService>(sp => sp.GetRequiredService<EmailService>());
+        services.AddScoped<EmailLogService>();
+
+        services.AddHostedService<EmailDispatchWorker>();
 
         return services;
     }
@@ -69,7 +76,7 @@ public static class EmailModule
     {
         var group = endpoints.MapGroup(RoutePrefix)
             .WithTags("Email")
-            .RequireAuthorization(EmailPolicies.FleetAdministrator);
+            .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
 
         group.MapEmailRoutes();
 

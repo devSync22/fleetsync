@@ -27,4 +27,7 @@ internal static class EmailErrors
 
     public static EmailError Validation(string field, string message) => new(
         "validation_failed", 400, "Some fields need attention", message, new Dictionary<string, string[]> { [field] = [message] });
+
+    public static EmailError Validation(IReadOnlyDictionary<string, string[]> fieldErrors) => new(
+        "validation_failed", 400, "Some fields need attention", "One or more validation errors occurred.", fieldErrors);
 }
