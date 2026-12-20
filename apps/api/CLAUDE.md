@@ -157,6 +157,12 @@ buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `Assign
 assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
 inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
+Chat reads who is on an order through `IOrdersForChat` (Orders.Contracts) and `ITripsForChat` (Trips.Contracts), both
+read-only (DI-45). Orders publishes `OrderStatusChanged` (`IOrderEventHandler<T>`) after commit for its own status
+changes, from `OrderStatusInterceptor` on the DI-registered `OrdersDbContext`; changes saved in the Trips transaction are
+announced by the trip events instead. A room's coordinator before a trip is the order's `ReviewedByUserId`, after it
+`TripNotifier.CoordinatorOf` (the latest assignment's).
+
 `Reports` (`Modules/Reports/FleetSync.Modules.Reports`, schema `reports`, routes under `/api/reports`,
 `RequireOperations`) is built by Thamod from `docs/design/reports-plan.md` (KAN-370, Generate Operational Reports +
 Export Report). It owns only `reports.ReportExports` (the stored PDF/Excel files); report figures are computed on
