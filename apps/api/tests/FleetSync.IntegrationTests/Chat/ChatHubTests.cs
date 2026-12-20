@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using FleetSync.IntegrationTests.Auth;
 using FleetSync.Modules.Auth.Domain;
+using FleetSync.Modules.Trips.Contracts;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using static FleetSync.IntegrationTests.Auth.AuthTestHelpers;
@@ -133,7 +134,7 @@ public sealed class ChatHubTests(AuthApiFactory factory)
     [Fact]
     public async Task A_reassignment_sends_RoomUpdated_to_the_new_and_the_removed_driver()
     {
-        var o = await CreateOrderAsync(factory);
+        var o = await CreateOrderAsync(factory, started: false);
         var newDriver = await CreateUserAsync(factory, AuthRoles.Driver);
         await using var removed = await ConnectAsync(o.Driver);
         await using var added = await ConnectAsync(newDriver);
@@ -149,15 +150,41 @@ public sealed class ChatHubTests(AuthApiFactory factory)
     }
 
     [Fact]
-    public async Task A_trip_event_that_changes_nothing_sends_no_RoomUpdated()
+    public async Task Pickup_and_delivery_change_no_room_and_send_no_RoomUpdated()
     {
         var o = await CreateOrderAsync(factory);
         await using var driver = await ConnectAsync(o.Driver);
 
-        await StartTripAsync(factory, o); // already started by CreateOrderAsync
+        await PublishAsync(factory, new CargoPickedUp(o.TripId, o.TripNumber, o.OrderId, o.Number, o.Driver.Id, o.Mechanic.Id, DateTimeOffset.UtcNow));
+        await PublishAsync(factory, new TripDelivered(o.TripId, o.TripNumber, o.OrderId, o.Number, o.Driver.Id, o.Mechanic.Id, DateTimeOffset.UtcNow));
 
         await Task.Delay(Quiet);
         Assert.Empty(driver.Events);
+    }
+
+    [Fact]
+    public async Task Order_status_changes_send_RoomUpdated_to_the_people_now_in_the_room()
+    {
+        var customer = await CreateUserAsync(factory, AuthRoles.Customer);
+        var coordinator = await CreateUserAsync(factory, AuthRoles.Coordinator);
+        await using var forCustomer = await ConnectAsync(customer);
+        await using var forCoordinator = await ConnectAsync(coordinator);
+
+        var order = await PlaceOrderAsync(factory, customer.Id);
+
+        var placed = await forCustomer.NextAsync("RoomUpdated");
+        Assert.Equal(order.OrderNumber, placed.GetProperty("orderNumber").GetString());
+        Assert.Equal("pending-review", placed.GetProperty("orderStatus").GetString());
+        Assert.Empty(forCoordinator.Events);
+
+        await QuoteOrderAsync(factory, order.Id, coordinator.Id);
+
+        foreach (var listener in new[] { forCustomer, forCoordinator })
+        {
+            var quoted = await listener.NextAsync("RoomUpdated");
+            Assert.Equal("quoted", quoted.GetProperty("orderStatus").GetString());
+            Assert.False(quoted.GetProperty("isReadOnly").GetBoolean());
+        }
     }
 
     private Task<HubListener> ConnectAsync(ChatTestUser user) =>

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FleetSync.IntegrationTests.Auth;
 using FleetSync.Modules.Auth.Domain;
 using FleetSync.Modules.Chat.Application;
@@ -17,7 +18,7 @@ using static FleetSync.IntegrationTests.Chat.ChatTestHelpers;
 
 namespace FleetSync.IntegrationTests.Chat;
 
-/// <summary>The chat REST API end to end (chat-module-plan.md §2–§6) with real users and the in-memory order resolver.</summary>
+/// <summary>The chat REST API end to end (chat-module-plan.md §2–§6) with real users, orders and trips.</summary>
 [Collection(DatabaseCollection.Name)]
 public sealed class ChatApiTests(AuthApiFactory factory)
 {
@@ -207,16 +208,56 @@ public sealed class ChatApiTests(AuthApiFactory factory)
     }
 
     [Fact]
-    public async Task Without_a_coordinator_the_customer_sees_the_room_but_cannot_send()
+    public async Task A_cancelled_order_is_read_only_but_its_history_stays_readable()
     {
-        // A trip assigned before chat listened: TripStarted carries no coordinator (DI-45).
-        var o = await CreateOrderAsync(factory, withCoordinator: false);
+        var o = await CreateOrderAsync(factory, started: false);
+        (await SendAsync(o.Customer, o.Number, o.Coordinator.Id, "Can you come earlier?")).EnsureSuccessStatusCode();
 
-        var rooms = await GetJsonAsync(o.Customer, "/api/chat/rooms");
-        Assert.Equal(o.Number, rooms.GetProperty("items")[0].GetProperty("orderNumber").GetString());
-        Assert.Empty((await GetJsonAsync(o.Customer, $"/api/chat/rooms/{o.Number}/participants")).EnumerateArray());
+        await CancelTripAsync(factory, o);
 
-        await AssertProblemAsync(await SendAsync(o.Customer, o.Number, o.Coordinator.Id), HttpStatusCode.Conflict, "chat.no_coordinator");
+        await AssertProblemAsync(await SendAsync(o.Coordinator, o.Number, o.Customer.Id), HttpStatusCode.Conflict, "chat.room_closed");
+        var room = await GetJsonAsync(o.Customer, $"/api/chat/rooms/{o.Number}");
+        Assert.True(room.GetProperty("isReadOnly").GetBoolean());
+        Assert.Equal("cancelled", room.GetProperty("tripStatus").GetString());
+        var history = await GetJsonAsync(o.Customer, $"/api/chat/rooms/{o.Number}/threads/{o.Coordinator.Id}/messages");
+        Assert.Single(history.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_trip_assigned_before_chat_listened_has_its_coordinator()
+    {
+        // CreateOrderAsync saves the trip without publishing any trip event: the coordinator comes from ITripsForChat.
+        var o = await CreateOrderAsync(factory);
+
+        var forCustomer = (await GetJsonAsync(o.Customer, $"/api/chat/rooms/{o.Number}/participants")).EnumerateArray();
+        Assert.Equal(o.Coordinator.Id, Assert.Single(forCustomer).GetProperty("userId").GetGuid());
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(o.Customer, o.Number, o.Coordinator.Id)).StatusCode);
+        Assert.Equal(o.Number, Assert.Single((await GetJsonAsync(o.Coordinator, "/api/chat/rooms")).GetProperty("items").EnumerateArray())
+            .GetProperty("orderNumber").GetString());
+    }
+
+    [Fact]
+    public async Task A_new_order_has_a_room_for_its_customer_and_the_quoting_coordinator_joins_it()
+    {
+        var customer = await CreateUserAsync(factory, AuthRoles.Customer);
+        var coordinator = await CreateUserAsync(factory, AuthRoles.Coordinator);
+        var order = await PlaceOrderAsync(factory, customer.Id);
+
+        var room = Assert.Single((await GetJsonAsync(customer, "/api/chat/rooms")).GetProperty("items").EnumerateArray());
+        Assert.Equal(order.OrderNumber, room.GetProperty("orderNumber").GetString());
+        Assert.Equal("Nugegoda → Kurunegala", room.GetProperty("route").GetString());
+        Assert.Equal("pending-review", room.GetProperty("orderStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, room.GetProperty("tripNumber").ValueKind);
+        Assert.Empty(room.GetProperty("participants").EnumerateArray());
+        // Before the review nobody can answer.
+        await AssertProblemAsync(await SendAsync(customer, order.OrderNumber, coordinator.Id), HttpStatusCode.Conflict, "chat.no_coordinator");
+
+        await QuoteOrderAsync(factory, order.Id, coordinator.Id);
+
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(customer, order.OrderNumber, coordinator.Id, "Is Saturday fine?")).StatusCode);
+        var forCoordinator = await GetJsonAsync(coordinator, $"/api/chat/rooms/{order.OrderNumber}");
+        Assert.Equal("quoted", forCoordinator.GetProperty("orderStatus").GetString());
+        Assert.Equal(customer.Id, Assert.Single(forCoordinator.GetProperty("participants").EnumerateArray()).GetProperty("userId").GetGuid());
     }
 
     [Fact]
@@ -263,6 +304,7 @@ public sealed class ChatApiTests(AuthApiFactory factory)
         Assert.Equal(o.CompanyName, room.GetProperty("customerName").GetString());
         Assert.Equal("in-progress", room.GetProperty("orderStatus").GetString());
         Assert.Equal("in-progress", room.GetProperty("tripStatus").GetString());
+        Assert.Equal("Nugegoda → Kurunegala", room.GetProperty("route").GetString());
         Assert.False(room.GetProperty("isReadOnly").GetBoolean());
 
         var people = (await GetJsonAsync(o.Coordinator, $"/api/chat/rooms/{o.Number}/participants")).EnumerateArray()
@@ -271,12 +313,14 @@ public sealed class ChatApiTests(AuthApiFactory factory)
         Assert.Equal(o.Customer.Name, people[o.Customer.Id].GetProperty("name").GetString());
         Assert.Equal($"Customer · {o.CompanyName}", people[o.Customer.Id].GetProperty("detail").GetString());
         Assert.Equal(o.Driver.Name, people[o.Driver.Id].GetProperty("name").GetString());
+        // Not "Driver · <plate>" yet: ITripsForChat has no vehicle (DI-45).
+        Assert.Equal("Driver", people[o.Driver.Id].GetProperty("detail").GetString());
     }
 
     [Fact]
     public async Task A_driver_sees_only_rooms_of_trips_they_are_assigned_to_and_loses_the_room_when_reassigned()
     {
-        var o = await CreateOrderAsync(factory);
+        var o = await CreateOrderAsync(factory, started: false);
         var other = await CreateOrderAsync(factory);
         var newDriver = await CreateUserAsync(factory, AuthRoles.Driver);
 

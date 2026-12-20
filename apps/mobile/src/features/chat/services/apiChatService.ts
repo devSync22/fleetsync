@@ -1,7 +1,6 @@
 import { HubConnectionBuilder, type HubConnection } from '@microsoft/signalr';
 
 import type { TripStatus } from '@/features/trips';
-import { NOT_AVAILABLE } from '@/lib/format';
 import { ApiError, apiClient, getFreshAccessToken } from '@/services/apiClient';
 
 import { canMessage } from '../permissions';
@@ -119,7 +118,7 @@ function toRoom(room: ApiRoom): ChatRoom {
     tripId: room.tripNumber ?? '',
     customerName: room.customerName,
     // Empty until a contract gives the order's cities to chat (DI-45).
-    route: room.route || NOT_AVAILABLE,
+    route: room.route,
     tripStatus: TRIP_STATUSES[room.tripStatus ?? ''] ?? 'Assigned',
     isReadOnly: room.isReadOnly,
     participants: toParticipants(room.participants),

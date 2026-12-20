@@ -1,4 +1,3 @@
-import { NOT_AVAILABLE } from '@/lib/format';
 import { apiClient } from '@/services/apiClient';
 
 import { apiChatService } from './apiChatService';
@@ -113,32 +112,6 @@ describe('apiChatService', () => {
     expect(room).toMatchObject({ id: 'ORD-1053', tripId: 'TRP-2208', tripStatus: 'In progress', isReadOnly: false, unreadCount: 2 });
     expect(room.participants).toEqual([{ id: COORDINATOR, name: 'Nimal Perera', role: 'coordinator', subtitle: 'Coordinator' }]);
     expect(room.lastMessage).toMatchObject({ senderId: COORDINATOR, text: 'Call me' });
-  });
-
-  it('shows the route as not available when the API sends none', async () => {
-    get.mockResolvedValueOnce({
-      data: {
-        items: [
-          {
-            orderNumber: 'ORD-1031',
-            tripNumber: 'TRP-2309',
-            customerName: 'Ceylon Agro Ltd',
-            route: '',
-            orderStatus: 'trip-scheduled',
-            tripStatus: 'assigned',
-            isReadOnly: false,
-            unreadCount: 0,
-            threadUnread: {},
-            lastMessage: null,
-            participants: [],
-          },
-        ],
-      },
-    });
-
-    const [room] = await apiChatService.getRooms();
-
-    expect(room.route).toBe(NOT_AVAILABLE);
   });
 
   it('sends with the clientMessageId, and the mockHub echo and seen event land on the same thread', async () => {

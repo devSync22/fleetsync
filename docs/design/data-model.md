@@ -351,7 +351,6 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 |---|---|---|
 | CHAT_CONVERSATION | **conversation_id** PK, order_number, created_at | DI-21, DI-37: one 1-to-1 thread about an order. The two users are stored sorted (user_low_id, user_high_id); unique per order + pair |
 | CHAT_MESSAGE | **message_id** PK, message_kind, message_text, client_message_id, sent_at, seen_at | DI-37: message_kind text / event (event has no sender); client_message_id unique per sender (safe retry); seen_at = read by the recipient |
-| *(chat."ChatRooms", not an EER entity)* | **order_id** PK, order_number, trip_id, trip_number, customer_user_id, customer_name, order_status, trip_status, coordinator_user_id, driver_user_id, mechanic_user_id, updated_at | DI-45: Chat's copy of who is on an order, filled from trip events; plain ids, no FKs (ADR-0002). Dropped once Orders/Trips offer read contracts |
 | MAIL_MESSAGE | **mail_id** PK, subject, body, sent_at | Internal mail. DI-25 |
 | MAIL_RECIPIENT | recipient_type, read_at | **Weak**: identified by MAIL_MESSAGE + USER. recipient_type = To / Cc / Bcc |
 | NOTIFICATION | **notification_id** PK, recipient_email, channel, notification_type, subject, delivery_status, created_at, sent_at | DI-20 |
