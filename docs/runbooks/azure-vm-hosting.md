@@ -2,7 +2,7 @@
 
 How FleetSync is hosted on Azure: what runs where, how teammates get access, and how to set up, deploy and troubleshoot the server.
 
-Owner: Senuth Dintharu (Welihena) · Last updated: 2026-12-11
+Owner: Senuth Dintharu (Welihena) · Last updated: 2026-12-20
 
 ## Status
 
@@ -13,7 +13,8 @@ Owner: Senuth Dintharu (Welihena) · Last updated: 2026-12-11
 | SSH logins for teammates | In progress |
 | Azure Database for PostgreSQL + firewall rules | Planned |
 | Docker + Caddy on the VM | Planned |
-| API Dockerfile, first deploy, production migrations | Planned |
+| API Dockerfile (`apps/api/Dockerfile`) + local container run (`compose.yaml`, profile `app`) | Done |
+| First deploy, production migrations | Planned |
 
 ## Architecture
 
@@ -65,7 +66,7 @@ az vm list-skus --location eastasia --size Standard_B2ats_v2 --all -o table
 | Only ports 22, 80 and 443 are open (NSG and ufw) | The API port and the database are never public |
 | SSH keys only: no passwords, no root login, fail2ban on | Stops password guessing |
 | One login per person; never share a private key | We know who did what and can remove one person |
-| Secrets live only in the VM's `.env` (chmod 600), never in Git | Database password and JWT key stay private |
+| Secrets live only in the VM's `.env` (chmod 640, group `fleetsync-team`), never in Git | Database password and JWT key stay private |
 | Production migrations only from `main`, by Thamod, Senuth or Prasad (ADR-0003) | One clean schema history |
 | Only Caddy publishes Docker ports; the API publishes none | Docker bypasses ufw |
 | Ask before installing packages, changing firewall rules, or restarting the VM/containers | The apps and payments depend on it |
@@ -229,6 +230,19 @@ Host=fleetsync-pg-dsw.postgres.database.azure.com;Database=fleetsync;Username=fl
 
 ### 5. Docker and Caddy
 
+The API image (`apps/api/Dockerfile`) is multi-stage: the .NET SDK image publishes the API, and only the output is copied into the smaller ASP.NET runtime image. The container runs as the non-root `app` user, listens on port 8080 only, and can write only to `/app/data` (draft evidence, staff documents, saved emails). `.dockerignore` lets in only `global.json`, `Directory.*` and `apps/api/src`, so `.env`, user secrets, `appsettings.Development.json` and `App_Data` never reach the image.
+
+**Try it locally first** (repository root, `.env` copied from `.env.example` with your own values):
+
+```bash
+docker compose up -d --wait                       # Postgres only, as the tests expect
+docker compose --profile app up -d --build        # Postgres + the API in Production mode
+curl -i http://localhost:5215/health/ready        # 200 once the API reaches fleetsync_dev
+docker compose logs -f api
+```
+
+The local API uses the `fleetsync_dev` database in the Postgres container, `Drafts__Enabled=true`, and the `api_data` volume for `/app/data`, so uploaded photos survive `docker compose --profile app restart api` and rebuilds. Point the web app at it as usual (`/api` is proxied to `http://localhost:5215`). Stop it with `docker compose --profile app stop api`.
+
 **On the VM:**
 
 ```bash
@@ -239,19 +253,48 @@ sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
 EOF
 sudo systemctl restart docker
 # log out and back in so the docker group applies
-mkdir -p ~/fleetsync && cd ~/fleetsync
+cd /srv/fleetsync   # shared team folder, group fleetsync-team
 ```
 
-`~/fleetsync/.env` (chmod 600; real key names come from the API's configuration):
+`/srv/fleetsync/.env`, chmod 640 and owned by `fleetsync:fleetsync-team`, so teammates in the group can run `docker compose` (use 600 if only the admin deploys). Values marked `# secret` never go in Git or chat.
 
 ```text
 ASPNETCORE_ENVIRONMENT=Production
-ConnectionStrings__FleetSyncDatabase=<connection string>
-Jwt__Key=<openssl rand -base64 64>
+
+# Database (secret: contains the password)
+ConnectionStrings__FleetSyncDatabase=Host=fleetsync-pg-dsw.postgres.database.azure.com;Database=fleetsync;Username=fleetadmin;Password=<password>;SSL Mode=Require
+
+# JWT signing key, at least 32 characters: openssl rand -base64 64   (secret)
+Auth__Jwt__SigningKey=<random key>
+
+# Browsers allowed to call the API (the web app). Add __1, __2 … for more origins.
 Cors__AllowedOrigins__0=https://<web app address>
+
+# Links placed in emails (the defaults point at localhost)
+Auth__Links__WebAppBaseUrl=https://<web app address>
+Auth__Links__ActivationUrl=fleetsync://activate
+Orders__CustomerQuotationUrl=https://<web app address>/customer/quotations/{orderNumber}
+
+# Everything the API writes to disk lives on the api_data volume (/app/data)
+Drafts__Enabled=true
+Drafts__EvidencePath=/app/data/evidence
+Auth__Documents__StoragePath=/app/data/staff-documents
+Auth__Email__PickupDirectory=/app/data/emails
+Orders__EmailPickupDirectory=/app/data/emails
+
+# Push notifications through Expo
+Push__Enabled=true
+# Push__ExpoAccessToken=<token>   (secret; only if enhanced push security is on in Expo)
+
+# Development seeders stay off (they also refuse to run outside Development)
+Fleet__SeedDevelopmentData=false
+Orders__SeedDevelopmentData=false
+Trips__SeedDevelopmentData=false
 ```
 
-`~/fleetsync/compose.yaml`:
+Do not set `Auth__DevAdmin__*` or `Auth__DevTestAccounts__*` in production. User roles come from the Auth migration, not a seeder.
+
+`/srv/fleetsync/compose.yaml`:
 
 ```yaml
 services:
@@ -261,10 +304,14 @@ services:
     env_file: .env
     expose:
       - "8080"   # reachable by Caddy only, not published
+    volumes:
+      - api_data:/app/data   # delivery photos, staff documents, saved emails
 
   caddy:
     image: caddy:2
     restart: unless-stopped
+    depends_on:
+      - api
     ports:
       - "80:80"
       - "443:443"
@@ -274,11 +321,12 @@ services:
       - caddy_config:/config
 
 volumes:
+  api_data:
   caddy_data:
   caddy_config:
 ```
 
-`~/fleetsync/Caddyfile`:
+`/srv/fleetsync/Caddyfile`:
 
 ```text
 {
@@ -288,7 +336,7 @@ volumes:
 fleetsync-dsw.eastasia.cloudapp.azure.com {
     encode zstd gzip
     request_body {
-        max_size 10MB
+        max_size 16MB   # proof of delivery: 3 photos x 5 MB plus fields
     }
     header {
         Strict-Transport-Security "max-age=31536000"
@@ -302,26 +350,43 @@ fleetsync-dsw.eastasia.cloudapp.azure.com {
 ```
 
 Caddy obtains and renews the HTTPS certificate, redirects HTTP to HTTPS, and passes SignalR WebSockets through.
+It also sends `X-Forwarded-For` and `X-Forwarded-Proto`. The API trusts these only from private network addresses (the Docker network) and loopback, so rate limits and the audit trail see the real client IP. Never publish port 8080: a client that reached the API directly from a private address could fake its IP.
 
 ## Deploying
 
 The image is built on a laptop from an up-to-date `main` and streamed to the VM over SSH; the 1 GB VM is too small to build .NET.
 
+First deploy only: copy the two files from section 5 and create `.env` on the VM:
+
 ```bash
-docker build -t fleetsync-api:latest -f <path to API Dockerfile> .
+scp compose.yaml Caddyfile fleetsync:/srv/fleetsync/    # the VM versions from section 5, not the repository's compose.yaml
+ssh -t fleetsync 'cd /srv/fleetsync && touch .env && sudo chown fleetsync:fleetsync-team .env && chmod 640 .env && nano .env'
+```
+
+Every deploy:
+
+```bash
+docker build -f apps/api/Dockerfile -t fleetsync-api:latest .   # from the repository root
 docker save fleetsync-api:latest | gzip | ssh fleetsync 'gunzip | docker load'
-ssh fleetsync 'cd ~/fleetsync && docker compose up -d && docker image prune -f'
+ssh fleetsync 'cd /srv/fleetsync && docker compose up -d && docker image prune -f'
 ```
 
 If the merge added migrations, apply them **before** starting the new image, from `main`, by Thamod, Senuth or Prasad:
 
 ```bash
 export ConnectionStrings__FleetSyncDatabase='<production connection string>'
-dotnet ef database update --project <module project> --startup-project <host project> --context <Context>   # once per module DbContext
+dotnet tool restore
+dotnet ef database update --project apps/api/src/FleetSync.Infrastructure --startup-project apps/api/src/FleetSync.Api --context FleetSyncDbContext
+dotnet ef database update --project apps/api/src/Modules/Auth/FleetSync.Modules.Auth --startup-project apps/api/src/FleetSync.Api --context AuthDbContext
+dotnet ef database update --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
+dotnet ef database update --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
+dotnet ef database update --project apps/api/src/Modules/Orders/FleetSync.Modules.Orders --startup-project apps/api/src/FleetSync.Api --context OrdersDbContext
+dotnet ef database update --project apps/api/src/Modules/Fleet/FleetSync.Modules.Fleet --startup-project apps/api/src/FleetSync.Api --context FleetDbContext
+dotnet ef database update --project apps/api/src/Modules/Trips/FleetSync.Modules.Trips --startup-project apps/api/src/FleetSync.Api --context TripsDbContext
 unset ConnectionStrings__FleetSyncDatabase
 ```
 
-Check: `curl https://fleetsync-dsw.eastasia.cloudapp.azure.com/health` returns 200.
+Check: `ssh fleetsync 'cd /srv/fleetsync && docker compose ps'` shows both containers up, and `curl https://fleetsync-dsw.eastasia.cloudapp.azure.com/health/ready` returns 200 (`/health` and `/health/live` only show the process is up; `/ready` also checks the database).
 
 | Client | URL |
 | --- | --- |
@@ -335,6 +400,7 @@ Check: `curl https://fleetsync-dsw.eastasia.cloudapp.azure.com/health` returns 2
 | Containers | `docker compose ps` |
 | Live API logs | `docker compose logs -f api` |
 | Restart the API | `docker compose restart api` |
+| Uploaded files | `docker compose exec api ls -R /app/data` |
 | Memory / swap | `free -h` |
 | Disk | `df -h /` |
 | Banned IPs | `sudo fail2ban-client status sshd` |
@@ -351,6 +417,8 @@ Check: `curl https://fleetsync-dsw.eastasia.cloudapp.azure.com/health` returns 2
 | `UNPROTECTED PRIVATE KEY FILE` | Key permissions too open | Windows: `icacls "$HOME\.ssh\fleetsync_azure" /inheritance:r /grant:r "$($env:USERNAME):F"`; Linux/macOS: `chmod 600 ~/.ssh/fleetsync_azure` |
 | SSH times out | VM stopped, or network blocks port 22 | `az vm start -g rg-fleetsync -n fleetsync-vm`; try mobile data |
 | Certificate error on HTTPS | Ports 80/443 closed or wrong name in Caddyfile | Check NSG/ufw and the Caddyfile; `docker compose logs caddy` |
-| 502 Bad Gateway | API container crashed | `docker compose logs api`; usually a missing `.env` key |
+| 502 Bad Gateway | API container crashed | `docker compose logs api`; usually a missing `.env` key (e.g. `Auth:Jwt:SigningKey must be set`) |
+| 413 on photo upload | Caddy `max_size` lower than the API limit | Keep `max_size 16MB` |
+| `UnauthorizedAccessException` on upload | A storage path points outside `/app/data` | Point every path in `.env` under `/app/data` |
 | API can't reach the database | VM IP not in the database firewall | Re-add the VM firewall rule |
 | `exit code 137` | Out of memory | Check swap with `free -h`; restart the API |
