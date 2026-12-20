@@ -43,6 +43,13 @@ Schema **`chat`** (not Supabase-reserved). Tables PascalCase. Error codes `chat.
 | Coordinator | the order's `ReviewedByUserId` | Once a coordinator has reviewed the order |
 | Driver, mechanic | the trip's current assignment | Once a trip exists and they are assigned |
 
+**Read contracts now available (DI-45, issue #73):** `IOrdersForChat` (`FindAsync`, `ListForCustomerAsync`: customer,
+company, `ReviewedByUserId`, pickup and destination city, status), `ITripsForChat` (`FindByOrderAsync`,
+`ListForUserAsync`: trip, status, coordinator, current driver and mechanic) and `OrderStatusChanged` (Orders.Contracts,
+for changes without a trip: placed, quoted, accepted, declined, expired). The room's coordinator is the order's
+`ReviewedByUserId` until a trip exists, then the trip's coordinator (the latest assignment's). Switching Chat to them and
+dropping the copy below is the next Chat step.
+
 **Where rooms come from today (DI-45, KAN-342):** no Orders or Trips contract can be asked who is on an order, so Chat
 keeps its own `chat."ChatRooms"` row per order. Trip events fill it (`TripAssigned`, `TripUpdated`: coordinator, driver,
 mechanic, trip `assigned`; `TripStarted`, `CargoPickedUp`, `TripDelivered`: `in-progress`; `TripCompleted`: `completed`;
@@ -205,5 +212,5 @@ Part 1 is the REST API with an in-memory participant resolver. Still to do:
 | SignalR hub (`/api/chat/hub`, §5) | Part 2 |
 | Rate limit on sending (30 messages a minute per user, §4) | Proposed only; added with the hub |
 | Event messages from trip and issue events (§3) | Needs the Trips and Maintenance events |
-| Read rooms from Orders/Trips contracts instead of the `ChatRooms` copy (§2, DI-45) | The read contracts don't exist yet; the copy from trip events is in place (KAN-342) |
+| Read rooms from Orders/Trips contracts instead of the `ChatRooms` copy (§2, DI-45) | The contracts exist (issue #73); Chat still reads its copy until it switches |
 | The shared "chat user" policy (§10 #4) | Owned by Auth; the module has its own policy until then |

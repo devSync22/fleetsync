@@ -170,9 +170,12 @@ internal sealed partial class TripNotifier(
     internal static string Format(DateTimeOffset instant) =>
         TimeZoneInfo.ConvertTime(instant, LocalTime.Zone).ToString("d MMM, HH:mm", CultureInfo.InvariantCulture);
 
-    /// <summary>The coordinator of the latest assignment, or whoever created the trip.</summary>
-    private static Guid CoordinatorOf(Trip trip) =>
-        trip.Assignments.LastOrDefault()?.AssignedByUserId ?? trip.CreatedByUserId;
+    /// <summary>
+    /// The coordinator of the latest assignment, or whoever created the trip. Also the chat room's coordinator
+    /// (<c>ITripsForChat</c>). Needs the assignments loaded.
+    /// </summary>
+    internal static Guid CoordinatorOf(Trip trip) =>
+        trip.Assignments.MaxBy(a => a.AssignedAt)?.AssignedByUserId ?? trip.CreatedByUserId;
 
     private async Task SendAsync(
         Trip trip, IReadOnlyList<Guid> recipients, NotificationType type, string title, string body,
