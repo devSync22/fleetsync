@@ -103,6 +103,7 @@ All merged into `main` unless marked.
 - #38 KAN-341 Chat REST API (rooms, threads, messages, seen)
 - #43 KAN-341 Real-time chat with SignalR
 - #72 KAN-342 Chat rooms for real orders (API + apps)
+- KAN-342 Chat rooms read from the Orders and Trips contracts; `chat."ChatRooms"` dropped (DI-45)
 
 **Push Notifications (KAN-88)**
 - #13 KAN-348 Web notification panel for all four roles
@@ -206,7 +207,6 @@ sample trips (`ORD-SAMPLE-*`). With the setting off, the API returns null fields
 |---|---|---|
 | Evidence photo storage (DI-44) | Documents storage for proof-of-delivery photos; files go to `Drafts:EvidencePath` | Documents contract (Aravindi, M10) |
 | Pickup photos (DI-43) | Same evidence store, references in `trips.TripPickupPhotos` | Documents contract (Aravindi, M10) |
-| Chat room members (DI-45) | Who is on an order: Chat keeps its own `chat."ChatRooms"` copy filled from trip events | Orders/Trips read contracts, GitHub issue #73 (Thamod) |
 | Driver licence number, address (DI-39) | Driver-profile data not in `IStaffDirectory` | KAN-301 contract (Thamod) or Auth fields (Prasad) |
 | Customer contact, place names on a trip (DI-40) | Order details a trip doesn't copy | Orders.Contracts lookup (Thamod) |
 | Test notification | Events from modules that don't send yet | Real events from Orders, Maintenance, Payments |
@@ -215,7 +215,8 @@ sample trips (`ORD-SAMPLE-*`). With the setting off, the API returns null fields
 
 | Waiting on | For | Blocks |
 |---|---|---|
-| Thamod — GitHub issue #73 | `ITripsForChat` / `IOrdersForChat` read contracts and `OrderStatusChanged` | Dropping the `ChatRooms` copy (DI-45); coordinator in rooms for older trips; route in rooms; customer room before a trip |
+| Thamod — Trips.Contracts | A vehicle id on `ChatTrip` (`ITripsForChat`) | "Driver · <plate>" in chat (DI-45 follow-up) |
+| Thamod — Orders.Contracts | Orders a coordinator reviewed | Pre-trip rooms in a coordinator's chat list (DI-45 follow-up) |
 | Aravindi — Documents (M10) | File storage contract | Moving POD and pickup photos off the draft store (DI-43, DI-44); KAN-318 Documents part; licence photo upload |
 | Aravindi — Maintenance (KAN-326) | Vehicle issue API and issue count | Report vehicle issue screen and "Issues reported" count (DI-41) |
 | Team decision | The 2,000 km odometer jump limit (`Trips:MaxOdometerJumpKm`, DI-43) | Confirming or changing the typo guard |
@@ -225,10 +226,9 @@ sample trips (`ORD-SAMPLE-*`). With the setting off, the API returns null fields
 
 - **Paging:** mobile trip lists load the first 100 trips; web and mobile chat load the latest 100 rooms and 100
   messages per thread (no "load earlier" yet); the web bell shows the latest 50 notifications.
-- **Rooms for trips assigned before #72** (including all seeded `ORD-SAMPLE-*` trips) have no coordinator; sample
-  trips have no real order, so they get no chat room at all (issue #73).
-- **Empty route** in chat rooms: no contract gives the pickup and destination cities yet (issue #73).
-- **No customer room before a trip exists** (issue #73).
+- **Sample trips** (`ORD-SAMPLE-*`) have no real order, so they get no chat room.
+- **Driver detail in chat** is "Driver", not "Driver · <plate>": `ITripsForChat` has no vehicle yet (DI-45).
+- **A coordinator's chat list** shows an order only once it has a trip; before that the room opens by number (DI-45).
 - **Web chat** shows a read-only room only when a send is refused (`chat.room_closed`); mobile shows it up front.
 - **Chat send rate limit** (30 per minute, plan §4) is not built.
 - **Customer emails** (trip assigned, cancelled, completion) are requested but only logged until Email Management (KAN-92).
