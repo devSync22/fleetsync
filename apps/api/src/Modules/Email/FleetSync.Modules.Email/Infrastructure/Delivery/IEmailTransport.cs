@@ -4,7 +4,8 @@ namespace FleetSync.Modules.Email.Infrastructure.Delivery;
 internal sealed record EmailTransportResult(string? ProviderMessageId);
 
 /// <summary>
-/// Internal delivery transport abstraction (pickup folder in Development/Testing, MailKit SMTP in Step 4).
+/// Internal delivery transport abstraction (<see cref="PickupEmailTransport"/> in Development/Testing,
+/// <see cref="MailKitSmtpTransport"/> in production).
 /// </summary>
 internal interface IEmailTransport
 {

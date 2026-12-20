@@ -2,6 +2,7 @@ using FleetSync.Application.Security;
 using FleetSync.Modules.Email.Endpoints;
 using FleetSync.Modules.Email.Infrastructure.Delivery;
 using FleetSync.Modules.Email.Infrastructure.Persistence;
+using FleetSync.Modules.Email.Infrastructure.Storage;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -41,15 +42,17 @@ public static class EmailModule
 
         services.TryAddSingleton(TimeProvider.System);
 
+        services.AddSingleton<IAttachmentStorage, FileSystemAttachmentStorage>();
+        services.AddSingleton<MimeMessageFactory>();
         services.AddSingleton<PickupEmailTransport>();
+        services.AddSingleton<MailKitSmtpTransport>();
         services.AddSingleton<IEmailTransport>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<EmailOptions>>().Value;
             return options.Transport.Trim().ToLowerInvariant() switch
             {
                 "pickup" => sp.GetRequiredService<PickupEmailTransport>(),
-                "smtp" => throw new NotSupportedException(
-                    "MailKit SMTP email transport is not implemented yet (Step 4). Configure Email:Transport=Pickup in Development."),
+                "smtp" => sp.GetRequiredService<MailKitSmtpTransport>(),
                 var unknown => throw new InvalidOperationException(
                     $"Unsupported Email:Transport '{unknown}'. Expected 'Pickup' or 'Smtp'."),
             };
