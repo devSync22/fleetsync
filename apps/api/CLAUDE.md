@@ -253,6 +253,8 @@ dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests
 dotnet test apps/api/tests/FleetSync.IntegrationTests  # needs a local fleetsync_test database; otherwise runs in CI
 dotnet run --project apps/api/src/FleetSync.Api
+npm run dev:api                                        # same, from the repo root
+npm run dev:api:lan                                    # also listens on the LAN (port 5215) for the mobile app on a phone
 ```
 
 ## Working with the developer

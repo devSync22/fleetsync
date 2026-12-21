@@ -218,8 +218,14 @@ few minutes.
 Open a terminal in the repository root and run:
 
 ```powershell
-dotnet run --project apps/api/src/FleetSync.Api --launch-profile http
+npm run dev:api
 ```
+
+This is a shortcut for `dotnet run --project apps/api/src/FleetSync.Api --launch-profile http`.
+
+**Testing the mobile app on your phone too?** Run `npm run dev:api:lan` instead. It does the same, but also listens on
+your Wi-Fi address so the phone can reach the API (see `apps/mobile/.env.example`). If Windows asks, allow `dotnet`
+on **Private networks**.
 
 Leave this window open: the API runs as long as it is open. Wait until you see `Now listening on: http://localhost:5215`.
 
@@ -272,7 +278,7 @@ You only do Steps 1–5 once. On a normal day:
 
 1. `git pull` (or switch to your branch).
 2. If the pull brought new migrations, repeat **Step 5** (it only applies the new ones).
-3. Terminal 1: `dotnet run --project apps/api/src/FleetSync.Api --launch-profile http`
+3. Terminal 1: `npm run dev:api` (or `npm run dev:api:lan` when you also test on your phone)
 4. Terminal 2: `npm run dev:web`
 5. Open <http://localhost:5173>.
 
