@@ -75,13 +75,23 @@ internal static class CustomerTestHelpers
 
     /// <summary>
     /// Saves an order for the customer's company straight through the domain (for list tests that need many orders
-    /// or older ones). <paramref name="daysAgo"/> sets when it was placed.
+    /// or older ones). <paramref name="daysAgo"/> sets when it was placed. A quoted order's quotation is valid until
+    /// <paramref name="validUntil"/> (default: a day from now; a past time makes it due for expiry) and was prepared
+    /// by <paramref name="preparedBy"/> (default: an unknown user).
     /// </summary>
     public static async Task<string> CreateCompanyOrderAsync(
-        AuthApiFactory factory, TestCustomer customer, bool quoted = false, double daysAgo = 0, string destinationCity = "Kurunegala")
+        AuthApiFactory factory,
+        TestCustomer customer,
+        bool quoted = false,
+        double daysAgo = 0,
+        string destinationCity = "Kurunegala",
+        DateTimeOffset? validUntil = null,
+        Guid? preparedBy = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var placed = now.AddDays(-daysAgo).AddMinutes(-1);
+        var validity = validUntil ?? now.AddDays(1);
+        // Placed (and quoted) early enough that the quotation was valid when it was sent.
+        var placed = new[] { now.AddDays(-daysAgo).AddMinutes(-1), validity.AddHours(-1) }.Min();
         var number = $"ORD-T{Random.Shared.Next(10_000_000, 99_999_999)}";
         var order = TransportOrder.Submit(
             number,
@@ -106,9 +116,9 @@ internal static class CustomerTestHelpers
                     new QuotationLine(QuotationLineKind.Distance, "Distance charge", "96 km × LKR 210", 20160, 0),
                     new QuotationLine(QuotationLineKind.Load, "Load charge", "6.2 t", 7500, 1),
                 ],
-                now.AddDays(1),
+                validity,
                 null,
-                Guid.CreateVersion7(),
+                preparedBy ?? Guid.CreateVersion7(),
                 placed.AddSeconds(30));
         }
 

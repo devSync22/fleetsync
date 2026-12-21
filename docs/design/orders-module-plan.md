@@ -166,6 +166,47 @@ KAN-261 (customer side, Dissanayake; also the API contracts of KAN-259). The coo
   existing event wording.
 - Not in this slice: accept / decline from the API, search across companies, trip vehicle and driver, payment details.
 
+### As built (customer slice 2)
+
+KAN-277 (also KAN-275; customer side, Dissanayake): the customer's answer to a fare quotation, the Quotations list and
+quotation expiry. No migration. The coordinator endpoints are unchanged.
+
+- **Endpoints**, all `RequireCustomer` and scoped to the caller's company through `CustomerScope` (slice 1); another
+  company's order is a 404 `orders.not_found`:
+
+  | Method | Route | Use case | Response |
+  |---|---|---|---|
+  | GET | `/api/customer/orders/{orderNumber}/quotation` | View Fare Quotation | current quotation + what was quoted |
+  | POST | `/api/customer/orders/{orderNumber}/quotation/accept` | Accept Fare Quotation | 200, the quotation |
+  | POST | `/api/customer/orders/{orderNumber}/quotation/decline` | Decline Fare Quotation | 200, the quotation |
+  | GET | `/api/customer/quotations?tab=&page=&pageSize=` | Quotations list | `{ items, page, pageSize, totalCount, tabCounts, soonestAwaiting }` |
+
+- **Effective status**: a sent quotation past its `ValidUntil` is `expired` in every customer response and list, even
+  before the expiry job marks it. Accept and decline refuse it (409 **`orders.quotation_expired`**); the service checks
+  this itself for decline, because `DeclineQuotation` only checks the order status.
+- **Views**: **every GET counts as a view** (refreshes too) while the quotation can still be answered; the first one
+  writes `QuotationOpened`. The coordinator sees the count ("Opened N times"). A view that loses a race with another
+  change isn't counted; the GET still answers 200.
+- **Answers**: accept → order Accepted, payment stays `awaiting-payment` (set when the quotation was sent). Decline needs
+  a reason, trimmed, 1–500 characters (400 `validation_failed`), and closes the order (payment `no-payment`).
+  **Repeating the same answer returns 200 unchanged**; the other answer is 409 **`orders.quotation_answered`** (extension
+  `quotationStatus`). No sent quotation → 404 `orders.no_quotation`; an order not waiting for an answer → 409
+  `orders.invalid_transition`.
+- **Concurrency**: answers save through the order's row version (xmin). A lost race reloads once and decides again (so a
+  customer racing the expiry job gets 409 expired); a second loss is 409 `orders.concurrent_change`.
+- **Sender**: `sentBy` = the preparing coordinator's name from `IStaffDirectory.FindUsersAsync` with role "Operational
+  Coordinator", or null when the account can't be found.
+- **Quotations list**: each order's current quotation only (no drafts or superseded ones). Tabs `awaiting` (default; sent
+  and still valid, soonest `validUntil` first), `accepted`, `declined`, `expired` (stored expired, or sent past its
+  validity), `all` (the others newest `sentAt` first); 20 per page, max 100. Tab counts come from one grouped query;
+  `soonestAwaiting` covers all pages.
+- **Expiry job (DI-46)**: `QuotationExpiryService` runs `QuotationExpiryRunner` at start-up and every
+  `Orders:QuotationExpiry:IntervalSeconds` (60), expiring up to `BatchSize` (100) orders per batch while batches come back
+  full. A run takes `pg_try_advisory_lock`, so only one API instance works at a time; each order is saved on its own,
+  and a save that loses to a customer answer is skipped. `Enabled` is false in the integration tests, which run the
+  runner directly. Expiring closes the order, writes the history event and publishes `OrderStatusChanged` (Chat updates
+  the room). No notifications in this slice (notifications plan: `quotation` is "planned (Orders)").
+
 ## 3. Status values (needs agreement — DI-14)
 
 The two frontends use slightly different names. Proposed single list, sent as kebab-case:
@@ -212,7 +253,8 @@ All under `/api/orders`, tag `Orders`, policy **`RequireOperations`**.
   emails the customer (§6).
 
 **Customer endpoints** (Dissanayake): `/api/customer/orders` — place, list mine, details, accept, decline.
-Place, list and details are built (see *As built (customer slice 1)* in §2).
+Place, list and details are built (see *As built (customer slice 1)* in §2); view, accept, decline, the Quotations
+list and quotation expiry too (*As built (customer slice 2)*).
 Ownership comes from the token (`CustomerUserId` / company), never from the request; another customer's order → 404.
 
 ## 5. Policies
