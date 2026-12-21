@@ -272,3 +272,20 @@ public sealed class CustomerQuotationTests
         Assert.Equal((true, 60, 100), (settings.Enabled, settings.IntervalSeconds, settings.BatchSize));
     }
 }
+
+/// <summary>Times cut to what PostgreSQL stores, so a response matches the value read back later.</summary>
+public sealed class StoredTimeTests
+{
+    [Fact]
+    public void Truncate_KeepsWholeMicroseconds_AndTheOffset()
+    {
+        var value = new DateTimeOffset(2026, 12, 21, 10, 15, 21, TimeSpan.Zero).AddTicks(1_877_951);
+
+        var stored = FleetSync.Modules.Orders.Application.Common.StoredTime.Truncate(value);
+
+        Assert.Equal(value.AddTicks(-1), stored);
+        Assert.Equal(0, stored.Ticks % 10);
+        Assert.Equal(TimeSpan.Zero, stored.Offset);
+        Assert.Equal(stored, FleetSync.Modules.Orders.Application.Common.StoredTime.Truncate(stored));
+    }
+}

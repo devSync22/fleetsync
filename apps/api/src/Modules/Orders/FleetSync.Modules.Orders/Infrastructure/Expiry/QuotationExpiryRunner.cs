@@ -1,3 +1,4 @@
+using FleetSync.Modules.Orders.Application.Common;
 using FleetSync.Modules.Orders.Domain;
 using FleetSync.Modules.Orders.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -63,7 +64,7 @@ internal sealed partial class QuotationExpiryRunner(
 
         while (true)
         {
-            var now = clock.GetUtcNow();
+            var now = StoredTime.Now(clock);
             var due = await db.Orders
                 .AsNoTracking()
                 .Where(o => o.Status == OrderStatus.Quoted

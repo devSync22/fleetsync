@@ -25,6 +25,10 @@ public sealed class CustomerQuotationsApiTests(AuthApiFactory factory)
 
     private static JsonContent Reason(string? reason) => JsonContent.Create(new { reason });
 
+    /// <summary>A timestamp property as a point in time, so "…21.1877950" and "…21.187795" compare equal.</summary>
+    private static DateTimeOffset TimeOf(JsonElement element, string property) =>
+        element.GetProperty(property).GetDateTimeOffset();
+
     // ───────────── View ─────────────
 
     [Fact]
@@ -113,7 +117,8 @@ public sealed class CustomerQuotationsApiTests(AuthApiFactory factory)
         Assert.Equal(JsonValueKind.String, body.GetProperty("respondedAt").ValueKind);
 
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal(body.GetProperty("respondedAt").GetString(), (await JsonAsync(again)).GetProperty("respondedAt").GetString());
+        // Compared as times, not text: the same instant may be written with a different number of fraction digits.
+        Assert.Equal(TimeOf(body, "respondedAt"), TimeOf(await JsonAsync(again), "respondedAt"));
 
         var order = await JsonAsync(await client.GetAsync($"/api/customer/orders/{number}"));
         Assert.Equal("accepted", order.GetProperty("status").GetString());
@@ -174,7 +179,9 @@ public sealed class CustomerQuotationsApiTests(AuthApiFactory factory)
         Assert.Equal("Found a cheaper option", body.GetProperty("declineReason").GetString());
 
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal("Found a cheaper option", (await JsonAsync(again)).GetProperty("declineReason").GetString());
+        var repeated = await JsonAsync(again);
+        Assert.Equal("Found a cheaper option", repeated.GetProperty("declineReason").GetString());
+        Assert.Equal(TimeOf(body, "respondedAt"), TimeOf(repeated, "respondedAt"));
     }
 
     [Theory]

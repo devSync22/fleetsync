@@ -32,7 +32,7 @@ internal sealed class CustomerQuotationService(OrdersDbContext db, IStaffDirecto
             return OrderErrors.NoQuotation(order.OrderNumber);
         }
 
-        var now = clock.GetUtcNow();
+        var now = StoredTime.Now(clock);
         if (CustomerQuotationRules.CountsAsView(order, quotation, now))
         {
             order.RecordQuotationViewed(now);
@@ -81,7 +81,7 @@ internal sealed class CustomerQuotationService(OrdersDbContext db, IStaffDirecto
                 return OrderErrors.NoQuotation(order.OrderNumber);
             }
 
-            var now = clock.GetUtcNow();
+            var now = StoredTime.Now(clock);
             switch (CustomerQuotationRules.Decide(order, quotation, answer, now))
             {
                 case AnswerOutcome.Unchanged:
