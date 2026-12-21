@@ -52,17 +52,16 @@ export function TripStatusCard({ trip, updates, orderStatus }: TripStatusCardPro
       action={trip && <StatusBadge status={trip.status} />}
     >
       <div className="flex flex-col gap-4 px-5 py-[18px]">
-        {trip && (
-          <>
-            <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <Tile label="Vehicle" value={trip.vehicle} mono />
-              <Tile label="Driver" value={trip.driver} />
-              <Tile label="Trip window" value={trip.window} />
-              <Tile label="Started" value={trip.started ?? '—'} mono={trip.started !== null} />
-            </dl>
-            <h3 className="text-[13px] font-semibold">Updates</h3>
-          </>
+        {/* Vehicle, driver and window aren't available from the API yet: the subtitle shows the trip number. */}
+        {trip?.vehicle && (
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Tile label="Vehicle" value={trip.vehicle} mono />
+            <Tile label="Driver" value={trip.driver ?? '—'} />
+            <Tile label="Trip window" value={trip.window ?? '—'} />
+            <Tile label="Started" value={trip.started ?? '—'} mono={trip.started !== null} />
+          </dl>
         )}
+        {trip && <h3 className="text-[13px] font-semibold">Updates</h3>}
         <OrderUpdatesTimeline updates={updates} />
       </div>
     </SectionCard>
