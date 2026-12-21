@@ -88,6 +88,7 @@ export function CargoStep({ cargo, errors, onChange, onToggleHandling }: CargoSt
               label={packing?.sizeLabel ?? 'Unit size'}
               value={cargo.unitSize}
               onChange={(v) => onChange('unitSize', v)}
+              error={errors['cargo.unitSize']}
               placeholder={packing?.sizePlaceholder ?? 'Choose packing first'}
             />
           </div>
