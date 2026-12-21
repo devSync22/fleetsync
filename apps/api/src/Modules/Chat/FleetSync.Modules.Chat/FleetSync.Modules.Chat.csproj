@@ -28,8 +28,10 @@
   <ItemGroup>
     <!-- Only the public contract: Chat never touches the Notifications tables (ADR-0002). -->
     <ProjectReference Include="..\..\Notifications\FleetSync.Modules.Notifications.Contracts\FleetSync.Modules.Notifications.Contracts.csproj" />
-    <!-- Shared kernel: DraftsOptions (Drafts:Enabled). -->
-    <ProjectReference Include="..\..\..\FleetSync.Application\FleetSync.Application.csproj" />
+    <!-- Who is on an order (chat-module-plan.md §7): Trips events, the order's customer and status, names and phones. -->
+    <ProjectReference Include="..\..\Trips\FleetSync.Modules.Trips.Contracts\FleetSync.Modules.Trips.Contracts.csproj" />
+    <ProjectReference Include="..\..\Orders\FleetSync.Modules.Orders.Contracts\FleetSync.Modules.Orders.Contracts.csproj" />
+    <ProjectReference Include="..\..\Auth\FleetSync.Modules.Auth.Contracts\FleetSync.Modules.Auth.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

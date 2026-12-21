@@ -137,9 +137,12 @@ pass its `DbTransaction` to the contract method; never save them separately. `Tr
 other modules handle (`ITripEventHandler<T>`). `VehicleType` is the Fleet contract's enum everywhere (Orders imports it
 as a global alias). Coordinator endpoints so far (slices 2 and 3): `GET /api/trips/ready-orders`,
 `GET /api/trips/candidates`, `POST /api/trips`, `GET /api/trips` (list, search, status counts),
-`GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `PUT /api/trips/{tripNumber}/assignment` (assign a draft,
+`GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `GET /api/trips/{tripNumber}/candidates` (Change
+assignment: who is free in the trip's window or new times, leaving the trip's own booking out),
+`PUT /api/trips/{tripNumber}/assignment` (assign a draft,
 reassign or reschedule; a reason is required once assigned) and `POST /api/trips/{tripNumber}/cancel` (DI-06: refused
-once cargo is picked up). Availability page (slice 4, `RequireOperations`): `GET /api/availability/day?date=` — every
+once cargo is picked up), and `POST /api/trips/{tripNumber}/mark-completed` (KAN-294: the coordinator completes the
+trip for the driver after the proof of delivery, with the ending odometer and a reason; plan §7.1). Availability page (slice 4, `RequireOperations`): `GET /api/availability/day?date=` — every
 vehicle, active driver and active mechanic with their trips on one Sri Lankan day (UTC instants plus `HH:mm` clipped
 to the day), the mechanic's peak overlapping trips, and an all-day `service` block for a vehicle under maintenance or
 out of service from today on (`AvailabilityDayService`). Driver reads (KAN-309, `RequireDriver`):
@@ -153,6 +156,21 @@ out of service from today on (`AvailabilityDayService`). Driver reads (KAN-309, 
 buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `AssignmentChecker` for the shared
 assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
 inside `TripTransactions`. Trip notifications go through `TripNotifier`.
+
+Chat reads who is on an order through `IOrdersForChat` (Orders.Contracts) and `ITripsForChat` (Trips.Contracts), both
+read-only (DI-45). Orders publishes `OrderStatusChanged` (`IOrderEventHandler<T>`) after commit for its own status
+changes, from `OrderStatusInterceptor` on the DI-registered `OrdersDbContext`; changes saved in the Trips transaction are
+announced by the trip events instead. A room's coordinator before a trip is the order's `ReviewedByUserId`, after it
+`TripNotifier.CoordinatorOf` (the latest assignment's).
+
+`Reports` (`Modules/Reports/FleetSync.Modules.Reports`, schema `reports`, routes under `/api/reports`,
+`RequireOperations`) is built by Thamod from `docs/design/reports-plan.md` (KAN-370, Generate Operational Reports +
+Export Report). It owns only `reports.ReportExports` (the stored PDF/Excel files); report figures are computed on
+request from the other modules through `IOrdersForReports` (Orders.Contracts), `ITripsForReports` (Trips.Contracts),
+`IVehicleDirectory` and `IStaffDirectory`. Endpoints: `GET /api/reports/options` (bases and customers for the filters),
+`GET /api/reports/{trip-summary|vehicle-utilisation|driver-activity|orders-payments}?from=&to=&base=&customerId=`,
+`POST /api/reports/exports` (`format` `pdf`|`excel`, 201), `GET /api/reports/exports?limit=` and
+`GET /api/reports/exports/{id}/file`. PDFs use QuestPDF (Community licence), Excel files ClosedXML.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
@@ -235,6 +253,8 @@ dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests
 dotnet test apps/api/tests/FleetSync.IntegrationTests  # needs a local fleetsync_test database; otherwise runs in CI
 dotnet run --project apps/api/src/FleetSync.Api
+npm run dev:api                                        # same, from the repo root
+npm run dev:api:lan                                    # also listens on the LAN (port 5215) for the mobile app on a phone
 ```
 
 ## Working with the developer

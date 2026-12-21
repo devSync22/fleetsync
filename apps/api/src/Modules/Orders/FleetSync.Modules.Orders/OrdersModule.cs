@@ -1,7 +1,10 @@
 using FleetSync.Application.Security;
+using FleetSync.Modules.Orders.Application;
 using FleetSync.Modules.Orders.Application.Abstractions;
 using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Application.Details;
+using FleetSync.Modules.Orders.Application.ForChat;
+using FleetSync.Modules.Orders.Application.ForReports;
 using FleetSync.Modules.Orders.Application.ForTrips;
 using FleetSync.Modules.Orders.Contracts;
 using FleetSync.Modules.Orders.Application.Listing;
@@ -44,7 +47,14 @@ public static class OrdersModule
 
         services.AddOptions<OrdersOptions>().Bind(configuration.GetSection(OrdersOptions.SectionName));
 
-        services.AddDbContext<OrdersDbContext>(options => OrdersDbContextOptions.Configure(options, connectionString));
+        // The interceptor publishes OrderStatusChanged after commit (Orders.Contracts, DI-45).
+        services.AddScoped<OrderEventPublisher>();
+        services.AddScoped<OrderStatusInterceptor>();
+        services.AddDbContext<OrdersDbContext>((provider, options) =>
+        {
+            OrdersDbContextOptions.Configure(options, connectionString);
+            options.AddInterceptors(provider.GetRequiredService<OrderStatusInterceptor>());
+        });
 
         // Readiness probe: /health/ready reports unhealthy if the orders tables can't be reached.
         services.AddHealthChecks()
@@ -73,6 +83,10 @@ public static class OrdersModule
 
         // The public contract for the Trips module (Orders.Contracts).
         services.AddScoped<IOrdersForTrips, OrdersForTrips>();
+        // Read-only facts for the Reports module (Orders.Contracts).
+        services.AddScoped<IOrdersForReports, OrdersForReports>();
+        // Who is on an order, for the Chat module's rooms (Orders.Contracts, DI-45).
+        services.AddScoped<IOrdersForChat, OrdersForChat>();
 
         services.AddHostedService<DevOrdersSeeder>();
 

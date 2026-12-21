@@ -8,6 +8,8 @@
     "packages/*"
   ],
   "scripts": {
+    "dev:api": "dotnet run --project apps/api/src/FleetSync.Api --launch-profile http",
+    "dev:api:lan": "dotnet run --project apps/api/src/FleetSync.Api --launch-profile http --urls http://0.0.0.0:5215",
     "dev:web": "npm run dev --workspace=apps/web",
     "build:web": "npm run build --workspace=apps/web",
     "dev:mobile": "npm run start --workspace=apps/mobile",

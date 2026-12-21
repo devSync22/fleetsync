@@ -1,0 +1,24 @@
+# Turning a notification switch off while offline fails to save: the switch flips back on and "Not saved" shows.
+# The runner set both switches on before this flow.
+appId: host.exp.exponent
+name: Notification switch failure reverts
+---
+- runFlow: common/sign-in-driver.yaml
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Chat messages"
+- assertVisible:
+    text: "Chat messages"
+    checked: true
+- setAirplaneMode: enabled
+- tapOn:
+    text: "Chat messages"
+    checked: true
+- extendedWaitUntil:
+    visible: "Not saved"
+    timeout: 60000
+- assertVisible: "Couldn’t save your notification settings. Check your connection and try again."
+- assertVisible:
+    text: "Chat messages"
+    checked: true
+- setAirplaneMode: disabled

@@ -43,8 +43,19 @@ Schema **`chat`** (not Supabase-reserved). Tables PascalCase. Error codes `chat.
 | Coordinator | the order's `ReviewedByUserId` | Once a coordinator has reviewed the order |
 | Driver, mechanic | the trip's current assignment | Once a trip exists and they are assigned |
 
-**Before a coordinator is assigned** the room is listed for the customer but has no participants, and sending returns
-`chat.no_coordinator` (409) — to confirm with Thamod. If a driver or mechanic is reassigned, the person removed loses
+**Where rooms come from (DI-45 resolved, KAN-342):** Chat stores no copy. `ChatParticipantResolver` reads the order
+from `IOrdersForChat` (customer, company, `ReviewedByUserId`, pickup and destination city, status) and its current trip
+from `ITripsForChat` (trip, status, coordinator, driver, mechanic), with names and phones from `IStaffDirectory`. The
+room's coordinator is the trip's (the latest assignment's, else the trip's creator) once there is a trip, the order's
+`ReviewedByUserId` before that. The room list takes the customer's orders and the orders of the user's trips and reads
+each like a single room, so the list and the room agree. `route` is "Pickup city → Destination city".
+`ChatRoomNotifier` sends RoomUpdated (§5) after `TripAssigned`, `TripUpdated` (also to the driver or mechanic taken off),
+`TripStarted`, `TripCompleted`, `TripCancelled` and `OrderStatusChanged`; `CargoPickedUp` and `TripDelivered` change no
+room. Not yet: the driver's `detail` is "Driver", not "Driver · <plate>" (`ChatTrip` has no vehicle), and a coordinator's
+room list shows an order only once it has a trip (no "orders reviewed by user" read; the room still opens by number).
+
+**Before a coordinator is assigned** (order waiting for review) the room is listed for the customer but has no
+participants, and sending returns `chat.no_coordinator` (409). If a driver or mechanic is reassigned, the person removed loses
 access to the room (404); their messages stay for the others.
 
 ### Who may message whom (DI-21, enforced on the server)
@@ -89,9 +100,8 @@ All routes require one of the roles `coordinator`, `customer`, `driver`, `mechan
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/messages` | `SendChatMessageRequest { clientMessageId, text }` | 201 `ChatMessageResponse` (200 with the stored message when `clientMessageId` was already used) |
 | POST | `/api/chat/rooms/{orderNumber}/threads/{participantId}/seen` | — | 204. Marks the participant's messages to the user as seen |
 
-**Draft, only with `Drafts:Enabled`:** `POST /api/chat/dev/join` puts the signed-in seeded account (`…@fleetsync.local`; real accounts get 403) on three sample orders
-(`ORD-DEV-1001` open, `ORD-DEV-1002` completed, `ORD-DEV-1003` without a coordinator), because the participant resolver
-is in memory until the Orders and Trips contracts exist. Call it once per account after each API restart.
+Rooms are real orders only. The development sample rooms (`POST /api/chat/dev/join`, `ORD-DEV-100x`) were removed with
+the real participant resolver (KAN-342).
 
 Lists: `pageSize` default 20, max 100. Sending is rate-limited per user (proposed 30 messages a minute).
 
@@ -142,8 +152,8 @@ plan): title "New message from <sender>", body the text cut to 100 characters, d
 (the sender). Only for a newly stored message, never for a `clientMessageId` retry; a failure is logged and never fails
 the send. The mobile app skips showing it while that thread is on screen.
 
-`RoomUpdated` is sent after the room's status or members are saved. Until the real resolver exists that is the
-in-memory resolver's save (the dev join, and with `Drafts:Enabled` `POST /api/chat/dev/rooms/{orderNumber}/status`).
+`RoomUpdated` is sent after the room's status or members are saved: when a trip event (§7) changes the room. A person
+taken off the trip (reassignment) gets it too; their reload then drops the room.
 
 ## 6. Errors
 
@@ -160,8 +170,8 @@ in-memory resolver's save (the dev join, and with `Drafts:Enabled` `POST /api/ch
 
 | Need | From | Assumption |
 |---|---|---|
-| Order number, customer, `ReviewedByUserId`, pickup/destination city, order status | Orders — Thamod | An Orders contract lookup by order number and "orders for user"; an `OrderStatusChanged` event |
-| Trip number, assignment (driver, mechanic), trip status | Trips — Thamod | A Trips contract lookup; trip events (trips-driver plan §7) |
+| Order number, customer, `ReviewedByUserId`, pickup/destination city, order status | Orders — Thamod | `IOrdersForChat` (`FindAsync`, `ListForCustomerAsync`) and `OrderStatusChanged` (DI-45) |
+| Trip number, coordinator, driver, mechanic, trip status | Trips — Thamod | `ITripsForChat` (`FindByOrderAsync`, `ListForUserAsync`); trip events (trips-driver plan §7) |
 | Names, roles, company, phone, staff numbers | Auth — Prasad | An Auth contract lookup by user ids |
 | Shared role policies | Auth — Prasad | In the host (Orders plan §5) |
 | Message notifications | Notifications — Welihena | `INotificationSender` (notifications plan §6) |
@@ -197,5 +207,6 @@ Part 1 is the REST API with an in-memory participant resolver. Still to do:
 | SignalR hub (`/api/chat/hub`, §5) | Part 2 |
 | Rate limit on sending (30 messages a minute per user, §4) | Proposed only; added with the hub |
 | Event messages from trip and issue events (§3) | Needs the Trips and Maintenance events |
-| Real `IChatParticipantResolver` from the Orders, Trips and Auth contracts (§7) | Those contracts don't exist yet; the in-memory one is swapped out without changing chat code |
+| "Driver · <plate>" in the participant detail (§2) | `ITripsForChat` has no vehicle id; Trips adds it, then Chat reads the plate from `IVehicleDirectory` |
+| Pre-trip rooms in a coordinator's room list (§2) | Needs an Orders read of the orders a coordinator reviewed |
 | The shared "chat user" policy (§10 #4) | Owned by Auth; the module has its own policy until then |

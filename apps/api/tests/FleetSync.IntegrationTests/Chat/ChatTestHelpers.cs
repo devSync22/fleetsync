@@ -6,9 +6,15 @@ using FleetSync.Modules.Auth.Domain;
 using FleetSync.Modules.Auth.Domain.Applications;
 using FleetSync.Modules.Auth.Domain.Roles;
 using FleetSync.Modules.Auth.Infrastructure.Persistence;
-using FleetSync.Modules.Chat.Application.Participants;
-using FleetSync.Modules.Chat.Domain;
-using FleetSync.Modules.Chat.Infrastructure.Participants;
+using FleetSync.IntegrationTests.Trips;
+using FleetSync.Modules.Orders.Domain;
+using FleetSync.Modules.Orders.Infrastructure.Persistence;
+using FleetSync.Modules.Trips.Application;
+using FleetSync.Modules.Trips.Contracts;
+using FleetSync.Modules.Trips.Domain;
+using FleetSync.Modules.Trips.Infrastructure.Persistence;
+using FleetSync.Modules.Fleet.Contracts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,11 +23,19 @@ namespace FleetSync.IntegrationTests.Chat;
 /// <summary>A real signed-in user (Identity account + JWT) for chat tests.</summary>
 internal sealed record ChatTestUser(Guid Id, string Name, HttpClient Client);
 
-/// <summary>An order in the in-memory resolver with one real user per role.</summary>
-internal sealed record ChatTestOrder(string Number, ChatTestUser Coordinator, ChatTestUser Customer, ChatTestUser Driver, ChatTestUser Mechanic);
+/// <summary>A real order and trip with one real user per role.</summary>
+internal sealed record ChatTestOrder(
+    string Number, Guid OrderId, Guid TripId, string TripNumber, string CompanyName,
+    ChatTestUser Coordinator, ChatTestUser Customer, ChatTestUser Driver, ChatTestUser Mechanic);
 
 internal static class ChatTestHelpers
 {
+    public static readonly Dictionary<string, string> Phones = new()
+    {
+        [AuthRoles.Customer] = "077 111 1111", [AuthRoles.Driver] = "077 222 2222", [AuthRoles.Mechanic] = "077 333 3333",
+        [AuthRoles.Coordinator] = "077 444 4444", [AuthRoles.Owner] = "077 555 5555",
+    };
+
     /// <summary>Creates an account with the role (and its EER subtype row) and returns a client signed in as it.</summary>
     public static async Task<ChatTestUser> CreateUserAsync(AuthApiFactory factory, string role)
     {
@@ -41,6 +55,7 @@ internal static class ChatTestHelpers
                 Email = email,
                 EmailConfirmed = true,
                 FullName = name,
+                PhoneNumber = Phones[role],
                 CreatedAt = DateTimeOffset.UtcNow,
             };
             Assert.True((await users.CreateAsync(user, AuthTestHelpers.Password)).Succeeded);
@@ -62,39 +77,133 @@ internal static class ChatTestHelpers
         return new ChatTestUser(id, name, await AuthTestHelpers.SignedInClientAsync(factory, email));
     }
 
-    /// <summary>A new order with a coordinator (unless left out), customer, driver and mechanic.</summary>
-    public static async Task<ChatTestOrder> CreateOrderAsync(
-        AuthApiFactory factory, string orderStatus = "in-progress", string? tripStatus = "in-progress", bool withCoordinator = true)
+    /// <summary>
+    /// A real paid order with a real trip assigned to these people (and started unless <paramref name="started"/> is
+    /// false), saved in Orders and Trips. No trip event is published: the room is read from the contracts (DI-45), so a
+    /// trip that was assigned before chat listened has its room and coordinator too.
+    /// </summary>
+    public static async Task<ChatTestOrder> CreateOrderAsync(AuthApiFactory factory, bool started = true)
     {
-        var order = new ChatTestOrder(
-            $"ORD-T{Random.Shared.Next(100_000, 999_999)}",
-            await CreateUserAsync(factory, AuthRoles.Coordinator),
-            await CreateUserAsync(factory, AuthRoles.Customer),
-            await CreateUserAsync(factory, AuthRoles.Driver),
-            await CreateUserAsync(factory, AuthRoles.Mechanic));
+        var coordinator = await CreateUserAsync(factory, AuthRoles.Coordinator);
+        var customer = await CreateUserAsync(factory, AuthRoles.Customer);
+        var driver = await CreateUserAsync(factory, AuthRoles.Driver);
+        var mechanic = await CreateUserAsync(factory, AuthRoles.Mechanic);
+        var order = await TripsTestHelpers.CreateOrderAsync(factory, customerUserId: customer.Id);
+        var now = DateTimeOffset.UtcNow;
 
-        List<ChatMember> members =
-        [
-            new(order.Customer.Id, order.Customer.Name, ChatRole.Customer, "Customer · Test Co", "077 111 1111"),
-            new(order.Driver.Id, order.Driver.Name, ChatRole.Driver, "Driver · WP LB-7702", "077 222 2222"),
-            new(order.Mechanic.Id, order.Mechanic.Name, ChatRole.Mechanic, "Mechanic · MEC-009", "077 333 3333"),
-        ];
-        if (withCoordinator)
+        var trip = TripsTestHelpers.NewTrip(order);
+        trip.Assign(Guid.CreateVersion7(), driver.Id, mechanic.Id, coordinator.Id, null, now);
+        if (started)
         {
-            members.Add(new(order.Coordinator.Id, order.Coordinator.Name, ChatRole.Coordinator, "Coordinator", "077 444 4444"));
+            trip.Start(driver.Id, 1000, now);
         }
 
-        await Resolver(factory).SaveAsync(new ChatOrder(
-            Guid.NewGuid(), order.Number, Guid.NewGuid(), "TRP-T1", "Test Co", "Colombo 10 → Negombo", orderStatus, tripStatus, members));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripsDbContext>();
+            db.Trips.Add(trip);
+            await db.SaveChangesAsync();
+        }
+
+        await ChangeOrderAsync(factory, order.Id, saved =>
+        {
+            saved.ScheduleTrip(trip.Id, trip.TripNumber, coordinator.Id, now);
+            if (started)
+            {
+                saved.StartTrip(driver.Id, now);
+            }
+        });
+
+        return new ChatTestOrder(order.OrderNumber, order.Id, trip.Id, trip.TripNumber, order.Customer.CompanyName,
+            coordinator, customer, driver, mechanic);
+    }
+
+    /// <summary>A customer's new order, waiting for review: no coordinator and no trip yet (Nugegoda → Kurunegala).</summary>
+    public static async Task<TransportOrder> PlaceOrderAsync(AuthApiFactory factory, Guid customerUserId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var order = TransportOrder.Submit(
+            $"ORD-H{Random.Shared.Next(10_000_000, 99_999_999)}",
+            customerUserId,
+            customerCompanyId: null,
+            new CustomerSnapshot("Lanka Tiles", "Dilini Perera", "077 214 5590", "orders@lankatiles.lk"),
+            new Location("No. 215, Nawala Road", "Nugegoda"),
+            new Location("Kurunegala Distribution Yard", "Kurunegala"),
+            now.AddDays(2),
+            now.AddDays(2).AddHours(5),
+            new CargoDetails(CargoType.Pallets, "Ceramic tiles", 6200, 12),
+            VehicleType.Heavy9t,
+            now);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
         return order;
     }
 
-    /// <summary>Changes the order's statuses (e.g. completes it), keeping its members.</summary>
-    public static async Task SetStatusAsync(AuthApiFactory factory, string orderNumber, string orderStatus, string? tripStatus)
+    /// <summary>The coordinator sends the order's quotation and so becomes the room's coordinator (DI-33).</summary>
+    public static Task QuoteOrderAsync(AuthApiFactory factory, Guid orderId, Guid coordinatorUserId) =>
+        ChangeOrderAsync(factory, orderId, saved => saved.SendQuotation(
+            $"QT-H{Random.Shared.Next(10_000_000, 99_999_999)}", VehicleType.Heavy9t, 96,
+            [new QuotationLine(QuotationLineKind.Distance, "Distance charge", "96 km × LKR 210", 20160, 0)],
+            DateTimeOffset.UtcNow.AddDays(1), null, coordinatorUserId, DateTimeOffset.UtcNow));
+
+    /// <summary>The driver's pickup, delivery and complete steps, then TripCompleted, as the Trips module does.</summary>
+    public static async Task CompleteTripAsync(AuthApiFactory factory, ChatTestOrder o)
     {
-        var resolver = Resolver(factory);
-        var order = (await resolver.FindOrderAsync(orderNumber, CancellationToken.None))!;
-        await resolver.SaveAsync(order with { OrderStatus = orderStatus, TripStatus = tripStatus });
+        var now = DateTimeOffset.UtcNow;
+        await ChangeTripAsync(factory, o.TripId, trip =>
+        {
+            trip.RecordPickup(o.Driver.Id, "Gate officer", PickupCargoCondition.AllLoaded, null, now);
+            trip.RecordDelivery(o.Driver.Id, now);
+            trip.Complete(o.Driver.Id, 1100, now);
+        });
+        await ChangeOrderAsync(factory, o.OrderId, saved => saved.Complete(o.Driver.Id, now));
+        await PublishAsync(factory, new TripCompleted(o.TripId, o.TripNumber, o.OrderId, o.Number, o.Driver.Id, o.Mechanic.Id, now));
+    }
+
+    /// <summary>The coordinator cancels the trip and its order, then TripCancelled.</summary>
+    public static async Task CancelTripAsync(AuthApiFactory factory, ChatTestOrder o)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await ChangeTripAsync(factory, o.TripId, trip => trip.Cancel(o.Coordinator.Id, "Customer closed the site", now));
+        await ChangeOrderAsync(factory, o.OrderId, saved => saved.Cancel("Customer closed the site", o.Coordinator.Id, now));
+        await PublishAsync(factory, new TripCancelled(o.TripId, o.TripNumber, o.OrderId, o.Number, o.Driver.Id, o.Mechanic.Id,
+            o.Coordinator.Id, "Customer closed the site", AwaitsRefund: true, now));
+    }
+
+    /// <summary>The coordinator gives an assigned (not started) trip to another driver, then TripUpdated.</summary>
+    public static async Task ReassignDriverAsync(AuthApiFactory factory, ChatTestOrder o, Guid newDriver)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await ChangeTripAsync(factory, o.TripId, trip =>
+            trip.Assign(Guid.CreateVersion7(), newDriver, o.Mechanic.Id, o.Coordinator.Id, "Driver unwell", now));
+        await PublishAsync(factory, new TripUpdated(o.TripId, o.TripNumber, o.OrderId, o.Number, Guid.CreateVersion7(), newDriver,
+            o.Mechanic.Id, o.Coordinator.Id, o.Driver.Id, o.Mechanic.Id, now, "Driver unwell", now));
+    }
+
+    public static async Task PublishAsync<TEvent>(AuthApiFactory factory, TEvent tripEvent)
+        where TEvent : ITripEvent
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<TripEventPublisher>().PublishAsync(tripEvent, CancellationToken.None);
+    }
+
+    private static async Task ChangeTripAsync(AuthApiFactory factory, Guid tripId, Action<Trip> change)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TripsDbContext>();
+        change(await db.Trips.Include(t => t.Assignments).SingleAsync(t => t.Id == tripId));
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task ChangeOrderAsync(AuthApiFactory factory, Guid orderId, Action<TransportOrder> change)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+        change(await db.Orders.SingleAsync(x => x.Id == orderId));
+        await db.SaveChangesAsync();
     }
 
     public static Task<HttpResponseMessage> SendAsync(
@@ -105,9 +214,6 @@ internal static class ChatTestHelpers
 
     public static async Task<JsonElement> GetJsonAsync(ChatTestUser user, string url) =>
         await AuthTestHelpers.ReadJsonAsync(await user.Client.GetAsync(url));
-
-    private static InMemoryChatParticipantResolver Resolver(AuthApiFactory factory) =>
-        factory.Services.GetRequiredService<InMemoryChatParticipantResolver>();
 
     private static Customer NewCustomer(AuthDbContext db, Guid userId)
     {

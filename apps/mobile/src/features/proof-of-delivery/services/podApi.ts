@@ -45,7 +45,11 @@ export async function submitProofOfDelivery(
   form.append('recipientName', submission.recipientName);
   form.append('cargoCondition', CARGO_CONDITION_VALUES[submission.cargoCondition]);
   if (submission.notes) form.append('notes', submission.notes);
-  if (submission.signature) form.append('signature', JSON.stringify(submission.signature));
+  if (submission.signature) {
+    // Layout sizes are fractional on Android; the API reads the pad size as whole numbers.
+    const { padWidth, padHeight } = submission.signature;
+    form.append('signature', JSON.stringify({ ...submission.signature, padWidth: Math.round(padWidth), padHeight: Math.round(padHeight) }));
+  }
   // React Native uploads a { uri, name, type } part as the file at that URI.
   photos.forEach((photo) => form.append('photos', photo as unknown as Blob));
 

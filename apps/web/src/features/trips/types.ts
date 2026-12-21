@@ -103,6 +103,12 @@ export interface TripDetail {
   note: { text: string; addedBy: string } | null
   /** From the API: draft, assigned, or in progress before pickup (DI-06). */
   canCancel: boolean
+  /** From the API: draft, or assigned before the driver starts. Opens Change assignment. */
+  canChange: boolean
+  /** From the API: in progress and the driver sent the proof of delivery (KAN-294). */
+  canMarkCompleted: boolean
+  /** Set when the coordinator completed the trip for the driver. */
+  markedCompleted: { by: string; reason: string } | null
   lifecycle: LifecycleStep[]
   activity: TripActivity[]
 }
@@ -215,4 +221,37 @@ export interface CreateTripInput {
   vehicleId: string
   driverUserId: string
   mechanicUserId: string
+}
+
+/** An existing trip as Change assignment needs it; ids are the API's, names are for the "Before" column. */
+export interface AssignmentChange {
+  tripId: string
+  orderId: string
+  customerName: string
+  route: string
+  status: TripStatus
+  canChange: boolean
+  plannedStart: string
+  plannedEnd: string
+  /** "22 Oct, 07:00 – 12:30". */
+  tripWindow: string
+  weightTonnes: number
+  vehicleTypeLabel: string
+  current: { vehicleId: string | null; driverUserId: string | null; mechanicUserId: string | null }
+  currentNames: { vehicle: string | null; driver: string | null; mechanic: string | null }
+}
+
+/** New times for the trip; both or neither (ISO UTC). */
+export interface TripWindowChange {
+  plannedStart: string
+  plannedEnd: string
+}
+
+export interface AssignmentInput {
+  vehicleId: string
+  driverUserId: string
+  mechanicUserId: string
+  window: TripWindowChange | null
+  /** Required once the trip is assigned; ignored for a draft. */
+  reason: string
 }

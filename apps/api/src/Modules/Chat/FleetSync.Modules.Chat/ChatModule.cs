@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using FleetSync.Application.Drafts;
 using FleetSync.Modules.Chat.Application;
 using FleetSync.Modules.Chat.Application.Participants;
 using FleetSync.Modules.Chat.Application.Realtime;
 using FleetSync.Modules.Chat.Endpoints;
 using FleetSync.Modules.Chat.Infrastructure.Participants;
 using FleetSync.Modules.Chat.Infrastructure.Persistence;
+using FleetSync.Modules.Orders.Contracts;
+using FleetSync.Modules.Trips.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -15,13 +16,12 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Chat;
 
 /// <summary>
 /// The Chat module's public surface. The host calls <see cref="AddChatModule"/> and <see cref="MapChatEndpoints"/>;
-/// everything else is internal. Needs INotificationSender from the Notifications module.
+/// everything else is internal. Needs INotificationSender (Notifications), IOrdersForChat (Orders), ITripsForChat (Trips) and IStaffDirectory (Auth).
 /// </summary>
 public static class ChatModule
 {
@@ -41,15 +41,18 @@ public static class ChatModule
 
         services.TryAddSingleton(TimeProvider.System);
 
-        // shortcut: in-memory orders until the Orders/Trips/Auth contracts exist; swap this registration for the real resolver.
-        services.AddSingleton<InMemoryChatParticipantResolver>();
-        services.AddSingleton<IChatParticipantResolver>(sp => sp.GetRequiredService<InMemoryChatParticipantResolver>());
+        // Rooms are read from IOrdersForChat (Orders), ITripsForChat (Trips) and IStaffDirectory (Auth); nothing is
+        // stored (DI-45). RoomUpdated follows the trip events and OrderStatusChanged.
+        services.AddScoped<IChatParticipantResolver, ChatParticipantResolver>();
+        services.AddScoped<ChatRoomNotifier>();
+        services.AddScoped<ITripEventHandler<TripAssigned>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripUpdated>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripStarted>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripCompleted>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<ITripEventHandler<TripCancelled>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
+        services.AddScoped<IOrderEventHandler<OrderStatusChanged>>(sp => sp.GetRequiredService<ChatRoomNotifier>());
 
         services.AddScoped<ChatService>();
-
-        services.AddSingleton(new ActiveDraft(
-            "Chat: sample rooms ORD-DEV-1001..1003 for seeded accounts (POST /api/chat/dev/join, /dev/rooms/{orderNumber}/status)",
-            "real participants from Orders/Trips/Auth contracts (InMemoryChatParticipantResolver)"));
 
         AddRealtime(services);
 
@@ -97,12 +100,6 @@ public static class ChatModule
         // Inside the group, so the hub has the same role policy as REST. Closing at token expiry makes the client
         // reconnect with a fresh token instead of listening on an expired one.
         group.MapHub<ChatHub>(ChatHub.Path[RoutePrefix.Length..], hub => hub.CloseOnAuthenticationExpiration = true);
-
-        // Only with Drafts:Enabled; otherwise the routes don't exist (404).
-        if (endpoints.ServiceProvider.GetRequiredService<IOptions<DraftsOptions>>().Value.Enabled)
-        {
-            group.MapDevEndpoints();
-        }
 
         return endpoints;
     }

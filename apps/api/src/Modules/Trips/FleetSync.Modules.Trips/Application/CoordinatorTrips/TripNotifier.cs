@@ -144,13 +144,38 @@ internal sealed partial class TripNotifier(
         return notified;
     }
 
+    /// <summary>
+    /// The coordinator closed the trip for the driver (KAN-294). The driver is told why; <see cref="TripCompleted"/> is
+    /// published exactly as for the driver's own step, so its handlers (e.g. the completion email) run the same way.
+    /// </summary>
+    public async Task NotifyMarkedCompletedAsync(Trip trip, Guid coordinatorUserId, CancellationToken cancellationToken)
+    {
+        if (trip.DriverUserId is { } driver)
+        {
+            var coordinator = await NameAsync(coordinatorUserId, "Your coordinator", trip, cancellationToken);
+            await SendAsync(trip, [driver], NotificationType.TripUpdated,
+                $"Trip completed · {trip.TripNumber}",
+                $"{coordinator} marked {trip.TripNumber} completed at " +
+                $"{(trip.EndOdometerKm ?? 0).ToString("N0", CultureInfo.InvariantCulture)} km: {trip.CompletionReason}",
+                Staff, cancellationToken);
+
+            await events.PublishAsync(
+                new TripCompleted(trip.Id, trip.TripNumber, trip.OrderId, trip.OrderNumber, driver, trip.MechanicUserId,
+                    trip.CompletedAt!.Value),
+                cancellationToken);
+        }
+    }
+
     /// <summary>"12 Dec, 08:30" in Sri Lankan time.</summary>
     internal static string Format(DateTimeOffset instant) =>
         TimeZoneInfo.ConvertTime(instant, LocalTime.Zone).ToString("d MMM, HH:mm", CultureInfo.InvariantCulture);
 
-    /// <summary>The coordinator of the latest assignment, or whoever created the trip.</summary>
-    private static Guid CoordinatorOf(Trip trip) =>
-        trip.Assignments.LastOrDefault()?.AssignedByUserId ?? trip.CreatedByUserId;
+    /// <summary>
+    /// The coordinator of the latest assignment, or whoever created the trip. Also the chat room's coordinator
+    /// (<c>ITripsForChat</c>). Needs the assignments loaded.
+    /// </summary>
+    internal static Guid CoordinatorOf(Trip trip) =>
+        trip.Assignments.MaxBy(a => a.AssignedAt)?.AssignedByUserId ?? trip.CreatedByUserId;
 
     private async Task SendAsync(
         Trip trip, IReadOnlyList<Guid> recipients, NotificationType type, string title, string body,
