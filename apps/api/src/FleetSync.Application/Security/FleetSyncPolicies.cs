@@ -20,4 +20,10 @@ public static class FleetSyncPolicies
     /// (auth contract role list; Orders module plan, customer slice 1).
     /// </summary>
     public const string RequireCustomer = "RequireCustomer";
+
+    /// <summary>
+    /// Fleet administration: user approvals, role administration, and email delivery management
+    /// (DI-01, DI-02, docs/email-management-system.md §8). Fleet Administrators only.
+    /// </summary>
+    public const string RequireFleetAdministrator = "RequireFleetAdministrator";
 }

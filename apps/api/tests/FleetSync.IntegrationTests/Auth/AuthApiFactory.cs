@@ -98,6 +98,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         await scope.ServiceProvider.GetRequiredService<Modules.Orders.Infrastructure.Persistence.OrdersDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Fleet.Infrastructure.Persistence.FleetDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Trips.Infrastructure.Persistence.TripsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Email.Infrastructure.Persistence.EmailDbContext>().Database.MigrateAsync();
     }
 
     async Task IAsyncLifetime.DisposeAsync()
