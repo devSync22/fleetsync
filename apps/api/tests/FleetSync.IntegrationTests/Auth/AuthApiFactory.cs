@@ -43,6 +43,8 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Auth:RateLimiting:PermitLimit", "100000");
         // Never call Expo from tests, even if the fake below were removed.
         builder.UseSetting("Push:Enabled", "false");
+        // The tests run the quotation expiry job themselves (QuotationExpiryRunner), never on a timer.
+        builder.UseSetting("Orders:QuotationExpiry:Enabled", "false");
 
         builder.ConfigureTestServices(services =>
         {

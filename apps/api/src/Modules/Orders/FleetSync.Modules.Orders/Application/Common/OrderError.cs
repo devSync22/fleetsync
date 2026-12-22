@@ -56,6 +56,24 @@ internal static class OrderErrors
         "Your account isn't linked to an active customer company, so you can't use orders. Contact FleetSync support.");
 
     /// <summary>
+    /// The quotation's validity has passed (even if the expiry job hasn't marked it yet), so it can no longer be
+    /// accepted or declined. The coordinator has to price the order again.
+    /// </summary>
+    public static OrderError QuotationExpired(string orderNumber) => new(
+        "orders.quotation_expired",
+        StatusCodes.Status409Conflict,
+        "Quotation expired",
+        $"The quotation for {orderNumber} has expired, so it can't be answered any more. The coordinator will price the order again.");
+
+    /// <summary>The customer already gave the other answer (accepted, then tried to decline, or the reverse).</summary>
+    public static OrderError QuotationAnswered(string orderNumber, string quotationStatus) => new(
+        "orders.quotation_answered",
+        StatusCodes.Status409Conflict,
+        "Quotation already answered",
+        $"The quotation for {orderNumber} was already {quotationStatus}, so that answer can't be changed.",
+        new Dictionary<string, object?> { ["quotationStatus"] = quotationStatus });
+
+    /// <summary>
     /// A time rule failed when the order was saved (checked again with the same clock right before saving).
     /// Same code and shape as the validation filter's 400, so the web handles both the same way.
     /// </summary>
