@@ -36,6 +36,8 @@
     <ProjectReference Include="..\..\Fleet\FleetSync.Modules.Fleet.Contracts\FleetSync.Modules.Fleet.Contracts.csproj" />
     <!-- ICustomerDirectory: the signed-in customer's company and contact details (customer endpoints). -->
     <ProjectReference Include="..\..\Auth\FleetSync.Modules.Auth.Contracts\FleetSync.Modules.Auth.Contracts.csproj" />
+    <!-- ITripsForCustomers: the order's trip on the customer's Order details (Trips.Contracts references nothing back). -->
+    <ProjectReference Include="..\..\Trips\FleetSync.Modules.Trips.Contracts\FleetSync.Modules.Trips.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
