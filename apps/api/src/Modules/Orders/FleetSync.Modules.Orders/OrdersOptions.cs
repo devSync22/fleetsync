@@ -31,4 +31,20 @@ internal sealed class OrdersOptions
 
     /// <summary>Development email sender: where emails are saved as text files instead of being sent.</summary>
     public string EmailPickupDirectory { get; set; } = "App_Data/dev-emails";
+
+    /// <summary>The background job that expires sent quotations past their validity (DI-46).</summary>
+    public QuotationExpiryOptions QuotationExpiry { get; set; } = new();
+}
+
+/// <summary>Settings from "Orders:QuotationExpiry".</summary>
+internal sealed class QuotationExpiryOptions
+{
+    /// <summary>Off in the integration tests, which run the job themselves.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Seconds between runs; it also runs once at start-up.</summary>
+    public int IntervalSeconds { get; set; } = 60;
+
+    /// <summary>Orders expired per batch; a run keeps taking batches while they come back full.</summary>
+    public int BatchSize { get; set; } = 100;
 }

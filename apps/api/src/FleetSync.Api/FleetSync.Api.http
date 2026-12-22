@@ -235,3 +235,38 @@ Content-Type: application/json
 ### A coordinator token on a customer endpoint → 403
 GET {{host}}/api/customer/orders
 Authorization: Bearer {{coordinator.response.body.accessToken}}
+
+# ───────────── Customer quotations (Customer) ─────────────
+# Uses the customer sign-in above. Use a quoted order of your company (e.g. one a coordinator quoted for an order you placed).
+
+@quotedOrder = ORD-1100
+
+### The order's current quotation (every GET counts as a view while it can still be answered)
+GET {{host}}/api/customer/orders/{{quotedOrder}}/quotation
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Accept (200; order → accepted, payment awaiting). Accepting again returns it unchanged.
+POST {{host}}/api/customer/orders/{{quotedOrder}}/quotation/accept
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Decline with a reason (required, up to 500 characters). After accepting → 409 orders.quotation_answered
+POST {{host}}/api/customer/orders/{{quotedOrder}}/quotation/decline
+Authorization: Bearer {{customer.response.body.accessToken}}
+Content-Type: application/json
+
+{ "reason": "We found a cheaper option for this route." }
+
+### Decline without a reason → 400 validation_failed
+POST {{host}}/api/customer/orders/{{quotedOrder}}/quotation/decline
+Authorization: Bearer {{customer.response.body.accessToken}}
+Content-Type: application/json
+
+{ "reason": "  " }
+
+### Quotations: awaiting your answer (default tab), soonest to expire first
+GET {{host}}/api/customer/quotations
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Quotations: expired (includes sent ones past their validity), 10 per page
+GET {{host}}/api/customer/quotations?tab=expired&pageSize=10
+Authorization: Bearer {{customer.response.body.accessToken}}

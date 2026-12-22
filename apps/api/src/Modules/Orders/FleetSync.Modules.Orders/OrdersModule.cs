@@ -2,6 +2,7 @@ using FleetSync.Application.Security;
 using FleetSync.Modules.Orders.Application;
 using FleetSync.Modules.Orders.Application.Abstractions;
 using FleetSync.Modules.Orders.Application.CustomerOrders;
+using FleetSync.Modules.Orders.Application.CustomerQuotations;
 using FleetSync.Modules.Orders.Application.Details;
 using FleetSync.Modules.Orders.Application.ForChat;
 using FleetSync.Modules.Orders.Application.ForReports;
@@ -11,6 +12,7 @@ using FleetSync.Modules.Orders.Application.Listing;
 using FleetSync.Modules.Orders.Application.Quotations;
 using FleetSync.Modules.Orders.Endpoints;
 using FleetSync.Modules.Orders.Infrastructure.Email;
+using FleetSync.Modules.Orders.Infrastructure.Expiry;
 using FleetSync.Modules.Orders.Infrastructure.Persistence;
 using FleetSync.Modules.Orders.Infrastructure.Seeding;
 using FluentValidation;
@@ -36,6 +38,9 @@ public static class OrdersModule
 
     /// <summary>Route prefix for the customer's own order endpoints (place, My orders, details).</summary>
     public const string CustomerRoutePrefix = "/api/customer/orders";
+
+    /// <summary>Route prefix for the customer's Quotations list.</summary>
+    public const string CustomerQuotationsRoutePrefix = "/api/customer/quotations";
 
     /// <summary>Registers the module: database, validators, services and the development seed data.</summary>
     public static IServiceCollection AddOrdersModule(
@@ -80,6 +85,12 @@ public static class OrdersModule
         services.AddScoped<PlaceOrderService>();
         services.AddScoped<CustomerOrderListService>();
         services.AddScoped<CustomerOrderDetailService>();
+        services.AddScoped<CustomerQuotationService>();
+        services.AddScoped<CustomerQuotationListService>();
+
+        // Expires sent quotations past their validity (DI-46); Orders:QuotationExpiry configures it.
+        services.AddScoped<QuotationExpiryRunner>();
+        services.AddHostedService<QuotationExpiryService>();
 
         // The public contract for the Trips module (Orders.Contracts).
         services.AddScoped<IOrdersForTrips, OrdersForTrips>();
@@ -113,6 +124,12 @@ public static class OrdersModule
             .RequireAuthorization(FleetSyncPolicies.RequireCustomer);
 
         customer.MapCustomerOrderEndpoints();
+        customer.MapCustomerOrderQuotationEndpoints();
+
+        endpoints.MapGroup(CustomerQuotationsRoutePrefix)
+            .WithTags("Customer orders")
+            .RequireAuthorization(FleetSyncPolicies.RequireCustomer)
+            .MapCustomerQuotationListEndpoints();
 
         return endpoints;
     }
