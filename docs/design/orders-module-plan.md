@@ -207,6 +207,35 @@ quotation expiry. No migration. The coordinator endpoints are unchanged.
   runner directly. Expiring closes the order, writes the history event and publishes `OrderStatusChanged` (Chat updates
   the room). No notifications in this slice (notifications plan: `quotation` is "planned (Orders)").
 
+### As built (customer slice 3)
+
+KAN-253 (customer side, Dissanayake): the customer's Dashboard, in one call. `GET /api/customer/dashboard`,
+`RequireCustomer`, scoped to the caller's company through `CustomerScope` (no company or a deactivated account → 403
+`orders.customer_profile_missing`). Read-only (no tracking), no migration. It lives in Orders until a Dashboards module
+exists, because everything on the page except the trip's vehicle and driver is Orders data.
+
+- **Response** (raw values; the web writes the captions and labels): `customer { fullName, companyName }`,
+  `kpis { openOrders, quotationsToReview, tripsInProgress, completedThisMonth, completedThisMonthUnpaid }`,
+  `soonestQuotation`, `latestOrders` (4), `activeTrip`, `recentPayments` (2). A company with no orders gets zeros,
+  nulls and empty lists.
+- **Open orders**: pending-review, quoted, accepted, trip-scheduled and in-progress (the web's open statuses). A quoted
+  order whose quotation is past due but not yet expired by the job still counts as open.
+- **Quotations to review / banner**: slice 2's "awaiting" rule (each order's current quotation, sent and still valid);
+  the banner is the one with the soonest `validUntil`.
+- **Trips in progress / trip card**: orders in progress; the card is the one whose trip started last. Assigned,
+  started and completed times come from the order's history (`trip-scheduled`, `trip-started`, `delivered`).
+  **Vehicle plate, driver name and planned start/end are null** until the dashboard reads them from
+  `ITripsForCustomers` (KAN-262, not on `main` yet; `TODO(KAN-262)` in `CustomerDashboardService`).
+- **Completed this month**: completed orders whose `ClosedAt` falls in the current **Sri Lankan** calendar month
+  (`CustomerDashboardRules.MonthBounds`); `completedThisMonthUnpaid` counts those not paid (the "All paid" caption).
+- **Latest orders**: the newest 4 by `CreatedAt`, with cargo name (or description), weight and status.
+- **Recent payments**: no Payments module yet, so they come from the orders' `PaymentReceived` history entries (time
+  and amount), newest 2, only for orders still paid (a refunded payment drops off). `invoiceId` is always null until
+  Payments issues invoices; the web hides the Invoice button.
+- **Tests**: rules unit-tested with fixed times (month bounds around Colombo midnight); integration tests build orders
+  at fixed past times and check "completed this month" through the service with a fixed clock, so nothing depends
+  on when CI runs.
+
 ## 3. Status values (needs agreement — DI-14)
 
 The two frontends use slightly different names. Proposed single list, sent as kebab-case:

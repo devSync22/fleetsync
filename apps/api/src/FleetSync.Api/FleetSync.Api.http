@@ -270,3 +270,10 @@ Authorization: Bearer {{customer.response.body.accessToken}}
 ### Quotations: expired (includes sent ones past their validity), 10 per page
 GET {{host}}/api/customer/quotations?tab=expired&pageSize=10
 Authorization: Bearer {{customer.response.body.accessToken}}
+
+# ───────────── Customer dashboard (Customer) ─────────────
+# Uses the customer sign-in above. Vehicle, driver and planned window on the trip card are null until KAN-262.
+
+### Dashboard: KPI counts, soonest awaiting quotation, newest 4 orders, trip on the road, newest 2 payments
+GET {{host}}/api/customer/dashboard
+Authorization: Bearer {{customer.response.body.accessToken}}
