@@ -172,6 +172,12 @@ request from the other modules through `IOrdersForReports` (Orders.Contracts), `
 `POST /api/reports/exports` (`format` `pdf`|`excel`, 201), `GET /api/reports/exports?limit=` and
 `GET /api/reports/exports/{id}/file`. PDFs use QuestPDF (Community licence), Excel files ClosedXML.
 
+`Payments` (`Modules/Payments/FleetSync.Modules.Payments`, schema `payments`; not built yet) is designed in
+`docs/design/payments-module-plan.md` (KAN-266/267/393, Dissanayake; proposed): PayHere checkout started by
+`POST /api/customer/orders/{orderNumber}/payments`, results from PayHere's notify URL (`AllowAnonymous`, checked by
+`md5sig`), the order updated through `IOrdersForPayments` (Orders.Contracts) in one transaction like `TripTransactions`.
+The merchant secret lives only in user secrets / the VM `.env`, never in git, the web app or logs.
+
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
 there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`, `RequireCustomer` = `customer`.
