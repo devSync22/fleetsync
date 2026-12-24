@@ -30,6 +30,9 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
     /// <summary>Pushes the delivery worker hands to Expo, captured instead of sent.</summary>
     internal Notifications.CapturingPushClient Pushes { get; } = new();
 
+    /// <summary>Where the Email module's Pickup transport writes its .eml files during tests.</summary>
+    internal string EmailPickupPath => Path.Combine(_documentsPath, "emails");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Fails before the host starts if the database isn't a disposable one.
@@ -45,6 +48,12 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Push:Enabled", "false");
         // Pickup is already the default; pinned here so a machine-level Email__Transport=smtp never makes tests send mail.
         builder.UseSetting("Email:Transport", "Pickup");
+        // .eml files and the attachment spool go to the temp folder, never App_Data under the API project.
+        builder.UseSetting("Email:PickupDirectory", EmailPickupPath);
+        builder.UseSetting("Email:AttachmentSpoolPath", Path.Combine(_documentsPath, "email-spool"));
+        // The Email tests run the dispatch worker themselves (EmailTestHelpers.DispatchDueAsync), never on a timer,
+        // so a queued email stays queued until a test sends it.
+        builder.UseSetting("Email:WorkerEnabled", "false");
         // The tests run the quotation expiry job themselves (QuotationExpiryRunner), never on a timer.
         builder.UseSetting("Orders:QuotationExpiry:Enabled", "false");
         // PayHere sandbox-style test values (not a real merchant); notify tests sign their forms with them.
