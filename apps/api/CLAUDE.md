@@ -102,7 +102,8 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 | `Trips` | Trips, assignment, driver trip execution, trip notes, proof of delivery | M05, M06 | Idusara, Welihena |
 | `Availability` | Vehicle and driver availability | M07 | Idusara |
 | `Maintenance` | Maintenance logs, schedules, vehicle issues | M08 | Arawindi |
-| `Notifications` | Email, in-app and push notifications | M09 | Welihena, Arawindi |
+| `Notifications` | In-app and push notifications (email goes through `Email`) | M09 | Welihena, Arawindi |
+| `Email` | Transactional email to external addresses: delivery log, retries, attachments | M09 | Arawindi |
 | `Chat` | Conversations and messages | team extension | Welihena |
 | `Mail` | Internal mail | team extension | — |
 | `Documents` | File upload, storage, verification | M10 | Arawindi |
@@ -194,9 +195,22 @@ logs. Without the merchant id and secret the API still starts (Production too) w
 answers 503 `payments.gateway_unavailable` and one warning is logged at startup. Settings that are given are validated
 strictly (both or neither, digits-only id, an https `NotifyUrl` in Production) and a mistake stops the API.
 
+`Email` (`Modules/Email/FleetSync.Modules.Email`, schema `email`, routes under `/api/emails`,
+`RequireFleetAdministrator`) is built by Arawindi from `docs/design/email-module-plan.md` (KAN-354/355/357). It is
+**transactional email to outside addresses**, not the internal staff Mail module (DI-25). Other modules will call
+`IEmailService` (`FleetSync.Modules.Email.Contracts`); none does yet (Auth and Orders still use their own pickup
+senders). Sends are queued as `email."EmailLogs"` rows and delivered by `EmailDispatchWorker` (retries with backoff,
+`IdempotencyKey` dedupe, attachments spooled to disk, bodies of token emails redacted with `RedactBodyInLog`).
+Admin endpoints: list/get the log, send (JSON or multipart), retry, cancel, and `POST /api/emails/test`.
+`Email:Transport` is `Pickup` in every environment (`.eml` files in `Email:PickupDirectory`) until a server sets
+`Email__Transport=smtp` with `Email__Smtp__*`; SMTP without a host stops the API at startup. The integration tests turn
+the worker off (`Email:WorkerEnabled=false`) and run it themselves.
+
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
-there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`, `RequireCustomer` = `customer`.
+there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`, `RequireCustomer` = `customer`,
+`RequireFleetAdministrator` = `fleet-administrator` (account management in Auth, DI-01/DI-02, and email delivery
+management in Email). Modules use these names and never register a policy of the same name themselves.
 
 Per ADR-0002, each module owns its own `DbContext`, PostgreSQL schema and migrations history table. Schema names must
 not clash with the schemas Supabase reserves (`auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, …).
@@ -274,6 +288,7 @@ dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Payments.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Email.UnitTests
 dotnet test apps/api/tests/FleetSync.IntegrationTests  # needs a local fleetsync_test database; otherwise runs in CI
 dotnet run --project apps/api/src/FleetSync.Api
 npm run dev:api                                        # same, from the repo root

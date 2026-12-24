@@ -21,6 +21,12 @@ to switch between local PostgreSQL and Supabase.
 | `identity` | Auth module            | Users, role subtypes, applications, profile changes, audit log, sessions, tokens |
 | `orders`   | Orders module          | Transport orders, fare quotations, order history (tables arrive with the module's first migration) |
 | `payments` | Payments module        | PayHere payment attempts (`Payments`), notify log (`PaymentNotifications`), payment-number sequence |
+| `fleet`    | Fleet module           | Vehicles, odometer readings                          |
+| `trips`    | Trips module           | Trips, assignments, trip notes, pickup photos, proofs of delivery |
+| `reports`  | Reports module         | Stored report exports (`ReportExports`)              |
+| `notifications` | Notifications module | In-app notifications, notification preferences, device push tokens |
+| `chat`     | Chat module            | Conversations and messages                           |
+| `email`    | Email module           | Transactional email delivery log (`EmailLogs`, `EmailAttachments`) |
 
 Every module schema must be owned by the API's database user: apply migrations with the API's own connection string
 (see "Apply as the API's database user" in [database-migrations.md](database-migrations.md)).
@@ -96,6 +102,10 @@ dotnet ef database update --project apps/api/src/Modules/Reports/FleetSync.Modul
 dotnet ef database update --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
 
 dotnet ef database update --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Payments/FleetSync.Modules.Payments --startup-project apps/api/src/FleetSync.Api --context PaymentsDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Email/FleetSync.Modules.Email --startup-project apps/api/src/FleetSync.Api --context EmailDbContext
 
 unset ConnectionStrings__FleetSyncDatabase
 ```

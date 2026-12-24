@@ -13,7 +13,7 @@ internal interface IEmailTemplateRenderer
 }
 
 /// <summary>
-/// Built-in transactional email templates (docs/email-management-system.md §1, §5.1).
+/// Built-in transactional email templates (docs/design/email-module-plan.md §1, §5.1).
 /// Substitutes <c>{{key}}</c> placeholders using plain values for text/subject and HTML-encoded values for HTML.
 /// </summary>
 internal sealed partial class InMemoryEmailTemplateRenderer : IEmailTemplateRenderer

@@ -68,7 +68,7 @@ internal static class EmailTemplateDataJson
             : JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonSerializerOptions.Web);
 }
 
-/// <summary>email."EmailLogs" configuration (docs/email-management-system.md §5).</summary>
+/// <summary>email."EmailLogs" configuration (docs/design/email-module-plan.md §5).</summary>
 internal sealed class EmailLogConfiguration : IEntityTypeConfiguration<EmailLog>
 {
     private static readonly ValueComparer<IReadOnlyList<EmailRecipient>> RecipientListComparer = new(
@@ -191,7 +191,7 @@ internal sealed class EmailLogConfiguration : IEntityTypeConfiguration<EmailLog>
     }
 }
 
-/// <summary>email."EmailAttachments" configuration (docs/email-management-system.md §5).</summary>
+/// <summary>email."EmailAttachments" configuration (docs/design/email-module-plan.md §5).</summary>
 internal sealed class EmailAttachmentConfiguration : IEntityTypeConfiguration<EmailAttachment>
 {
     public void Configure(EntityTypeBuilder<EmailAttachment> builder)

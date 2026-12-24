@@ -63,9 +63,9 @@ public static class AuthModule
         AddJwtAuthentication(services);
         AddRateLimits(services);
 
+        // Account management uses the shared FleetSyncPolicies.RequireFleetAdministrator, which the host registers
+        // (FleetSync.Api/Security/SharedPolicies.cs). Only the module's own policy is registered here.
         services.AddAuthorizationBuilder()
-            .AddPolicy(AuthPolicies.FleetAdministrator, policy =>
-                policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator))
             .AddPolicy(AuthPolicies.AuditTrailReader, policy =>
                 policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator, AuthRoles.Owner));
 

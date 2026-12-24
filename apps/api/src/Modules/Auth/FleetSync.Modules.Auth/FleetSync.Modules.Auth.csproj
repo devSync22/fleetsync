@@ -30,6 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\FleetSync.Application\FleetSync.Application.csproj" />
     <ProjectReference Include="..\FleetSync.Modules.Auth.Contracts\FleetSync.Modules.Auth.Contracts.csproj" />
   </ItemGroup>
 

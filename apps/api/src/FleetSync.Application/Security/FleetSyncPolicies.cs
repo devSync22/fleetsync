@@ -23,7 +23,7 @@ public static class FleetSyncPolicies
 
     /// <summary>
     /// Fleet administration: user approvals, role administration, and email delivery management
-    /// (DI-01, DI-02, docs/email-management-system.md §8). Fleet Administrators only.
+    /// (DI-01, DI-02, docs/design/email-module-plan.md §8). Fleet Administrators only.
     /// </summary>
     public const string RequireFleetAdministrator = "RequireFleetAdministrator";
 }
