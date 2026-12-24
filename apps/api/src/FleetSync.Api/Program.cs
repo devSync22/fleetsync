@@ -8,6 +8,7 @@ using FleetSync.Infrastructure;
 using FleetSync.Infrastructure.Persistence;
 using FleetSync.Modules.Auth;
 using FleetSync.Modules.Chat;
+using FleetSync.Modules.Email;
 using FleetSync.Modules.Fleet;
 using FleetSync.Modules.Notifications;
 using FleetSync.Modules.Orders;
@@ -51,6 +52,7 @@ builder.Services.AddOptions<DraftsOptions>().BindConfiguration(DraftsOptions.Sec
 builder.Services.AddAuthModule(builder.Configuration, connectionString);
 builder.Services.AddNotificationsModule(connectionString);
 builder.Services.AddChatModule(connectionString);
+builder.Services.AddEmailModule(connectionString);
 builder.Services.AddOrdersModule(builder.Configuration, connectionString);
 builder.Services.AddFleetModule(builder.Configuration, connectionString);
 builder.Services.AddTripsModule(builder.Configuration, connectionString);
@@ -170,6 +172,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.MapAuthEndpoints();
 app.MapNotificationsEndpoints();
 app.MapChatEndpoints();
+app.MapEmailEndpoints();
 app.MapOrdersEndpoints();
 app.MapFleetEndpoints();
 app.MapTripsEndpoints();

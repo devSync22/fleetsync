@@ -12,5 +12,7 @@ public static class SharedPolicies
         .AddPolicy(FleetSyncPolicies.RequireDriver, policy =>
             policy.RequireAuthenticatedUser().RequireRole(FleetSyncRoles.Driver))
         .AddPolicy(FleetSyncPolicies.RequireCustomer, policy =>
-            policy.RequireAuthenticatedUser().RequireRole(FleetSyncRoles.Customer));
+            policy.RequireAuthenticatedUser().RequireRole(FleetSyncRoles.Customer))
+        .AddPolicy(FleetSyncPolicies.RequireFleetAdministrator, policy =>
+            policy.RequireAuthenticatedUser().RequireRole(FleetSyncRoles.FleetAdministrator));
 }

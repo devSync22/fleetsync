@@ -43,6 +43,8 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Auth:RateLimiting:PermitLimit", "100000");
         // Never call Expo from tests, even if the fake below were removed.
         builder.UseSetting("Push:Enabled", "false");
+        // Keep Email in Pickup mode under Testing so appsettings.json's smtp default never requires SMTP host secrets.
+        builder.UseSetting("Email:Transport", "Pickup");
         // The tests run the quotation expiry job themselves (QuotationExpiryRunner), never on a timer.
         builder.UseSetting("Orders:QuotationExpiry:Enabled", "false");
         // PayHere sandbox-style test values (not a real merchant); notify tests sign their forms with them.
@@ -102,6 +104,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         await scope.ServiceProvider.GetRequiredService<Modules.Orders.Infrastructure.Persistence.OrdersDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Fleet.Infrastructure.Persistence.FleetDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Trips.Infrastructure.Persistence.TripsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Email.Infrastructure.Persistence.EmailDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Reports.Infrastructure.Persistence.ReportsDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Payments.Infrastructure.Persistence.PaymentsDbContext>().Database.MigrateAsync();
     }
