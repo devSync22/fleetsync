@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FleetSync.Application.Security;
 using FleetSync.Modules.Auth.Application.Applications;
 using FleetSync.Modules.Auth.Application.Common;
 using FleetSync.Modules.Auth.Application.Registration;
@@ -36,7 +37,7 @@ internal static class ApplicationEndpoints
             .AllowAnonymous();
 
         var review = group.MapGroup("/applications")
-            .RequireAuthorization(AuthPolicies.FleetAdministrator);
+            .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
 
         review.MapGet("/", ListAsync)
             .WithName("ListApplications")

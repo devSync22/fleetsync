@@ -27,6 +27,7 @@
     <Project Path="tests/FleetSync.IntegrationTests/FleetSync.IntegrationTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Auth.UnitTests/FleetSync.Modules.Auth.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Chat.UnitTests/FleetSync.Modules.Chat.UnitTests.csproj" />
+    <Project Path="tests/FleetSync.Modules.Email.UnitTests/FleetSync.Modules.Email.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Fleet.UnitTests/FleetSync.Modules.Fleet.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Notifications.UnitTests/FleetSync.Modules.Notifications.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Orders.UnitTests/FleetSync.Modules.Orders.UnitTests.csproj" />

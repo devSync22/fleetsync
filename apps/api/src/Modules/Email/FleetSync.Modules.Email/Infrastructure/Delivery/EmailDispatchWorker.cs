@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace FleetSync.Modules.Email.Infrastructure.Delivery;
 
 /// <summary>
-/// Background outbox dispatcher and retry worker (<c>email."EmailLogs"</c>, docs/email-management-system.md §6).
+/// Background outbox dispatcher and retry worker (<c>email."EmailLogs"</c>, docs/design/email-module-plan.md §6).
 /// Polls on a <see cref="PeriodicTimer"/> and wakes on <see cref="EmailDispatchSignal"/>, claiming rows
 /// with PostgreSQL <c>xmin</c> optimistic concurrency inside per-item DI scopes.
 /// </summary>

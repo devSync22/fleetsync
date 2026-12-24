@@ -281,6 +281,17 @@ Drafts__EvidencePath=/app/data/evidence
 Auth__Documents__StoragePath=/app/data/staff-documents
 Auth__Email__PickupDirectory=/app/data/emails
 Orders__EmailPickupDirectory=/app/data/emails
+Email__PickupDirectory=/app/data/emails
+Email__AttachmentSpoolPath=/app/data/email-spool
+
+# Email module transport. Pickup (the default) saves emails as files in /app/data/emails.
+# To really send them, switch to SMTP; the API refuses to start if smtp is chosen without a host.
+# Email__Transport=smtp
+# Email__Smtp__Host=<smtp host>
+# Email__Smtp__Port=587
+# Email__Smtp__SecurityMode=starttls
+# Email__Smtp__Username=<smtp user>
+# Email__Smtp__Password=<smtp password>   (secret)
 
 # Push notifications through Expo
 Push__Enabled=true

@@ -170,7 +170,9 @@ $migrations = @(
   @{ Project = "apps/api/src/Modules/Orders/FleetSync.Modules.Orders";        Context = "OrdersDbContext" },
   @{ Project = "apps/api/src/Modules/Fleet/FleetSync.Modules.Fleet";          Context = "FleetDbContext" },
   @{ Project = "apps/api/src/Modules/Trips/FleetSync.Modules.Trips";          Context = "TripsDbContext" },
-  @{ Project = "apps/api/src/Modules/Reports/FleetSync.Modules.Reports";      Context = "ReportsDbContext" }
+  @{ Project = "apps/api/src/Modules/Reports/FleetSync.Modules.Reports";      Context = "ReportsDbContext" },
+  @{ Project = "apps/api/src/Modules/Payments/FleetSync.Modules.Payments";    Context = "PaymentsDbContext" },
+  @{ Project = "apps/api/src/Modules/Email/FleetSync.Modules.Email";          Context = "EmailDbContext" }
 )
 foreach ($m in $migrations) {
   Write-Host "== $($m.Context)"
@@ -195,7 +197,9 @@ for pair in \
   "apps/api/src/Modules/Orders/FleetSync.Modules.Orders OrdersDbContext" \
   "apps/api/src/Modules/Fleet/FleetSync.Modules.Fleet FleetDbContext" \
   "apps/api/src/Modules/Trips/FleetSync.Modules.Trips TripsDbContext" \
-  "apps/api/src/Modules/Reports/FleetSync.Modules.Reports ReportsDbContext"; do
+  "apps/api/src/Modules/Reports/FleetSync.Modules.Reports ReportsDbContext" \
+  "apps/api/src/Modules/Payments/FleetSync.Modules.Payments PaymentsDbContext" \
+  "apps/api/src/Modules/Email/FleetSync.Modules.Email EmailDbContext"; do
   set -- $pair
   echo "== $2"
   dotnet ef database update --project "$1" --startup-project "$api" --context "$2"

@@ -2,7 +2,7 @@
 
   <!--
     FleetSync Email module (ADR-0002): transactional SMTP delivery, templates, attachments and delivery logs
-    (docs/email-management-system.md). Schema "email". Other modules use the Contracts project.
+    (docs/design/email-module-plan.md). Schema "email". Other modules use the Contracts project.
   -->
 
   <PropertyGroup>
