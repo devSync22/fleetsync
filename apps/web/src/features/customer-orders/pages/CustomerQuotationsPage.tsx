@@ -11,9 +11,6 @@ import { useMyQuotations } from '../hooks/useMyQuotations'
 import { quotationTabs } from '../quotationTabs'
 import type { QuotationListResult } from '../types'
 
-// TODO: read the company name from AuthContext once sign-in exists
-const COMPANY_NAME = 'Lanka Tiles PLC'
-
 /** "1 quotation is waiting for your answer · ORD-1049 expires 20 Oct, 18:00" */
 function AwaitingBanner({ result }: { result: QuotationListResult }) {
   const count = result.tabCounts.awaiting
@@ -40,7 +37,8 @@ export function CustomerQuotationsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Quotations"
-        description={`Fare quotations sent for ${COMPANY_NAME} orders. Answer before they expire.`}
+        // No API gives the customer's company name to the web yet (the signed-in user has none), so say "your company".
+        description="Fare quotations sent for your company’s orders. Answer before they expire."
       />
 
       {result && <AwaitingBanner result={result} />}
