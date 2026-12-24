@@ -102,7 +102,8 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 | `Trips` | Trips, assignment, driver trip execution, trip notes, proof of delivery | M05, M06 | Idusara, Welihena |
 | `Availability` | Vehicle and driver availability | M07 | Idusara |
 | `Maintenance` | Maintenance logs, schedules, vehicle issues | M08 | Arawindi |
-| `Notifications` | Email, in-app and push notifications | M09 | Welihena, Arawindi |
+| `Notifications` | In-app and push notifications (email goes through `Email`) | M09 | Welihena, Arawindi |
+| `Email` | Transactional email to external addresses: delivery log, retries, attachments | M09 | Arawindi |
 | `Chat` | Conversations and messages | team extension | Welihena |
 | `Mail` | Internal mail | team extension | — |
 | `Documents` | File upload, storage, verification | M10 | Arawindi |
@@ -193,6 +194,17 @@ The merchant secret lives only in user secrets / the VM `.env` (`Payments__PayHe
 logs. Without the merchant id and secret the API still starts (Production too) with Payments disabled: checkout
 answers 503 `payments.gateway_unavailable` and one warning is logged at startup. Settings that are given are validated
 strictly (both or neither, digits-only id, an https `NotifyUrl` in Production) and a mistake stops the API.
+
+`Email` (`Modules/Email/FleetSync.Modules.Email`, schema `email`, routes under `/api/emails`,
+`RequireFleetAdministrator`) is built by Arawindi from `docs/design/email-module-plan.md` (KAN-354/355/357). It is
+**transactional email to outside addresses**, not the internal staff Mail module (DI-25). Other modules will call
+`IEmailService` (`FleetSync.Modules.Email.Contracts`); none does yet (Auth and Orders still use their own pickup
+senders). Sends are queued as `email."EmailLogs"` rows and delivered by `EmailDispatchWorker` (retries with backoff,
+`IdempotencyKey` dedupe, attachments spooled to disk, bodies of token emails redacted with `RedactBodyInLog`).
+Admin endpoints: list/get the log, send (JSON or multipart), retry, cancel, and `POST /api/emails/test`.
+`Email:Transport` is `Pickup` in every environment (`.eml` files in `Email:PickupDirectory`) until a server sets
+`Email__Transport=smtp` with `Email__Smtp__*`; SMTP without a host stops the API at startup. The integration tests turn
+the worker off (`Email:WorkerEnabled=false`) and run it themselves.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy

@@ -18,7 +18,7 @@ using Microsoft.Extensions.Options;
 namespace FleetSync.Modules.Email;
 
 /// <summary>
-/// The Email module's public surface (ADR-0002, docs/email-management-system.md). The host calls
+/// The Email module's public surface (ADR-0002, docs/design/email-module-plan.md). The host calls
 /// <see cref="AddEmailModule"/> and <see cref="MapEmailEndpoints"/>; everything else is internal.
 /// Other modules send transactional email through <c>FleetSync.Modules.Email.Contracts</c>.
 /// </summary>

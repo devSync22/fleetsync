@@ -1,22 +1,26 @@
 # Email Management System — requirements and architecture
 
-Status: **Draft for team review** · Owner: Arawindi (Email Management, KAN-92) · KAN-354, KAN-355 · 2026-12-14
+Status: **Built (slice 1)** · Owner: Arawindi (Email Management, KAN-92) · KAN-354, KAN-355, KAN-357 · 2026-12-14, updated 2026-12-24
 
 Transactional SMTP email delivery, template rendering, attachment handling, delivery logging, and automatic retries for FleetSync. It serves every module that sends external email (`Auth`, `Orders`, `Trips`, `Payments`, `Maintenance`, and `Notifications`) and provides Fleet Administrators with a delivery audit trail and manual retry controls.
 
-> **Planning document only:** no `FleetSync.Modules.Email` project, C# interfaces, endpoints, or database migrations exist yet.
+> **As built (slice 1, KAN-357):** `FleetSync.Modules.Email` and `FleetSync.Modules.Email.Contracts` exist, with the
+> `email` schema (migration `InitialEmailSchema`), the `/api/emails` endpoints (§8), the dispatch worker, and the Pickup
+> and MailKit SMTP transports. The API starts in every environment with `Transport = "Pickup"` until SMTP settings are
+> given (§4). Not built yet: no other module calls `IEmailService` (Auth and Orders still use their own pickup senders,
+> §10), and the web screens are not connected. Sections below that say "proposed" describe the plan the build followed.
 
 **Boundaries with sibling modules:**
 
-- **Notifications (`FleetSync.Modules.Notifications`, KAN-349):** owns in-app inbox notifications and mobile Expo push delivery ([notifications-module-plan.md](design/notifications-module-plan.md)). Notifications does not render or send email; when another module calls `INotificationSender` with `NotificationChannels.Email`, Notifications hands email delivery off to `IEmailService`.
-- **Internal Mail (`MAIL_MESSAGE` / `MAIL_RECIPIENT`, DI-25):** staff-to-staff inbox and compose inside FleetSync (`apps/web/src/features/mail`) remain a separate module. This document covers **external transactional email** (`Email Service` in [use-cases.md](design/use-cases.md)).
+- **Notifications (`FleetSync.Modules.Notifications`, KAN-349):** owns in-app inbox notifications and mobile Expo push delivery ([notifications-module-plan.md](notifications-module-plan.md)). Notifications does not render or send email; when another module calls `INotificationSender` with `NotificationChannels.Email`, Notifications hands email delivery off to `IEmailService`.
+- **Internal Mail (`MAIL_MESSAGE` / `MAIL_RECIPIENT`, DI-25):** staff-to-staff inbox and compose inside FleetSync (`apps/web/src/features/mail`) remain a separate module. This document covers **external transactional email** (`Email Service` in [use-cases.md](use-cases.md)).
 - **Existing temporary senders:** `Auth` (`IEmailSender` → `PickupFolderEmailSender`) and `Orders` (`IOrderEmailSender` → `PickupFolderOrderEmailSender`) currently write plain-text files to `App_Data/dev-emails/`. Both will route through `IEmailService` once implemented.
 
 ---
 
 ## 1. Scope and email triggers (KAN-354)
 
-All transactional email use cases identified across [use-cases.md](design/use-cases.md), [auth-module.md](runbooks/auth-module.md), [orders-module-plan.md](design/orders-module-plan.md), [trips-availability-plan.md](design/trips-availability-plan.md), and [trips-driver-module-plan.md](design/trips-driver-module-plan.md):
+All transactional email use cases identified across [use-cases.md](use-cases.md), [auth-module.md](../runbooks/auth-module.md), [orders-module-plan.md](orders-module-plan.md), [trips-availability-plan.md](trips-availability-plan.md), and [trips-driver-module-plan.md](trips-driver-module-plan.md):
 
 | Source module | Trigger / use case | Recipients | Sensitive / attachments |
 |---|---|---|---|
@@ -41,12 +45,12 @@ All transactional email use cases identified across [use-cases.md](design/use-ca
 - **FR-EMAIL-004 — Durable delivery log (`EmailLog`):** Every send request creates an `EmailLog` row in PostgreSQL (`email."EmailLogs"`) recording sender, `To`/`Cc`/`Bcc`, subject, source module, correlation reference, attachment metadata (`email."EmailAttachments"`), lifecycle status, attempt counter, timestamps, provider `Message-Id`, and sanitized error details.
 - **FR-EMAIL-005 — Asynchronous dispatch and automatic retries:** Callers enqueue emails without blocking HTTP requests on SMTP network I/O. Transient failures (SMTP 4xx, socket timeout, DNS/TLS handshake failure) transition the row to `retrying` and schedule an exponential backoff retry up to `MaxAttempts` (default `4`: 1 initial attempt + 3 retries). Permanent failures (SMTP 5xx recipient/syntax rejection, invalid configuration, exhausted attempts) transition to `failed`.
 - **FR-EMAIL-006 — Manual retry, cancel, and idempotency:** Fleet Administrators can inspect delivery logs, manually trigger a retry on `failed` messages, and cancel `queued` or `retrying` messages before final dispatch. Callers may supply an optional `IdempotencyKey` so duplicate retries from upstream workflows do not send duplicate emails.
-- **FR-EMAIL-007 — Non-blocking caller isolation:** Consistent with [notifications-module-plan.md](design/notifications-module-plan.md) §6 and [orders-module-plan.md](design/orders-module-plan.md) §2, an email delivery problem must never fail or roll back the caller's business transaction (order, quotation, trip, payment, or registration).
+- **FR-EMAIL-007 — Non-blocking caller isolation:** Consistent with [notifications-module-plan.md](notifications-module-plan.md) §6 and [orders-module-plan.md](orders-module-plan.md) §2, an email delivery problem must never fail or roll back the caller's business transaction (order, quotation, trip, payment, or registration).
 
 ### 2.2 Non-functional and security requirements
 
 - **NFR-EMAIL-001 — Zero secret or token leakage (`apps/api/CLAUDE.md`):** SMTP credentials never appear in `appsettings.json`, git, logs, or API responses. Auth emails carrying verification, password-reset, or activation tokens set `RedactBodyInLog = true`: `EmailLog` persists recipient/subject/status metadata only, stores `NULL` for `TextBody`/`HtmlBody`/`TemplateData`, and sets `IsBodyRedacted = true`. Application logs (`ILogger`) never print message bodies, tokens, NICs, or `Bcc` lists.
-- **NFR-EMAIL-002 — Development pickup mode:** When `Email:Transport` is `"pickup"` (default in `Development` and tests), messages are written as `.eml` / `.txt` files under `Email:PickupDirectory` (`App_Data/dev-emails/`, git-ignored) while still recording `EmailLog` rows (`status = "sent"`), preserving existing QA flows in [auth-api-testing.md](testing/auth-api-testing.md) without requiring external SMTP.
+- **NFR-EMAIL-002 — Development pickup mode:** When `Email:Transport` is `"pickup"` (default in `Development` and tests), messages are written as `.eml` / `.txt` files under `Email:PickupDirectory` (`App_Data/dev-emails/`, git-ignored) while still recording `EmailLog` rows (`status = "sent"`), preserving existing QA flows in [auth-api-testing.md](../testing/auth-api-testing.md) without requiring external SMTP.
 - **NFR-EMAIL-003 — Access control:** Internal modules call `IEmailService` in-process. REST endpoints under `/api/emails` follow deny-by-default authorization: Fleet Administrators (`RequireFleetAdministrator`) can list, view, send, retry, and cancel; Fleet Owners (read-only everywhere per `apps/api/CLAUDE.md`) may read logs if granted `RequireAuditTrailReader`, or are denied until confirmed (§12). All other roles receive `403 Forbidden`.
 - **NFR-EMAIL-004 — Performance & bounding:** Attachment bytes for queued retries are stored cleanly (attachment spool / `EmailAttachments`) so list queries on `EmailLogs` never scan binary payloads. Dispatch uses a bounded `Channel<Guid>` wake-up queue plus periodic database polling for due retries (`NextRetryAt <= now`).
 
@@ -54,7 +58,7 @@ All transactional email use cases identified across [use-cases.md](design/use-ca
 
 ## 3. Module layout and dependencies (KAN-355)
 
-Follows [ADR-0002](adr/0002-modular-monolith-modules.md) and the structure of `Auth`, `Orders`, `Trips`, and `Notifications`:
+Follows [ADR-0002](../adr/0002-modular-monolith-modules.md) and the structure of `Auth`, `Orders`, `Trips`, and `Notifications`:
 
 ```text
 apps/api/src/Modules/Email/
@@ -80,7 +84,7 @@ tests/
 └── FleetSync.IntegrationTests/Email/           # PostgreSQL migrations, EmailLog persistence, concurrency, RBAC endpoints
 ```
 
-- **Schema:** **`email`** (not in Supabase's reserved list `auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, `cron`; [ADR-0003](adr/0003-database-environments.md)).
+- **Schema:** **`email`** (not in Supabase's reserved list `auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, `cron`; [ADR-0003](../adr/0003-database-environments.md)).
 - **Migration history table:** `email."__EFMigrationsHistory"`.
 - **Error codes:** `email.*` (plus shared `validation_failed`).
 - **SMTP library (proposed):** `MailKit` added to `FleetSync.Modules.Email.csproj` (none of the existing `.csproj` files have an SMTP package yet; Microsoft recommends `MailKit` over the deprecated `System.Net.Mail.SmtpClient`).
@@ -99,7 +103,8 @@ Bound to `EmailOptions` from the `"Email"` configuration section (`EmailOptions.
 
 | Key | Type | Default | Secret? | Notes |
 |---|---|---|---|---|
-| `Email:Transport` | string | `"pickup"` (Dev/Test) / `"smtp"` (Prod) | No | `"pickup"` writes files locally; `"smtp"` connects via MailKit |
+| `Email:Transport` | string | `"Pickup"` (every environment) | No | `"Pickup"` writes `.eml` files locally; `"Smtp"` connects via MailKit once `Email:Smtp:*` is set (case-insensitive) |
+| `Email:WorkerEnabled` | bool | `true` | No | Runs the background dispatch worker. The integration tests turn it off and run it themselves |
 | `Email:PickupDirectory` | string | `"App_Data/dev-emails"` | No | Relative to API content root; shared with Auth/Orders dev emails |
 | `Email:AttachmentSpoolPath` | string | `"App_Data/email-spool"` | No | Temporary encrypted/private disk spool for queued attachment bytes until `sent` / purged |
 | `Email:FromAddress` | string | `"noreply@fleetsync.local"` | No | Default sender email (`MAIL FROM` / `From` header) |
@@ -121,6 +126,9 @@ Bound to `EmailOptions` from the `"Email"` configuration section (`EmailOptions.
 | `Email:Limits:MaxTotalAttachmentSizeBytes` | long | `10485760` | No | 10 MiB combined attachments per email |
 
 Startup validation (`ValidateOnStart()`): when `Email:Transport == "smtp"`, the API refuses to start if `Email:Smtp:Host` or `Email:FromAddress` is blank or `Email:Smtp:Port` is outside `1..65535`.
+For that reason `appsettings.json` ships with `"Pickup"`: an environment without SMTP settings (including Production on
+the VM) still starts and saves emails as files. Switch a server to real delivery by setting `Email__Transport=smtp`
+together with the `Email__Smtp__*` values.
 
 ### 4.2 Environment configuration
 
@@ -129,7 +137,7 @@ Startup validation (`ValidateOnStart()`): when `Email:Transport == "smtp"`, the 
 ```json
 {
   "Email": {
-    "Transport": "smtp",
+    "Transport": "Pickup",
     "PickupDirectory": "App_Data/dev-emails",
     "AttachmentSpoolPath": "App_Data/email-spool",
     "FromAddress": "noreply@fleetsync.lk",
@@ -160,10 +168,13 @@ Startup validation (`ValidateOnStart()`): when `Email:Transport == "smtp"`, the 
 ```json
 {
   "Email": {
-    "Transport": "pickup"
+    "Transport": "Pickup"
   }
 }
 ```
+
+On the VM, `compose.yaml` keeps the pickup folder and spool on the API's data volume
+(`Email__PickupDirectory=/app/data/emails`, `Email__AttachmentSpoolPath=/app/data/email-spool`).
 
 Local secrets (ASP.NET Core User Secrets, never committed):
 
@@ -173,7 +184,8 @@ dotnet user-secrets set "Email:Smtp:Username" "<smtp-user>" --project apps/api/s
 dotnet user-secrets set "Email:Smtp:Password" "<smtp-password>" --project apps/api/src/FleetSync.Api
 ```
 
-Production / VM `.env` keys (matching [azure-vm-hosting.md](runbooks/azure-vm-hosting.md)):
+Production / VM `.env` keys for real delivery (matching [azure-vm-hosting.md](../runbooks/azure-vm-hosting.md), where they are
+commented out until an SMTP provider is chosen, §12 #4):
 
 ```text
 Email__Transport=smtp
@@ -440,13 +452,13 @@ public enum EmailDeliveryStatus
 
 ## 8. REST endpoints (KAN-355)
 
-All routes live under `/api/emails`, OpenAPI tag `Email`, deny-by-default authorization (`RequireFleetAdministrator`; read-only `GET` access for `FleetOwner` under `RequireAuditTrailReader` is open in §12). Lists use standard pagination (`page` default `1`, `pageSize` default `20`, max `100`).
+All routes live under `/api/emails`, OpenAPI tag `Email`, deny-by-default authorization (the shared `FleetSyncPolicies.RequireFleetAdministrator`, which Auth's account management uses too; read-only `GET` access for `FleetOwner` under `RequireAuditTrailReader` is open in §12). Lists use standard pagination (`page` default `1`, `pageSize` default `20`, max `100`).
 
 | Method | Route | Who | Request | Response |
 |---|---|---|---|---|
 | `GET` | `/api/emails?status=&sourceModule=&recipient=&correlationType=&correlationId=&from=&to=&page=&pageSize=` | Fleet Administrator | Query filters | `200 EmailLogPage` (newest first, with `statusCounts`) |
 | `GET` | `/api/emails/{id:guid}` | Fleet Administrator | — | `200 EmailLogDetailResponse` (`404 email.not_found`) |
-| `POST` | `/api/emails` | Fleet Administrator | `SendEmailHttpRequest` (JSON, or `multipart/form-data` with `metadata` JSON + `attachments` files) | `202 EmailSendResult` (`Location: /api/emails/{id}`) |
+| `POST` | `/api/emails` | Fleet Administrator | `SendEmailHttpRequest` (JSON with base64 `attachments`, or `multipart/form-data` with a `metadata` JSON field, or plain `to`/`subject`/`textBody`/… fields, plus files) | `202 EmailSendResult` (`Location: /api/emails/{id}`; `deduplicated: true` for a repeated `idempotencyKey`; `415` for other content types) |
 | `POST` | `/api/emails/{id:guid}/retry` | Fleet Administrator | — | `202 EmailLogDetailResponse` (`404`, or `409 email.cannot_retry`) |
 | `POST` | `/api/emails/{id:guid}/cancel` | Fleet Administrator | — | `204` (`404`, or `409 email.cannot_cancel`) |
 | `POST` | `/api/emails/test` | Fleet Administrator | `{ to, subject?, body? }` | `202 EmailSendResult` (diagnostic SMTP / pickup verification) |
@@ -477,7 +489,7 @@ RFC 9457 `ProblemDetails` with `errorCode` and `traceId`, matching `Auth`, `Orde
 
 ## 10. Cross-module dependencies and migration path
 
-Resolves the open email questions tracked in [notifications-module-plan.md](design/notifications-module-plan.md) §10 and [orders-module-plan.md](design/orders-module-plan.md) §10:
+Resolves the open email questions tracked in [notifications-module-plan.md](notifications-module-plan.md) §10 and [orders-module-plan.md](orders-module-plan.md) §10:
 
 | Caller | Integration plan |
 |---|---|
@@ -489,19 +501,34 @@ Resolves the open email questions tracked in [notifications-module-plan.md](desi
 
 ---
 
-## 11. Tests (when implemented)
+## 11. Tests
 
-- **Unit (`FleetSync.Modules.Email.UnitTests`):**
-  - Recipient validation (`To` required, `Cc`/`Bcc` optional, deduplication, `MaxRecipientsPerMessage` cap).
-  - Attachment limits (count, per-file size, total size, SHA-256 calculation, disallowed extensions).
-  - State machine & backoff math (`queued` → `sending` → `retrying` → `sent`, permanent 5xx → `failed`, `MaxAttempts` exhaustion, `RetryAsync` from `failed`, `Cancel` from `queued`/`retrying`).
-  - Redaction rule (`RedactBodyInLog = true` clears `TextBody`/`HtmlBody`/`TemplateData` on persistence).
-  - `PickupFolderEmailTransport` file output format and non-logging of bodies.
-- **Integration (`FleetSync.IntegrationTests/Email/`):**
-  - `EmailDbContext` migration applies cleanly to PostgreSQL `fleetsync_test` / `fleetsync_ci` in schema `email`.
-  - `IdempotencyKey` uniqueness prevents duplicate `EmailLog` rows.
-  - Concurrency (`xmin`): two dispatch workers cannot send the same `queued` row twice.
-  - Endpoints: `401` unauthenticated; `403` for `customer`, `driver`, `mechanic`, `coordinator`, and `owner` (unless read-only `owner` is enabled); `202` send/retry and `409` invalid retry/cancel for `fleet-administrator`.
+Both suites run in CI (`.github/workflows/ci.yml`).
+
+- **Unit (`tests/FleetSync.Modules.Email.UnitTests`, KAN-357):**
+  - Options: defaults, the validator (an `smtp` transport without a host, unknown transports, bad ports and security
+    modes, a blank spool path, limits) and the shipped `appsettings.json`, which must start in every environment.
+  - `EmailLog` state machine: `queued` → `sending` → `sent` / `retrying` / `failed`, `MaxAttempts` exhaustion, stale
+    `sending` recovery, manual retry from `failed`/`cancelled`, cancel from `queued`/`retrying`, redaction, attachments.
+  - Request rules (recipients, deduplication and caps, subject/body/template, attachment count, size, total size,
+    blocked extensions and MIME types), template rendering, retry backoff and jitter bounds.
+  - Attachment spool (save, read, delete, path-traversal guard), MIME building (sender defaults and overrides,
+    header-injection and bad-address refusal, attachments from bytes or the spool) and the Pickup transport's `.eml`
+    output without the `Bcc` header.
+- **Integration (`tests/FleetSync.IntegrationTests/Email/EmailApiTests.cs`, real PostgreSQL):**
+  - Access: `401` signed out; `403` for `coordinator`, `customer`, `owner` and `driver` on every route; a real Fleet
+    Administrator account is allowed. `Auth/FleetAdministratorPolicyTests` pins the shared policy's role list.
+  - Sending: JSON, multipart with `metadata`, multipart with plain fields; `400 validation_failed` for missing
+    recipients, bad metadata JSON, too many / oversized / empty / executable attachments and bad base64; `415` for other
+    content types.
+  - Idempotency: a repeated key returns the first email (`deduplicated: true`); five concurrent sends with one key
+    queue a single row (unique index).
+  - Log: newest first, status counts unaffected by the status filter, filters, paging, recipient search, invalid
+    queries, `404 email.not_found`, redacted bodies returned as `null`.
+  - Retry/cancel `409` rules for queued, cancelled, failed and sent emails.
+  - Delivery: the worker sends through Pickup (`.eml` with the attachment), skips cancelled emails, delivers a redacted
+    body while the log keeps it hidden; `POST /api/emails/test` is queued and delivered. The test host sets
+    `Email:WorkerEnabled=false` and runs `ProcessDueBatchAsync` itself, with the pickup folder and spool in a temp folder.
 
 ---
 

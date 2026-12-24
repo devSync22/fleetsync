@@ -4,7 +4,7 @@ namespace FleetSync.Modules.Email.Domain;
 
 /// <summary>
 /// Durable transactional email delivery log and outbox record (<c>email."EmailLogs"</c>,
-/// docs/email-management-system.md §5–§6). All state transitions go through methods here;
+/// docs/design/email-module-plan.md §5–§6). All state transitions go through methods here;
 /// concurrent workers and manual retries are guarded by the PostgreSQL <c>xmin</c> <see cref="Version"/>.
 /// </summary>
 internal sealed class EmailLog
