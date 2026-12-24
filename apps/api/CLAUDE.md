@@ -118,7 +118,10 @@ Other modules read staff accounts through `FleetSync.Modules.Auth.Contracts` (`I
 licence class and expiry, active mechanics, names and roles by id). It is read-only; a missing licence expiry counts as
 not valid. Customers are read
 through `ICustomerDirectory` (the account with its company, active or not); the Orders customer endpoints
-(`/api/customer/orders`) use it to scope every query to the caller's company.
+(`/api/customer/orders`) use it to scope every query to the caller's company. The customer Dashboard
+(`GET /api/customer/dashboard`, `CustomerDashboardService`, customer slice 3) is in the Orders module too: read-only
+counts and lists for the caller's company, with recent payments taken from the orders' `PaymentReceived` history
+until a Payments module exists.
 
 `Orders` (`Modules/Orders/FleetSync.Modules.Orders`, schema `orders`, routes under `/api/orders`) is being built from
 `docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer side by Dissanayake.
