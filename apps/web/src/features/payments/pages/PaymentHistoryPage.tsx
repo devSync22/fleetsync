@@ -9,26 +9,21 @@ import { Button } from '@/components/ui/button'
 import { InvoicePreviewCard } from '../components/InvoicePreviewCard'
 import { PaymentHistoryTable } from '../components/PaymentHistoryTable'
 import { PaymentKpis } from '../components/PaymentKpis'
-import { useInvoicePreview } from '../hooks/useInvoicePreview'
 import { usePaymentHistory } from '../hooks/usePaymentHistory'
 import { DEFAULT_PERIOD, DEFAULT_STATUS, periodFilters, statusFilters } from '../paymentHistoryFilters'
-
-// TODO: read the company name from AuthContext once sign-in exists
-const COMPANY_NAME = 'Lanka Tiles PLC'
 
 /** "Customer — Payment history" (162:6243). */
 export function PaymentHistoryPage() {
   const history = usePaymentHistory()
   const { state, query } = history
   const result = state.status === 'success' ? state.data : null
-  const preview = useInvoicePreview(history.selectedInvoiceId)
   const filtered = query.status !== DEFAULT_STATUS || query.period !== DEFAULT_PERIOD
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Payments"
-        description={`Every online payment for ${COMPANY_NAME} orders. Download an invoice for any paid order.`}
+        description="Every online payment for your company’s orders. Download an invoice for any paid order."
       />
 
       <PaymentKpis kpis={result?.kpis ?? null} />
@@ -106,15 +101,8 @@ export function PaymentHistoryPage() {
             ))}
         </SectionCard>
 
-        <InvoicePreviewCard
-          invoice={preview.state.status === 'success' ? preview.state.data : null}
-          loading={preview.state.status === 'loading' || (state.status === 'loading' && !history.selectedInvoiceId)}
-          error={preview.state.status === 'error' ? preview.state.error : null}
-          onRetry={preview.retry}
-          onDownload={preview.download}
-          downloading={preview.downloading}
-          downloadError={preview.downloadError}
-        />
+        {/* The API has no invoices yet (invoiceNumber is always null), so the rows show no Invoice button. */}
+        <InvoicePreviewCard invoice={null} unavailable />
       </div>
     </div>
   )

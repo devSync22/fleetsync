@@ -7,14 +7,8 @@ import { effectiveStatus } from '../quotationStatus'
 import { acceptQuotation, declineQuotation, getQuotation } from '../services/customerOrdersApi'
 import type { CustomerQuotation } from '../types'
 
-/** Shown on Order details after accepting, while payment isn't connected yet. */
-export const ACCEPTED_NOTICE = { title: 'Quotation accepted', message: 'Payment will be available soon.' }
-
-/** Location state Order details reads for a one-off success message. */
-export type OrderNotice = { notice?: { title: string; message: string } }
-
 /**
- * The Fare quotation page's data and actions. Accepting opens the order; declining keeps the customer on the page,
+ * The Fare quotation page's data and actions. Accepting opens the Payment page; declining keeps the customer on the page,
  * which shows the declined quotation at once and then the refreshed one from the API. A 409 (expired, already
  * answered) also refreshes the quotation, so the page shows its real state next to the message.
  */
@@ -52,13 +46,10 @@ export function useQuotation(orderId: string) {
 
   const status = current.status === 'success' ? effectiveStatus(current.data, new Date()) : null
 
-  // TODO(Payments): go back to `/customer/quotations/${orderId}/pay` once the Payments API exists.
-  async function acceptAndOpenOrder() {
+  /** "Accept and pay": accepts, then opens the Payment page. */
+  async function acceptAndPay() {
     const accepted = await accept.run(orderId)
-    if (accepted) {
-      const notice: OrderNotice = { notice: ACCEPTED_NOTICE }
-      navigate(`/customer/orders/${orderId}`, { state: notice })
-    }
+    if (accepted) navigate(`/customer/quotations/${encodeURIComponent(orderId)}/pay`)
   }
 
   /** Resolves to true when the quotation was declined (so the dialog can close). */
@@ -78,7 +69,7 @@ export function useQuotation(orderId: string) {
     conflict,
     status,
     retry,
-    acceptAndOpenOrder,
+    acceptAndPay,
     accepting: accept.pending,
     acceptError: accept.error,
     declineWithReason,

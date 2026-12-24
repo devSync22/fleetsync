@@ -1,13 +1,11 @@
-import { formatLKR } from '@/lib/utils'
 import { apiClient, ApiError, toApiError } from '@/services/apiClient'
 import { registerMockOrderStore } from '@/services/mockOrderStore'
 import { MOCK_NOW, myOrdersMock } from '../mocks/myOrdersMock'
-import { orderDetailsMock, progress } from '../mocks/orderDetailsMock'
+import { orderDetailsMock } from '../mocks/orderDetailsMock'
 import { quotationsMock } from '../mocks/quotationsMock'
 import type {
   CreatedOrder,
   CustomerOrderDetail,
-  CustomerOrderStatus,
   CustomerQuotation,
   MyOrdersQuery,
   MyOrdersResult,
@@ -39,7 +37,7 @@ import {
  * the components show. Everything is scoped to the signed-in customer's company by the API.
  *
  * The in-memory mocks below remain only for the shared mock store (registerMockOrderStore), which the still-mocked
- * Payments pages and customer dashboard read.
+ * customer dashboard reads (KAN-254).
  */
 
 /** Rows per My orders page (the Figma frame shows seven). */
@@ -124,27 +122,16 @@ export async function getMyQuotations(query: QuotationListQuery): Promise<Quotat
 /* ───────────── Used only by the mock store below ───────────── */
 
 /**
- * "Now" on the mock calendar, for the mocked Payments pages and customer dashboard (through the mock store).
+ * "Now" on the mock calendar, for the mocked customer dashboard (through the mock store).
  * Remove together with services/mockOrderStore.ts once those use the API.
  */
 export function currentTime() {
   return new Date(MOCK_NOW)
 }
 
-/** Moves a mock order to `status` in both the My orders and Order details mocks (the mock store only). */
-function updateOrder(orderId: string, status: CustomerOrderStatus, change: (detail: CustomerOrderDetail) => Partial<CustomerOrderDetail>) {
-  const row = myOrdersMock.find((o) => o.orderId === orderId)
-  if (row) row.status = status
-  const index = orderDetailsMock.findIndex((o) => o.orderId === orderId)
-  if (index >= 0) {
-    const detail = orderDetailsMock[index]
-    orderDetailsMock[index] = { ...detail, status, ...change(detail) }
-  }
-}
+/* ───────────── Mock store read by the customer dashboard ───────────── */
 
-/* ───────────── Mock store shared with features/payments ───────────── */
-
-// Lets the payments mock read and update these in-memory orders without importing this feature.
+// Lets the customer dashboard's mock read these in-memory orders without importing this feature.
 // Remove together with services/mockOrderStore.ts once the API exists.
 registerMockOrderStore({
   now: currentTime,
@@ -183,50 +170,5 @@ registerMockOrderStore({
           : null,
       })
     })
-  },
-
-  getOrderForPayment(orderId) {
-    const detail = orderDetailsMock.find((o) => o.orderId === orderId)
-    if (!detail) return null
-    const quotation = quotationsMock.find((q) => q.orderId === orderId)
-    return {
-      orderId,
-      orderStatus: detail.status,
-      route: detail.route,
-      pickupLabel: quotation?.order.pickup.when ?? detail.pickup.when,
-      paymentStatus: detail.payment?.status ?? null,
-      quotation: quotation
-        ? {
-            status: quotation.status,
-            total: quotation.total,
-            validUntil: quotation.validUntil,
-            lines: quotation.lines.map((line) => ({ label: line.label, amount: line.amount })),
-          }
-        : null,
-    }
-  },
-
-  markOrderPaid(orderId, payment) {
-    // The order stays "accepted" (there is no separate paid status); Order details shows it as paid
-    // and the Trip scheduled step becomes the current one.
-    updateOrder(orderId, 'accepted', (detail) => ({
-      progress: progress(
-        [detail.progress[0].caption, formatLKR(payment.amount), payment.paidOnLabel, 'Being scheduled'],
-        3,
-        'current',
-      ),
-      updates: [
-        { title: 'Payment received', detail: `${formatLKR(payment.amount)} · online`, when: payment.paidOnLabel, tone: 'success' },
-        ...detail.updates,
-      ],
-      payment: {
-        quotationAmount: payment.amount,
-        paidOn: payment.paidOnLabel,
-        method: `Online · Card ending ${payment.cardLast4}`,
-        reference: payment.reference,
-        status: 'paid',
-        invoiceId: payment.invoiceId,
-      },
-    }))
   },
 })

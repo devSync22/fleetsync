@@ -109,7 +109,7 @@ export function FareQuotationPage() {
             accepting={quote.accepting}
             declining={quote.declining}
             acceptError={acceptError}
-            onAccept={() => void quote.acceptAndOpenOrder()}
+            onAccept={() => void quote.acceptAndPay()}
             onDecline={() => setDeclineOpen(true)}
           />
           <OrderQuestionsCard
