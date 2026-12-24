@@ -1,6 +1,7 @@
 using FleetSync.Modules.Orders.Application.Common;
 using FleetSync.Modules.Orders.Domain;
 using FleetSync.Modules.Orders.Infrastructure.Persistence;
+using FleetSync.Modules.Trips.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace FleetSync.Modules.Orders.Application.CustomerOrders;
@@ -39,6 +40,21 @@ internal sealed record CustomerQuotationResponse(
 /// Everything the customer's Order details page needs, as raw values. No coordinator-only fields (quotation draft,
 /// view counts, reviewer). The trip is its number only until the Trips module offers more (customer slice 1).
 /// </summary>
+/// <summary>
+/// The order's trip as the customer sees it (from the Trips module): <see cref="Status"/> is the Trips API's value
+/// ("draft", "assigned", "in-progress", "completed", "cancelled"); vehicle and driver are null while it is a draft.
+/// </summary>
+internal sealed record CustomerTripResponse(
+    string TripNumber,
+    string Status,
+    string? VehiclePlate,
+    string? DriverName,
+    DateTimeOffset PlannedStart,
+    DateTimeOffset PlannedEnd,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CargoPickedUpAt,
+    DateTimeOffset? CompletedAt);
+
 internal sealed record CustomerOrderDetailResponse(
     string OrderNumber,
     OrderStatus Status,
@@ -53,11 +69,12 @@ internal sealed record CustomerOrderDetailResponse(
     decimal? Amount,
     CustomerQuotationResponse? Quotation,
     string? TripNumber,
+    CustomerTripResponse? Trip,
     DateTimeOffset? ClosedAt,
     IReadOnlyList<OrderEventResponse> History);
 
 /// <summary>Use case "View Order Details" for a customer: one order of the caller's company.</summary>
-internal sealed class CustomerOrderDetailService(OrdersDbContext db)
+internal sealed class CustomerOrderDetailService(OrdersDbContext db, ITripsForCustomers trips)
 {
     /// <summary>The order, if it belongs to <paramref name="companyId"/>; another company's order is a 404 like an unknown one.</summary>
     public async Task<Result<CustomerOrderDetailResponse>> GetAsync(
@@ -71,10 +88,17 @@ internal sealed class CustomerOrderDetailService(OrdersDbContext db)
             .Include(o => o.Events)
             .SingleOrDefaultAsync(o => o.CustomerCompanyId == companyId && o.OrderNumber == number, cancellationToken);
 
-        return order is null ? OrderErrors.NotFound(orderNumber) : ToResponse(order);
+        if (order is null)
+        {
+            return OrderErrors.NotFound(orderNumber);
+        }
+
+        // Asked only after the company check above, so another company's trip is never read.
+        var trip = await trips.FindForOrderAsync(order.OrderNumber, cancellationToken);
+        return ToResponse(order, trip);
     }
 
-    internal static CustomerOrderDetailResponse ToResponse(TransportOrder order)
+    internal static CustomerOrderDetailResponse ToResponse(TransportOrder order, CustomerTrip? trip = null)
     {
         var quotation = order.CurrentQuotation;
         return new CustomerOrderDetailResponse(
@@ -90,10 +114,22 @@ internal sealed class CustomerOrderDetailService(OrdersDbContext db)
             ToResponse(order.Cargo),
             quotation?.Total,
             quotation is null ? null : ToResponse(quotation),
-            order.TripNumber,
+            trip?.TripNumber ?? order.TripNumber,
+            trip is null ? null : ToResponse(trip),
             order.ClosedAt,
             [.. order.Events.OrderBy(e => e.OccurredAt).Select(e => e.ToResponse())]);
     }
+
+    internal static CustomerTripResponse ToResponse(CustomerTrip trip) => new(
+        trip.TripNumber,
+        trip.Status,
+        trip.VehiclePlate,
+        trip.DriverName,
+        trip.PlannedStart,
+        trip.PlannedEnd,
+        trip.StartedAt,
+        trip.CargoPickedUpAt,
+        trip.CompletedAt);
 
     internal static CustomerCargoResponse ToResponse(CargoDetails cargo) => new(
         cargo.Name ?? cargo.Description,
