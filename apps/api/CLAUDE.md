@@ -157,6 +157,9 @@ buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `Assign
 assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
 inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
+The customer's Order details read the order's trip (vehicle plate, driver name, planned window, step times) through
+`ITripsForCustomers` (Trips.Contracts, read-only; the Orders module references `Trips.Contracts`, which references nothing).
+
 Chat reads who is on an order through `IOrdersForChat` (Orders.Contracts) and `ITripsForChat` (Trips.Contracts), both
 read-only (DI-45). Orders publishes `OrderStatusChanged` (`IOrderEventHandler<T>`) after commit for its own status
 changes, from `OrderStatusInterceptor` on the DI-registered `OrdersDbContext`; changes saved in the Trips transaction are
@@ -171,6 +174,12 @@ request from the other modules through `IOrdersForReports` (Orders.Contracts), `
 `GET /api/reports/{trip-summary|vehicle-utilisation|driver-activity|orders-payments}?from=&to=&base=&customerId=`,
 `POST /api/reports/exports` (`format` `pdf`|`excel`, 201), `GET /api/reports/exports?limit=` and
 `GET /api/reports/exports/{id}/file`. PDFs use QuestPDF (Community licence), Excel files ClosedXML.
+
+`Payments` (`Modules/Payments/FleetSync.Modules.Payments`, schema `payments`; not built yet) is designed in
+`docs/design/payments-module-plan.md` (KAN-266/267/393, Dissanayake; proposed): PayHere checkout started by
+`POST /api/customer/orders/{orderNumber}/payments`, results from PayHere's notify URL (`AllowAnonymous`, checked by
+`md5sig`), the order updated through `IOrdersForPayments` (Orders.Contracts) in one transaction like `TripTransactions`.
+The merchant secret lives only in user secrets / the VM `.env`, never in git, the web app or logs.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
