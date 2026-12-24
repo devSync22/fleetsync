@@ -119,6 +119,12 @@ jobs:
       - name: Run Reports module unit tests
         run: dotnet test apps/api/tests/FleetSync.Modules.Reports.UnitTests/FleetSync.Modules.Reports.UnitTests.csproj --configuration Release --no-build
 
+      - name: Run Payments module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Payments.UnitTests/FleetSync.Modules.Payments.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Email module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Email.UnitTests/FleetSync.Modules.Email.UnitTests.csproj --configuration Release --no-build
+
 
   database:
     name: database
