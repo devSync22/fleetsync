@@ -1,0 +1,127 @@
+using FleetSync.Modules.Payments.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace FleetSync.Modules.Payments.Infrastructure.Persistence;
+
+/// <summary>
+/// The Payments module's database context. Everything lives in the PostgreSQL "payments" schema with its own
+/// migrations history table, so no other module can depend on these tables directly (ADR-0002).
+/// </summary>
+internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : DbContext(options)
+{
+    /// <summary>PostgreSQL schema owned by this module (not one of the schemas Supabase reserves).</summary>
+    public const string Schema = "payments";
+
+    /// <summary>Behind "PAY-yyyy-nnnnnn" payment numbers.</summary>
+    public const string PaymentNumberSequence = "payment_number_seq";
+
+    public DbSet<Payment> Payments => Set<Payment>();
+
+    public DbSet<PaymentNotification> Notifications => Set<PaymentNotification>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        builder.HasDefaultSchema(Schema);
+        builder.HasSequence<long>(PaymentNumberSequence).StartsAt(1);
+        builder.ApplyConfiguration(new PaymentConfiguration());
+        builder.ApplyConfiguration(new PaymentNotificationConfiguration());
+    }
+
+    /// <summary>Conventions for every Payments entity; a configuration can still override one property.</summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Statuses are stored as their names, not numbers (DI-14).
+        configurationBuilder.Properties<Enum>().HaveConversion<string>().HaveMaxLength(20);
+
+        // Money is LKR with two decimals (DI-27).
+        configurationBuilder.Properties<decimal>().HavePrecision(18, 2);
+    }
+}
+
+internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
+{
+    public void Configure(EntityTypeBuilder<Payment> builder)
+    {
+        builder.ToTable("Payments");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).ValueGeneratedNever();
+
+        builder.Property(p => p.PaymentNumber).HasMaxLength(20).IsRequired();
+        builder.HasIndex(p => p.PaymentNumber).IsUnique();
+
+        builder.Property(p => p.OrderNumber).HasMaxLength(20).IsRequired();
+        builder.HasIndex(p => p.OrderNumber);
+
+        // At most one open attempt per order (plan §5.3): two checkouts racing can't both create one.
+        builder.HasIndex(p => p.OrderId)
+            .IsUnique()
+            .HasFilter("\"Status\" = 'Pending'")
+            .HasDatabaseName("IX_Payments_OrderId_Pending");
+
+        builder.HasIndex(p => new { p.CustomerCompanyId, p.CreatedAt });
+
+        builder.Property(p => p.PickupCity).HasMaxLength(100).IsRequired();
+        builder.Property(p => p.DestinationCity).HasMaxLength(100).IsRequired();
+        builder.Property(p => p.Currency).HasMaxLength(3).IsRequired();
+
+        // One PayHere payment can't be attached to two attempts.
+        builder.Property(p => p.PayHerePaymentId).HasMaxLength(30);
+        builder.HasIndex(p => p.PayHerePaymentId).IsUnique().HasFilter("\"PayHerePaymentId\" IS NOT NULL");
+
+        builder.Property(p => p.StatusMessage).HasMaxLength(200);
+        builder.Property(p => p.Method).HasMaxLength(20);
+        builder.Property(p => p.CardLast4).HasMaxLength(4);
+
+        builder.Property(p => p.Version).IsRowVersion();
+    }
+}
+
+internal sealed class PaymentNotificationConfiguration : IEntityTypeConfiguration<PaymentNotification>
+{
+    public void Configure(EntityTypeBuilder<PaymentNotification> builder)
+    {
+        builder.ToTable("PaymentNotifications");
+        builder.HasKey(n => n.Id);
+        builder.Property(n => n.Id).ValueGeneratedNever();
+
+        builder.Property(n => n.PayHereOrderId).HasMaxLength(50);
+        builder.Property(n => n.PayHerePaymentId).HasMaxLength(50);
+        builder.Property(n => n.StatusCode).HasMaxLength(10);
+        builder.Property(n => n.Amount).HasMaxLength(30);
+        builder.Property(n => n.Currency).HasMaxLength(10);
+        builder.Property(n => n.Reason).HasMaxLength(200);
+
+        builder.HasIndex(n => n.PaymentId);
+        builder.HasIndex(n => n.ReceivedAt);
+    }
+}
+
+/// <summary>Npgsql settings shared by runtime and design-time registration.</summary>
+internal static class PaymentsDbContextOptions
+{
+    public static void Configure(DbContextOptionsBuilder options, string connectionString) =>
+        options.UseNpgsql(
+            connectionString,
+            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", PaymentsDbContext.Schema));
+}
+
+/// <summary>
+/// Lets the dotnet-ef tools build <see cref="PaymentsDbContext"/> without starting the API.
+/// <c>database update</c> reads <c>ConnectionStrings__FleetSyncDatabase</c>; <c>migrations add</c> and
+/// <c>has-pending-model-changes</c> work with the placeholder below.
+/// </summary>
+internal sealed class PaymentsDbContextDesignTimeFactory : IDesignTimeDbContextFactory<PaymentsDbContext>
+{
+    public PaymentsDbContext CreateDbContext(string[] args)
+    {
+        var connectionString =
+            Environment.GetEnvironmentVariable("ConnectionStrings__FleetSyncDatabase")
+            ?? "Host=127.0.0.1;Port=5432;Database=fleetsync_dev;Username=fleetsync";
+
+        var options = new DbContextOptionsBuilder<PaymentsDbContext>();
+        PaymentsDbContextOptions.Configure(options, connectionString);
+        return new PaymentsDbContext(options.Options);
+    }
+}
