@@ -11,6 +11,7 @@ import { CoordinatorDashboardPage } from '@/features/coordinator-dashboard/pages
 import { CustomerDashboardPage } from '@/features/customer-dashboard/pages/CustomerDashboardPage'
 import { CustomerOrderDetailsPage } from '@/features/customer-orders/pages/CustomerOrderDetailsPage'
 import { CustomerQuotationsPage } from '@/features/customer-orders/pages/CustomerQuotationsPage'
+import { EmailManagementPage } from '@/features/email-management/pages/EmailManagementPage'
 import { FareQuotationPage } from '@/features/customer-orders/pages/FareQuotationPage'
 import { MyOrdersPage } from '@/features/customer-orders/pages/MyOrdersPage'
 import { NewOrderPage } from '@/features/customer-orders/pages/NewOrderPage'
@@ -32,6 +33,7 @@ import { TripsPage } from '@/features/trips/pages/TripsPage'
 import { HomeRedirect } from './HomeRedirect'
 import { NotFoundPage } from './NotFoundPage'
 import { RedirectTo } from './RedirectTo'
+import { AdminLayout } from './layouts/AdminLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 import { CoordinatorLayout } from './layouts/CoordinatorLayout'
 import { CustomerLayout } from './layouts/CustomerLayout'
@@ -111,6 +113,20 @@ export const router = createBrowserRouter([
           { path: 'payments', element: <PaymentHistoryPage /> },
           { path: 'payments/:paymentId', element: <PaymentResultPage /> },
           { path: 'chat/:orderId?', element: <ChatPage viewer="customer" /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
+  {
+    path: '/admin',
+    element: <RequireAuth roles={['fleet-administrator']} />,
+    children: [
+      {
+        element: <AdminLayout />,
+        children: [
+          { index: true, element: <Navigate to="/admin/emails" replace /> },
+          { path: 'emails', element: <EmailManagementPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
