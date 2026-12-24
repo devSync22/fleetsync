@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useAction } from '@/hooks/useAction'
+import { ApiError } from '@/services/apiClient'
 import { emptyDraft, fieldId } from '../newOrderOptions'
 import { validateStep } from '../newOrderValidation'
 import { createOrder } from '../services/customerOrdersApi'
+import { toWizardErrors } from '../services/customerOrdersMapping'
 import type {
   HandlingFlag,
   NewOrderCargo,
@@ -16,6 +18,11 @@ import type {
 } from '../types'
 
 const noAttempts: Record<NewOrderStep, boolean> = { 1: false, 2: false, 3: false }
+
+/** The step that shows a field: pickup and destination are on Route, everything else on Cargo. */
+function stepOf(field: NewOrderField): NewOrderStep {
+  return field.startsWith('cargo.') ? 2 : 1
+}
 
 function focusFirst(errors: NewOrderErrors) {
   const first = Object.keys(errors)[0] as NewOrderField | undefined
@@ -35,32 +42,65 @@ export function useNewOrderWizard() {
   const [attempted, setAttempted] = useState(noAttempts)
   const [confirmed, setConfirmed] = useState(false)
   const [confirmError, setConfirmError] = useState(false)
-  const submit = useAction(createOrder)
+  // The API's 400 field errors, shown on the matching fields until the customer edits the form again.
+  const [serverErrors, setServerErrors] = useState<NewOrderErrors>({})
+  const [serverMessages, setServerMessages] = useState<string[]>([])
+
+  const place = useCallback(async (order: NewOrderDraft) => {
+    setServerErrors({})
+    setServerMessages([])
+    try {
+      return await createOrder(order)
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 400 && Object.keys(caught.fieldErrors).length > 0) {
+        const { fields, other } = toWizardErrors(caught.fieldErrors)
+        setServerErrors(fields)
+        setServerMessages(other)
+        const first = Object.keys(fields)[0] as NewOrderField | undefined
+        if (first) {
+          setStep(stepOf(first))
+          setTimeout(() => focusFirst(fields))
+        }
+      }
+      throw caught
+    }
+  }, [])
+  const submit = useAction(place)
+
+  const clearServerErrors = useCallback(() => {
+    setServerErrors({})
+    setServerMessages([])
+  }, [])
 
   const errors: NewOrderErrors = {
+    ...serverErrors,
     ...(attempted[1] || attempted[3] ? validateStep(1, draft) : {}),
     ...(attempted[2] || attempted[3] ? validateStep(2, draft) : {}),
   }
 
   const setPickup = useCallback(<K extends keyof NewOrderPickup>(key: K, value: NewOrderPickup[K]) => {
+    clearServerErrors()
     setDraft((d) => ({ ...d, pickup: { ...d.pickup, [key]: value } }))
-  }, [])
+  }, [clearServerErrors])
 
   const setDestination = useCallback(<K extends keyof NewOrderDestination>(key: K, value: NewOrderDestination[K]) => {
+    clearServerErrors()
     setDraft((d) => ({ ...d, destination: { ...d.destination, [key]: value } }))
-  }, [])
+  }, [clearServerErrors])
 
   const setCargo = useCallback(<K extends keyof NewOrderCargo>(key: K, value: NewOrderCargo[K]) => {
+    clearServerErrors()
     setDraft((d) => ({ ...d, cargo: { ...d.cargo, [key]: value } }))
-  }, [])
+  }, [clearServerErrors])
 
   const toggleHandling = useCallback((flag: HandlingFlag) => {
+    clearServerErrors()
     setDraft((d) => {
       const has = d.cargo.handling.includes(flag)
       const handling = has ? d.cargo.handling.filter((f) => f !== flag) : [...d.cargo.handling, flag]
       return { ...d, cargo: { ...d.cargo, handling } }
     })
-  }, [])
+  }, [clearServerErrors])
 
   /** Shows this step's errors and moves on only when there are none. */
   function next() {
@@ -122,6 +162,16 @@ export function useNewOrderWizard() {
     setConfirmed: setConfirmedValue,
     submitOrder,
     submitting: submit.pending,
-    submitError: submit.error,
+    submitError: generalError(submit.error, serverErrors, serverMessages),
   }
+}
+
+/**
+ * The error for the banner under the Review step. A 400 whose errors all sit on fields needs no banner (the wizard
+ * jumps to the first one); errors no field can show (e.g. handling) are listed instead of the generic title.
+ */
+function generalError(error: ApiError | null, fieldErrors: NewOrderErrors, messages: string[]): ApiError | null {
+  if (!error || error.status !== 400 || Object.keys(error.fieldErrors).length === 0) return error
+  if (messages.length > 0) return new ApiError(messages.join(' '), 400)
+  return Object.keys(fieldErrors).length > 0 ? null : error
 }

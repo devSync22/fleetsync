@@ -88,6 +88,15 @@ describe('submitProofOfDelivery', () => {
     expect(resizes).toEqual([[[{ width: 1600 }]], [[{ height: 1600 }]], []]);
   });
 
+  it('sends the pad size as whole numbers, because the API rejects fractional ones', async () => {
+    const post = mockPost().mockResolvedValue(CREATED);
+
+    await submitProofOfDelivery(submission({ signature: { ...SIGNATURE, padWidth: 331.43, padHeight: 160.57 } }));
+
+    const parts = (post.mock.calls[0][1] as unknown as RecordingFormData).parts;
+    expect(parts).toContainEqual(['signature', JSON.stringify({ ...SIGNATURE, padWidth: 331, padHeight: 161 })]);
+  });
+
   it('leaves out notes and signature when there are none', async () => {
     const post = mockPost().mockResolvedValue(CREATED);
 

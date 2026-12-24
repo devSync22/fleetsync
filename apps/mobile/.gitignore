@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Mobile E2E runner: backup of trips paused during a run
+e2e/.paused-trips.json

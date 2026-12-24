@@ -10,8 +10,51 @@ screens that already run on mock data: `apps/web/src/features/notifications` (th
 from other modules and hands it to her module (§6); the decision is listed for her in §10.
 
 The request and response records are in
-`apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications/Application/` (contracts only — no endpoints or
-database yet).
+`apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications/Application/`. Built: the endpoints in §4, the
+`notifications` schema (Notifications, DevicePushTokens, NotificationPreferences) and Expo push delivery with receipt
+checks; Trips and Chat raise notifications through `INotificationSender` (triggers below).
+
+## Requirements and triggers (KAN-346)
+
+What the module does on `main` today; details in §2–§6 below.
+
+1. The system shall keep an in-app notification list per user, newest first, 20 per page (max 100), and show each user
+   only their own notifications.
+2. The system shall return the user's unread count with the list, for the bell badge.
+3. The system shall let a user mark 1–100 notifications, or all of them, as read; ids that are not the user's are
+   ignored.
+4. The system shall let drivers and mechanics switch "Trip updates" (`trip-*`) and "Chat messages" (`chat-message`)
+   on and off; a switched-off type is neither stored nor pushed. Both are on until changed. Other types have no
+   switch.
+5. The system shall let drivers and mechanics register their phone for push after sign-in and remove it on sign-out;
+   the same token registered again keeps one registration.
+6. The system shall push a notification only to the recipient's active registered phones, and only after it is
+   stored in-app. A phone that Expo reports as no longer registered gets no more pushes until it registers again.
+7. The system shall never fail or delay the action that raised the notification (trip step, assignment, message): a
+   storage or push error is logged without tokens or addresses, and the action is still saved.
+8. The system shall send the type and ids (`data`), never a web route; each app builds its own link.
+
+**Triggers**
+
+| Event | Type | Who receives it | Channels | Can be switched off |
+|---|---|---|---|---|
+| Coordinator assigns a trip | `trip-assigned` | Driver, mechanic | In-app + push | Yes (Trip updates) |
+| Coordinator assigns a trip | `trip-assigned` | Customer | In-app (email requested; sending is planned, Email Management KAN-92) | No |
+| Coordinator reassigns or reschedules a trip | `trip-updated` | Current driver and mechanic; a driver or mechanic taken off the trip | In-app + push | Yes (Trip updates) |
+| Coordinator cancels a trip | `trip-cancelled` | Driver, mechanic | In-app + push | Yes (Trip updates) |
+| Coordinator cancels a trip | `trip-cancelled` | Customer (with the refund wording when paid) | In-app (email requested; sending is planned) | No |
+| Coordinator marks a trip completed for the driver | `trip-updated` | Driver | In-app + push | Yes (Trip updates) |
+| Driver starts, picks up, delivers (proof of delivery) or completes | `trip-updated` | Coordinator who created the trip | In-app | No |
+| New chat message | `chat-message` | The other person in the thread | In-app + push (push reaches mobile users only) | Yes (Chat messages), for drivers and mechanics |
+| Trip started, for the customer | `trip-started` | Customer | In-app | No — **planned** |
+| Trip completed: completion email | — | Customer | Email — **planned** (Email Management KAN-92) | No |
+| Vehicle issue reported | `vehicle-issue` | Mechanic, coordinator | In-app + push — **planned** (Maintenance) | No |
+| New order, quotation | `new-order`, `quotation` | Coordinator, customer | In-app — **planned** (Orders) | No |
+| Payment events | `payment`, `payment-received`, `payment-overdue` | Coordinator, customer, owner | In-app — **planned** (Payments) | No |
+| Account and security events | `account-application`, `profile-change`, `security` | Administrator | In-app — **planned** (Auth) | No |
+| Documents | `licence-expiring`, `document-uploaded` | Administrator | In-app — **planned** (Documents) | No |
+| Service overdue | `service-overdue` | Mechanic, administrator | In-app + push — **planned** (Maintenance) | No |
+| Internal mail, utilisation report | `mail`, `utilisation` | Coordinator, administrator; owner | In-app — **planned** (Mail, Reports) | No |
 
 ## 1. Module layout
 

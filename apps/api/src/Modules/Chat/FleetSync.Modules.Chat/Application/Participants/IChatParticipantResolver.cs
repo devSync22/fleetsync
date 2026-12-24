@@ -4,7 +4,7 @@ namespace FleetSync.Modules.Chat.Application.Participants;
 
 /// <summary>
 /// Who is on an order and in which role (chat-module-plan.md §2, §7). Chat code depends only on this interface:
-/// the real implementation will read the Orders, Trips and Auth contracts; until they exist the in-memory one is used.
+/// the implementation reads the Orders, Trips and Auth contracts (DI-45).
 /// </summary>
 internal interface IChatParticipantResolver
 {

@@ -78,15 +78,18 @@ export interface OrderProgressStep {
   caption: string
 }
 
-/** The trip that carries the order, as the customer sees it. */
+/**
+ * The trip that carries the order, as the customer sees it. The customer orders API sends the trip number only
+ * for now, so vehicle, driver and window are null until the Trips module offers them.
+ */
 export interface CustomerOrderTrip {
   tripId: string
   status: 'scheduled' | 'in-progress' | 'completed' | 'trip-cancelled'
   /** Plate, e.g. "WP LC-4410". */
-  vehicle: string
-  driver: string
+  vehicle: string | null
+  driver: string | null
   /** "Today, 08:00 – 13:00". */
-  window: string
+  window: string | null
   /** "08:15", or null before the driver starts the trip. */
   started: string | null
 }

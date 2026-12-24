@@ -56,7 +56,42 @@ internal sealed class TripCreationService(
         }
 
         var (start, end) = Window(order, query.PlannedStart, query.PlannedEnd);
-        var booked = await bookings.OverlappingAsync(start, end, excludeTripId: null, cancellationToken);
+        return await BuildCandidatesAsync(order.OrderNumber, order.VehicleType, order.Cargo.WeightKg, start, end,
+            excludeTripId: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// The candidates for changing an existing trip (Change assignment): checked against the trip's own vehicle type,
+    /// cargo weight and window (or the new times), with the trip itself left out of the overlap check so its current
+    /// vehicle, driver and mechanic don't clash with themselves. Only while the trip can still be changed.
+    /// </summary>
+    public async Task<Result<TripCandidatesResponse>> GetCandidatesForTripAsync(
+        string tripNumber, TripWindowQuery query, CancellationToken cancellationToken)
+    {
+        var number = TripQueryService.NormalizeNumber(tripNumber);
+        var trip = await db.Trips.AsNoTracking().SingleOrDefaultAsync(t => t.TripNumber == number, cancellationToken);
+        if (trip is null)
+        {
+            return TripErrors.NotFound(tripNumber);
+        }
+
+        if (!trip.CanBeChanged)
+        {
+            return TripErrors.InvalidTransition(trip.TripNumber, trip.Status, "reassigned");
+        }
+
+        var (start, end) = query is { PlannedStart: { } s, PlannedEnd: { } e }
+            ? (s.ToUniversalTime(), e.ToUniversalTime())
+            : (trip.PlannedStart, trip.PlannedEnd);
+        return await BuildCandidatesAsync(trip.OrderNumber, trip.RequiredVehicleType, trip.Cargo.WeightKg, start, end,
+            trip.Id, cancellationToken);
+    }
+
+    private async Task<TripCandidatesResponse> BuildCandidatesAsync(
+        string orderNumber, VehicleType requiredVehicleType, decimal cargoWeightKg, DateTimeOffset start, DateTimeOffset end,
+        Guid? excludeTripId, CancellationToken cancellationToken)
+    {
+        var booked = await bookings.OverlappingAsync(start, end, excludeTripId, cancellationToken);
 
         var vehicleList = await vehicles.ListVehiclesAsync(cancellationToken);
         var drivers = await staff.ListActiveDriversAsync(cancellationToken);
@@ -66,7 +101,7 @@ internal sealed class TripCreationService(
         var vehicleCandidates = vehicleList
             .Select(v =>
             {
-                var reasons = VehicleReasons(v, order.VehicleType, order.Cargo.WeightKg);
+                var reasons = VehicleReasons(v, requiredVehicleType, cargoWeightKg);
                 var conflicts = Conflicts(booked, b => b.VehicleId == v.Id);
                 AddBooked(reasons, conflicts);
                 return new VehicleCandidate(v.Id, v.Plate, v.Description, v.VehicleType, v.CapacityTonnes, v.HomeBase,
@@ -80,7 +115,7 @@ internal sealed class TripCreationService(
         var driverCandidates = drivers
             .Select(d =>
             {
-                var reasons = DriverReasons(d, order.VehicleType, end);
+                var reasons = DriverReasons(d, requiredVehicleType, end);
                 var conflicts = Conflicts(booked, b => b.DriverUserId == d.UserId);
                 AddBooked(reasons, conflicts);
                 var stats = driverStats.GetValueOrDefault(d.UserId);
@@ -109,7 +144,7 @@ internal sealed class TripCreationService(
             .ThenBy(c => c.Name, StringComparer.CurrentCulture)
             .ToList();
 
-        return new TripCandidatesResponse(order.OrderNumber, start, end, order.VehicleType, order.Cargo.WeightKg,
+        return new TripCandidatesResponse(orderNumber, start, end, requiredVehicleType, cargoWeightKg,
             (int)bookings.Buffer.TotalMinutes, vehicleCandidates, driverCandidates, mechanicCandidates);
     }
 

@@ -12,9 +12,11 @@ using FleetSync.Modules.Email;
 using FleetSync.Modules.Fleet;
 using FleetSync.Modules.Notifications;
 using FleetSync.Modules.Orders;
+using FleetSync.Modules.Reports;
 using FleetSync.Modules.Trips;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
@@ -53,6 +55,7 @@ builder.Services.AddEmailModule(connectionString);
 builder.Services.AddOrdersModule(builder.Configuration, connectionString);
 builder.Services.AddFleetModule(builder.Configuration, connectionString);
 builder.Services.AddTripsModule(builder.Configuration, connectionString);
+builder.Services.AddReportsModule(connectionString);
 
 // Deny by default: any endpoint that doesn't declare a policy or
 // AllowAnonymous() requires a signed-in user, so a forgotten
@@ -90,6 +93,18 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod()
             .AllowCredentials()));
 
+// Behind Caddy every request comes from Caddy's address over plain HTTP. Read the client's IP and scheme from
+// X-Forwarded-For / X-Forwarded-Proto so rate limits, the audit trail and Request.IsHttps see the real values.
+// Trusted senders: loopback (the default) plus private networks, which covers the Docker network Caddy uses.
+// Only one hop is read, and Caddy overwrites any X-Forwarded-For a client sends, so it can't be spoofed through Caddy.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/8"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("192.168.0.0/16"));
+});
+
 // Register health checks
 builder.Services
     .AddHealthChecks()
@@ -99,6 +114,9 @@ builder.Services
         tags: new[] { "ready" });
 
 var app = builder.Build();
+
+// First in the pipeline, so everything after it sees the client's IP and scheme.
+app.UseForwardedHeaders();
 
 // One warning per start, so nobody mistakes a demo running on drafts for the finished system.
 if (app.Services.GetRequiredService<IOptions<DraftsOptions>>().Value.Enabled)
@@ -156,6 +174,7 @@ app.MapEmailEndpoints();
 app.MapOrdersEndpoints();
 app.MapFleetEndpoints();
 app.MapTripsEndpoints();
+app.MapReportsEndpoints();
 
 app.Run();
 

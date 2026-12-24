@@ -115,6 +115,8 @@ internal sealed class TripQueryService(
                 from e in db.TripEvents.AsNoTracking()
                 join t in db.Trips.AsNoTracking() on e.TripId equals t.Id
                 where e.Type == TripEventType.Started || e.Type == TripEventType.Completed
+                // Driver updates only: a trip the coordinator marked completed isn't one.
+                where e.ActorUserId == t.DriverUserId
                 orderby e.OccurredAt descending
                 select new { e.Type, e.OccurredAt, e.ActorUserId, e.Detail, t.TripNumber, t.Pickup.City, DestinationCity = t.Destination.City })
             .Take(DriverUpdateCount)
@@ -173,7 +175,10 @@ internal sealed class TripQueryService(
 
         var order = await orders.GetOrderFactsAsync(trip.OrderId, cancellationToken);
 
-        var userIds = new List<Guid?> { trip.DriverUserId, trip.MechanicUserId, trip.CreatedByUserId, trip.CancelledByUserId };
+        var userIds = new List<Guid?>
+        {
+            trip.DriverUserId, trip.MechanicUserId, trip.CreatedByUserId, trip.CancelledByUserId, trip.CompletedByUserId,
+        };
         userIds.AddRange(trip.Assignments.SelectMany(a => new Guid?[] { a.DriverUserId, a.MechanicUserId, a.AssignedByUserId }));
         userIds.AddRange(trip.Events.Select(e => e.ActorUserId));
         var users = await UsersAsync(userIds, cancellationToken);
@@ -226,8 +231,12 @@ internal sealed class TripQueryService(
             trip is { CancelledAt: { } cancelledAt, CancelledByUserId: { } cancelledBy }
                 ? new TripCancellationInfo(cancelledAt, new TripPersonRef(cancelledBy, Name(cancelledBy)), trip.CancellationReason ?? "")
                 : null,
+            trip is { CompletionReason: { } completionReason, CompletedAt: { } completedAt, CompletedByUserId: { } completedBy }
+                ? new TripMarkedCompletedInfo(completedAt, new TripPersonRef(completedBy, Name(completedBy)), completionReason)
+                : null,
             trip.CanBeChanged,
             trip.CanBeCancelled,
+            trip.CanBeMarkedCompleted,
             trip.Assignments
                 .OrderBy(a => a.AssignedAt)
                 .Select(a => new TripAssignmentResponse(

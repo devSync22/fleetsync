@@ -4,6 +4,7 @@ import { Banner } from '@/components/shared/Banner'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/contexts/AuthContext'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActiveTripsCard } from '../components/ActiveTripsCard'
 import { AvailabilityCard } from '../components/AvailabilityCard'
@@ -17,12 +18,14 @@ import { useCoordinatorDashboard } from '../hooks/useCoordinatorDashboard'
 
 export function CoordinatorDashboardPage() {
   const { state, retry } = useCoordinatorDashboard()
+  const { user } = useAuth()
   const data = state.status === 'success' ? state.data : null
+  const firstName = user?.fullName.split(' ')[0]
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={data ? `${greeting()}, ${data.coordinatorFirstName}` : greeting()}
+        title={firstName ? `${greeting()}, ${firstName}` : greeting()}
         description={
           state.status === 'loading' ? <Skeleton className="mt-1 h-3 w-96 max-w-full rounded-full" /> : data && attentionSummary(data)
         }
@@ -75,7 +78,11 @@ export function CoordinatorDashboardPage() {
               tone="info"
               label="Trips in progress"
               value={data.tripsInProgress}
-              meta="Started by drivers today"
+              meta={
+                data.tripsNotStartedOnTime > 0
+                  ? `${plural(data.tripsNotStartedOnTime, 'trip')} not started on time`
+                  : 'Started by drivers'
+              }
             />
             <KpiCard
               icon={Truck}
@@ -88,7 +95,7 @@ export function CoordinatorDashboardPage() {
               tone="success"
               label="Drivers available"
               value={data.drivers.free}
-              meta={`of ${data.drivers.total} on shift today`}
+              meta={`of ${data.drivers.total} active drivers`}
             />
           </div>
 

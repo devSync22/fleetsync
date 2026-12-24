@@ -1,0 +1,25 @@
+# A message sent with no network shows "Not sent · Tap to retry"; back online, the retry sends it.
+appId: host.exp.exponent
+name: Chat send while offline
+---
+- runFlow: common/sign-in-driver.yaml
+- tapOn: "Chat"
+- tapOn: ".*${MAESTRO_TRIP}.*"
+- tapOn: ".*, Coordinator.*"
+- setAirplaneMode: enabled
+- tapOn: "Message .*"
+- inputText: "Offline test ${MAESTRO_TRIP}"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Not sent · Tap to retry"
+    timeout: 60000
+- setAirplaneMode: disabled
+# The emulator's network takes a few seconds to come back, so a first retry may fail again.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "Not sent · Tap to retry"
+      - extendedWaitUntil:
+          notVisible: "Not sent · Tap to retry"
+          timeout: 15000
+- assertVisible: "Offline test ${MAESTRO_TRIP}"

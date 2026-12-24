@@ -49,6 +49,7 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         builder.Property(t => t.PickupHandedOverBy).HasMaxLength(80);
         builder.Property(t => t.PickupSealNumber).HasMaxLength(20);
         builder.Property(t => t.CancellationReason).HasMaxLength(500);
+        builder.Property(t => t.CompletionReason).HasMaxLength(500);
         builder.Property(t => t.Version).IsRowVersion();
         builder.Ignore(t => t.Stage);
 

@@ -454,9 +454,12 @@ public sealed partial class DriverTripStepApiTests(AuthApiFactory factory)
             var problem = JsonDocument.Parse(text).RootElement;
             Assert.True(problem.TryGetProperty("errorCode", out _), text);
             Assert.Equal(errorCode, problem.GetProperty("errorCode").GetString());
+            // RFC 9457: "status" is the HTTP status; the trip's own status must not overwrite it.
+            Assert.Equal((int)status, problem.GetProperty("status").GetInt32());
             if (stage is not null)
             {
                 Assert.Equal(stage, problem.GetProperty("stage").GetString());
+                Assert.Equal(JsonValueKind.String, problem.GetProperty("tripStatus").ValueKind);
             }
         }
     }
