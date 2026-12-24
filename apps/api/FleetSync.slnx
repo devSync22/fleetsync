@@ -17,6 +17,8 @@
     <Project Path="src/Modules/Notifications/FleetSync.Modules.Notifications.Contracts/FleetSync.Modules.Notifications.Contracts.csproj" />
     <Project Path="src/Modules/Orders/FleetSync.Modules.Orders/FleetSync.Modules.Orders.csproj" />
     <Project Path="src/Modules/Orders/FleetSync.Modules.Orders.Contracts/FleetSync.Modules.Orders.Contracts.csproj" />
+    <Project Path="src/Modules/Payments/FleetSync.Modules.Payments/FleetSync.Modules.Payments.csproj" />
+    <Project Path="src/Modules/Payments/FleetSync.Modules.Payments.Contracts/FleetSync.Modules.Payments.Contracts.csproj" />
     <Project Path="src/Modules/Reports/FleetSync.Modules.Reports/FleetSync.Modules.Reports.csproj" />
     <Project Path="src/Modules/Trips/FleetSync.Modules.Trips/FleetSync.Modules.Trips.csproj" />
     <Project Path="src/Modules/Trips/FleetSync.Modules.Trips.Contracts/FleetSync.Modules.Trips.Contracts.csproj" />
@@ -28,6 +30,7 @@
     <Project Path="tests/FleetSync.Modules.Fleet.UnitTests/FleetSync.Modules.Fleet.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Notifications.UnitTests/FleetSync.Modules.Notifications.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Orders.UnitTests/FleetSync.Modules.Orders.UnitTests.csproj" />
+    <Project Path="tests/FleetSync.Modules.Payments.UnitTests/FleetSync.Modules.Payments.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Reports.UnitTests/FleetSync.Modules.Reports.UnitTests.csproj" />
     <Project Path="tests/FleetSync.Modules.Trips.UnitTests/FleetSync.Modules.Trips.UnitTests.csproj" />
     <Project Path="tests/FleetSync.UnitTests/FleetSync.UnitTests.csproj" />
