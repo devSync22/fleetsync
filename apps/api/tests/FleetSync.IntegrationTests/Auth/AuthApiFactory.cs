@@ -43,7 +43,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Auth:RateLimiting:PermitLimit", "100000");
         // Never call Expo from tests, even if the fake below were removed.
         builder.UseSetting("Push:Enabled", "false");
-        // Keep Email in Pickup mode under Testing so appsettings.json's smtp default never requires SMTP host secrets.
+        // Pickup is already the default; pinned here so a machine-level Email__Transport=smtp never makes tests send mail.
         builder.UseSetting("Email:Transport", "Pickup");
         // The tests run the quotation expiry job themselves (QuotationExpiryRunner), never on a timer.
         builder.UseSetting("Orders:QuotationExpiry:Enabled", "false");
