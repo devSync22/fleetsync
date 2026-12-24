@@ -11,7 +11,7 @@ export function ActiveTripCard({ trip }: { trip: ActiveTrip }) {
   return (
     <SectionCard
       title="Trip in progress"
-      subtitle={`${trip.orderId} · ${trip.tripId}`}
+      subtitle={trip.tripId ? `${trip.orderId} · ${trip.tripId}` : trip.orderId}
       action={<StatusBadge status="in-progress" />}
     >
       <div className="flex flex-col gap-3.5 px-5 py-[18px]">
@@ -19,11 +19,14 @@ export function ActiveTripCard({ trip }: { trip: ActiveTrip }) {
         <div className="h-px bg-border" />
         <dl className="flex flex-col gap-3.5">
           <KeyValueRow label="Route">{trip.route}</KeyValueRow>
-          <KeyValueRow label="Vehicle" mono>
-            {trip.vehicle}
-          </KeyValueRow>
-          <KeyValueRow label="Driver">{trip.driver}</KeyValueRow>
-          <KeyValueRow label="Trip window">{trip.tripWindow}</KeyValueRow>
+          {/* The API leaves these null when the trip, vehicle or driver can't be found: hide the row. */}
+          {trip.vehicle && (
+            <KeyValueRow label="Vehicle" mono>
+              {trip.vehicle}
+            </KeyValueRow>
+          )}
+          {trip.driver && <KeyValueRow label="Driver">{trip.driver}</KeyValueRow>}
+          {trip.tripWindow && <KeyValueRow label="Trip window">{trip.tripWindow}</KeyValueRow>}
         </dl>
         <div className="grid grid-cols-2 gap-2">
           <Button asChild variant="outline" size="sm">

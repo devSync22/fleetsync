@@ -52,15 +52,17 @@ export interface ActiveTripStep {
 /** The customer's trip on the road right now. */
 export interface ActiveTrip {
   orderId: string
-  tripId: string
+  /** "TRP-2202"; null when the API can't tell. */
+  tripId: string | null
   steps: ActiveTripStep[]
   /** "Colombo → Kurunegala" */
   route: string
-  /** Plate, "WP LC-4410". */
-  vehicle: string
-  driver: string
-  /** "08:00 – 13:00" (today) or "23 Oct, 08:00 – 13:00". */
-  tripWindow: string
+  /** Plate, "WP LC-4410"; null when the trip or vehicle can't be found. */
+  vehicle: string | null
+  /** Null when the trip or the driver's account can't be found. */
+  driver: string | null
+  /** "08:00 – 13:00" (today) or "23 Oct, 08:00 – 13:00"; null without a planned window. */
+  tripWindow: string | null
 }
 
 /** One row of the Recent payments card. */
@@ -70,8 +72,8 @@ export interface RecentPayment {
   paidLabel: string
   /** LKR */
   amount: number
-  /** "INV-2026-1040" */
-  invoiceId: string
+  /** "INV-2026-1040"; null until the Payments module issues invoices (the Invoice button is hidden). */
+  invoiceId: string | null
 }
 
 /** Everything "Customer — Dashboard" (150:5292) shows, from one call. */
