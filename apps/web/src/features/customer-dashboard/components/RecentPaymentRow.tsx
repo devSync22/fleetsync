@@ -11,9 +11,12 @@ export function RecentPaymentRow({ payment }: { payment: RecentPayment }) {
         <span className="text-xs text-muted-foreground">{payment.paidLabel}</span>
       </div>
       <span className="font-mono text-[13px] font-medium whitespace-nowrap">{formatLKR(payment.amount)}</span>
-      <Button asChild variant="ghost" size="sm" className="text-brand hover:text-brand">
-        <Link to={`/customer/payments?invoice=${encodeURIComponent(payment.invoiceId)}`}>Invoice</Link>
-      </Button>
+      {/* No invoices until the Payments module issues them. */}
+      {payment.invoiceId && (
+        <Button asChild variant="ghost" size="sm" className="text-brand hover:text-brand">
+          <Link to={`/customer/payments?invoice=${encodeURIComponent(payment.invoiceId)}`}>Invoice</Link>
+        </Button>
+      )}
     </li>
   )
 }

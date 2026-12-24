@@ -1,9 +1,11 @@
 import type { DomainStatus } from '@/components/shared/statusTones'
 import type { DashboardOrderStatus } from './types'
 
-/** "Good morning" / "Good afternoon" / "Good evening" by the local time. */
+const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', hour: 'numeric', hourCycle: 'h23' })
+
+/** "Good morning" / "Good afternoon" / "Good evening" by the Sri Lankan time, like every date on the page. */
 export function greeting(now = new Date()) {
-  const hour = now.getHours()
+  const hour = Number(hourFormat.format(now))
   if (hour < 12) return 'Good morning'
   if (hour < 17) return 'Good afternoon'
   return 'Good evening'
