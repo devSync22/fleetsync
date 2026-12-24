@@ -207,6 +207,15 @@ quotation expiry. No migration. The coordinator endpoints are unchanged.
   runner directly. Expiring closes the order, writes the history event and publishes `OrderStatusChanged` (Chat updates
   the room). No notifications in this slice (notifications plan: `quotation` is "planned (Orders)").
 
+### As built (customer order details: the trip)
+
+KAN-262. `GET /api/customer/orders/{orderNumber}` now has a `trip` object next to `tripNumber`: trip number, status (the
+Trips API's value), vehicle plate, driver name, planned start and end, and the started / cargo picked up / completed
+times. It comes from **`ITripsForCustomers`** (Trips.Contracts; Orders now references that contract project, which
+references nothing back), asked only after the company check, so another company's trip is never read. `trip` is null
+when the order never had a trip; vehicle and driver are null while the trip is a draft. No migration; the coordinator
+endpoints are unchanged.
+
 ## 3. Status values (needs agreement — DI-14)
 
 The two frontends use slightly different names. Proposed single list, sent as kebab-case:

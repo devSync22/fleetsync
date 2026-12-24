@@ -18,9 +18,11 @@ type DeclineQuotationDialogProps = {
   onDecline: (reason: string) => Promise<boolean>
 }
 
-/** Not in Figma: confirms declining, with an optional reason for the coordinator. */
+/** Not in Figma: confirms declining, with the reason the coordinator needs (required by the API, 1–500 characters). */
 export function DeclineQuotationDialog({ open, orderId, total, pending, error, onClose, onDecline }: DeclineQuotationDialogProps) {
   const [reason, setReason] = useState('')
+  // The API's 400 field error goes under the box; anything else in the banner.
+  const reasonError = error?.fieldError('reason')
 
   async function decline() {
     if (await onDecline(reason)) {
@@ -40,7 +42,7 @@ export function DeclineQuotationDialog({ open, orderId, total, pending, error, o
         </div>
         <div className="flex flex-col gap-1.5 px-6 pt-4 pb-5">
           <label htmlFor="decline-reason" className="text-[13px] font-medium">
-            Reason (optional)
+            Reason
           </label>
           <Textarea
             id="decline-reason"
@@ -49,13 +51,19 @@ export function DeclineQuotationDialog({ open, orderId, total, pending, error, o
             maxLength={DECLINE_REASON_MAX}
             placeholder="Tell the coordinator why, e.g. the price is above our budget."
             className="h-[110px]"
-            aria-describedby="decline-reason-count"
+            aria-describedby={reasonError ? 'decline-reason-error decline-reason-count' : 'decline-reason-count'}
+            aria-invalid={reasonError ? true : undefined}
             autoFocus
           />
-          <p id="decline-reason-count" className="text-right text-xs text-muted-foreground">
-            {reason.length}/{DECLINE_REASON_MAX}
-          </p>
-          {error && <Banner tone="danger" title="Couldn’t decline the quotation" message={error.message} />}
+          <div className="flex items-start justify-between gap-3">
+            <p id="decline-reason-error" className="text-xs text-danger">
+              {reasonError}
+            </p>
+            <p id="decline-reason-count" className="shrink-0 text-xs text-muted-foreground">
+              {reason.length}/{DECLINE_REASON_MAX}
+            </p>
+          </div>
+          {error && !reasonError && <Banner tone="danger" title="Couldn’t decline the quotation" message={error.message} />}
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" className="text-brand hover:text-brand" onClick={onClose} disabled={pending}>

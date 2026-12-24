@@ -1,7 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/services/apiClient'
 import { emptyDraft } from '../newOrderOptions'
-import { createOrder, getMyOrders, getOrderDetail, MY_ORDERS_PAGE_SIZE } from './customerOrdersApi'
+import {
+  acceptQuotation,
+  createOrder,
+  declineQuotation,
+  getMyOrders,
+  getMyQuotations,
+  getOrderDetail,
+  getQuotation,
+  MY_ORDERS_PAGE_SIZE,
+  QUOTATIONS_PAGE_SIZE,
+} from './customerOrdersApi'
+import type { ApiCustomerQuotation } from './quotationMapping'
 
 vi.mock('@/services/apiClient', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/apiClient')>()),
@@ -118,5 +129,116 @@ describe('createOrder', () => {
       deliverBy: null,
       cargo: { cargoType: 'Cement', packing: 'bags', weightKg: 2500, unitsCount: 50 },
     })
+  })
+})
+
+/* ───────────── Quotations ───────────── */
+
+/** The parts of an API quotation the service tests look at; the mapping tests cover the rest. */
+const apiQuotation = (overrides: Partial<ApiCustomerQuotation> = {}): ApiCustomerQuotation => ({
+  orderNumber: 'ORD-1049',
+  quotationNumber: 'QT-2026-0012',
+  status: 'sent',
+  vehicleType: 'heavy-9',
+  lines: [{ kind: 'distance', label: 'Distance charge', detail: '96 km × LKR 210', amount: 20160 }],
+  total: 20160,
+  validUntil: colombo('2026-10-21', '18:00'),
+  messageToCustomer: null,
+  sentAt: colombo('2026-10-20', '11:20'),
+  sentBy: { name: 'Nimal Perera', role: 'Operational Coordinator' },
+  respondedAt: null,
+  declineReason: null,
+  orderStatus: 'quoted',
+  paymentStatus: 'awaiting-payment',
+  order: {
+    pickup: { address: 'No. 215, Nawala Road', city: 'Nugegoda', contactName: null, contactPhone: null },
+    pickupAt: colombo('2026-10-23', '08:00'),
+    destination: { address: 'Distribution Yard', city: 'Kurunegala', contactName: null, contactPhone: null },
+    deliverBy: null,
+    cargo: {
+      cargoType: 'Ceramic tiles',
+      packing: 'pallets',
+      description: 'Floor tiles',
+      weightKg: 6200,
+      unitsCount: 12,
+      unitsDetail: null,
+      handling: [],
+      note: null,
+    },
+  },
+  ...overrides,
+})
+
+describe('getMyQuotations', () => {
+  it('asks for one page of the tab and maps the result', async () => {
+    get.mockResolvedValue({
+      data: {
+        items: [],
+        page: 1,
+        pageSize: QUOTATIONS_PAGE_SIZE,
+        totalCount: 0,
+        tabCounts: { awaiting: 0, accepted: 0, declined: 0, expired: 0, all: 0 },
+        soonestAwaiting: null,
+      },
+    })
+
+    const result = await getMyQuotations({ tab: 'accepted', page: 2 })
+
+    expect(get).toHaveBeenCalledWith('/customer/quotations', { params: { tab: 'accepted', page: 2, pageSize: QUOTATIONS_PAGE_SIZE } })
+    expect(result).toMatchObject({ items: [], pageCount: 1, soonestAwaiting: null })
+  })
+})
+
+describe('getQuotation', () => {
+  it('reads the order’s quotation', async () => {
+    get.mockResolvedValue({ data: apiQuotation() })
+
+    const quotation = await getQuotation('ORD-1049')
+
+    expect(get).toHaveBeenCalledWith('/customer/orders/ORD-1049/quotation')
+    expect(quotation).toMatchObject({ orderId: 'ORD-1049', status: 'awaiting', total: 20160 })
+  })
+})
+
+describe('acceptQuotation / declineQuotation', () => {
+  it('accepts and returns the accepted quotation', async () => {
+    post.mockResolvedValue({ data: apiQuotation({ status: 'accepted', orderStatus: 'accepted' }) })
+
+    const quotation = await acceptQuotation('ORD-1049')
+
+    expect(post).toHaveBeenCalledWith('/customer/orders/ORD-1049/quotation/accept')
+    expect(quotation).toMatchObject({ status: 'accepted', paymentDue: true })
+  })
+
+  it('declines with the reason', async () => {
+    post.mockResolvedValue({ data: apiQuotation({ status: 'declined', orderStatus: 'declined', declineReason: 'Too high' }) })
+
+    const quotation = await declineQuotation('ORD-1049', 'Too high')
+
+    expect(post).toHaveBeenCalledWith('/customer/orders/ORD-1049/quotation/decline', { reason: 'Too high' })
+    expect(quotation).toMatchObject({ status: 'declined', declineReason: 'Too high' })
+  })
+
+  it('rewords a 409 and keeps its status and code', async () => {
+    const { ApiError } = await import('@/services/apiClient')
+    post.mockRejectedValue(new ApiError('Expired.', 409, { errorCode: 'orders.quotation_expired' }))
+
+    await expect(acceptQuotation('ORD-1049')).rejects.toMatchObject({
+      status: 409,
+      errorCode: 'orders.quotation_expired',
+      message: expect.stringMatching(/^This quotation has expired/),
+    })
+  })
+
+  it('keeps the 400 field error for the reason', async () => {
+    const { ApiError } = await import('@/services/apiClient')
+    post.mockRejectedValue(
+      new ApiError('Validation failed.', 400, { errorCode: 'validation_failed', errors: { reason: ['Tell the coordinator why you are declining.'] } }),
+    )
+
+    const error = await declineQuotation('ORD-1049', ' ').catch((caught: unknown) => caught)
+
+    expect(error).toMatchObject({ status: 400 })
+    expect((error as InstanceType<typeof ApiError>).fieldError('reason')).toBe('Tell the coordinator why you are declining.')
   })
 })
