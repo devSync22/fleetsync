@@ -1,0 +1,133 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiClient, ApiError } from '@/services/apiClient'
+import { getPaymentHistory, getPaymentResult, getPaymentSummary, PAYMENT_HISTORY_PAGE_SIZE, startCheckout } from './paymentsApi'
+
+vi.mock('@/services/apiClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/apiClient')>()),
+  apiClient: { get: vi.fn(), post: vi.fn() },
+}))
+
+const get = vi.mocked(apiClient.get)
+const post = vi.mocked(apiClient.post)
+
+const problem = (status: number, errorCode: string, extra: Record<string, unknown> = {}) =>
+  new ApiError('Server message', status, { errorCode, ...extra })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('getPaymentSummary', () => {
+  it('reads the order’s quotation', async () => {
+    get.mockResolvedValue({
+      data: {
+        orderNumber: 'ORD-1103',
+        total: 27660,
+        validUntil: '2099-01-01T00:00:00Z',
+        orderStatus: 'accepted',
+        paymentStatus: 'awaiting-payment',
+        order: { pickup: { city: 'Nugegoda' }, pickupAt: '2026-12-29T02:30:00Z', destination: { city: 'Kurunegala' } },
+      },
+    })
+
+    const summary = await getPaymentSummary('ORD-1103')
+
+    expect(get).toHaveBeenCalledWith('/customer/orders/ORD-1103/quotation')
+    expect(summary).toMatchObject({ orderId: 'ORD-1103', total: 27660, route: 'Nugegoda → Kurunegala' })
+  })
+
+  it('turns "no quotation yet" into a 409 with nothing to pay', async () => {
+    get.mockRejectedValue(problem(404, 'orders.no_quotation'))
+
+    await expect(getPaymentSummary('ORD-1103')).rejects.toMatchObject({
+      status: 409,
+      message: 'There is no quotation for ORD-1103 yet, so there is nothing to pay.',
+    })
+  })
+
+  it('keeps an unknown order a 404', async () => {
+    get.mockRejectedValue(problem(404, 'orders.not_found'))
+
+    await expect(getPaymentSummary('ORD-9999')).rejects.toMatchObject({
+      status: 404,
+      message: 'We couldn’t find order ORD-9999 in your account.',
+    })
+  })
+})
+
+describe('startCheckout', () => {
+  it('starts the checkout and returns the signed PayHere payload', async () => {
+    const checkout = { sandbox: true, merchant_id: '1211149', order_id: 'PAY-2026-000123', amount: '27660.00', hash: 'ABC' }
+    post.mockResolvedValue({ data: { paymentNumber: 'PAY-2026-000123', orderNumber: 'ORD-1103', status: 'pending', checkout } })
+
+    await expect(startCheckout('ORD-1103')).resolves.toEqual({ paymentNumber: 'PAY-2026-000123', checkout })
+    expect(post).toHaveBeenCalledWith('/customer/orders/ORD-1103/payments')
+  })
+
+  it.each([
+    [409, 'payments.already_paid', {}, 'ORD-1103 is already paid. There is nothing more to pay.'],
+    [409, 'payments.not_payable', { orderStatus: 'quoted' }, 'Accept the quotation for ORD-1103 first. Payment opens once you accept it.'],
+    [409, 'payments.quotation_expired', {}, 'The quotation for ORD-1103 expired. The coordinator will send you a new one.'],
+    [503, 'payments.gateway_unavailable', {}, 'Online payment isn’t available right now. No money was taken. Please try again later.'],
+  ])('shows %i %s clearly', async (status, errorCode, extra, message) => {
+    post.mockRejectedValue(problem(status, errorCode, extra))
+
+    await expect(startCheckout('ORD-1103')).rejects.toMatchObject({ status, errorCode, message })
+  })
+})
+
+describe('getPaymentResult', () => {
+  it('asks the API for the payment, whatever the return URL said', async () => {
+    get.mockResolvedValue({
+      data: {
+        paymentNumber: 'PAY-2026-000123',
+        orderNumber: 'ORD-1103',
+        status: 'pending',
+        amount: 27660,
+        currency: 'LKR',
+        method: null,
+        cardLast4: null,
+        reference: null,
+        failureReason: null,
+        createdAt: '2026-12-23T04:28:00Z',
+        completedAt: null,
+        quotationValidUntil: null,
+        invoiceNumber: null,
+      },
+    })
+
+    await expect(getPaymentResult('PAY-2026-000123')).resolves.toMatchObject({ status: 'pending', orderId: 'ORD-1103' })
+    expect(get).toHaveBeenCalledWith('/customer/payments/PAY-2026-000123')
+  })
+
+  it('says which payment wasn’t found', async () => {
+    get.mockRejectedValue(problem(404, 'payments.not_found'))
+
+    await expect(getPaymentResult('PAY-2026-000999')).rejects.toMatchObject({
+      status: 404,
+      message: 'We couldn’t find payment PAY-2026-000999 in your account.',
+    })
+  })
+})
+
+describe('getPaymentHistory', () => {
+  it('sends the filters and page', async () => {
+    get.mockResolvedValue({
+      data: {
+        items: [],
+        page: 2,
+        pageSize: PAYMENT_HISTORY_PAGE_SIZE,
+        totalCount: 7,
+        kpis: { paidThisMonth: { amount: 0, count: 0 }, lastPayment: null, failedThisMonth: 0, paidThisYear: { amount: 0, orderCount: 0 } },
+      },
+    })
+
+    const result = await getPaymentHistory({ status: 'paid', period: 'this-year', page: 2 })
+
+    expect(get).toHaveBeenCalledWith('/customer/payments', {
+      params: { status: 'paid', period: 'this-year', page: 2, pageSize: PAYMENT_HISTORY_PAGE_SIZE },
+    })
+    expect(result).toMatchObject({ page: 2, pageCount: 2, total: 7 })
+    expect(result.kpis.lastPayment).toBeNull()
+  })
+})

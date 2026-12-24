@@ -9,10 +9,13 @@ import { PaymentPendingCard } from '../components/PaymentPendingCard'
 import { PaymentSuccessCard } from '../components/PaymentSuccessCard'
 import { usePaymentResult } from '../hooks/usePaymentResult'
 
-/** "Customer — Payment / Success" (161:6347) and "/ Failed" (161:6668), plus a pending state. */
+/**
+ * "Customer — Payment / Success" (161:6347) and "/ Failed" (161:6668), plus pending and still-processing states.
+ * This is PayHere's return URL; the outcome shown always comes from the API.
+ */
 export function PaymentResultPage() {
   const { paymentId = '' } = useParams()
-  const { state, retry } = usePaymentResult(paymentId)
+  const { state, retry, stillProcessing, checkAgain } = usePaymentResult(paymentId)
 
   if (state.status === 'loading') {
     return (
@@ -54,7 +57,7 @@ export function PaymentResultPage() {
   }
 
   const result = state.data
-  if (result.status === 'pending') return <PaymentPendingCard result={result} />
+  if (result.status === 'pending') return <PaymentPendingCard result={result} stillProcessing={stillProcessing} onCheckAgain={checkAgain} />
   if (result.status === 'failed') return <PaymentFailedCard result={result} />
   return <PaymentSuccessCard result={result} />
 }

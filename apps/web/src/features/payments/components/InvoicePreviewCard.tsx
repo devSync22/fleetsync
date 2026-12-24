@@ -24,18 +24,29 @@ const printCss = `
 }`
 
 type InvoicePreviewCardProps = {
-  /** null while loading. */
+  /** null while loading or when nothing is selected. */
   invoice: InvoicePreview | null
-  loading: boolean
-  error: ApiError | null
-  onRetry: () => void
-  onDownload: () => void
-  downloading: boolean
-  downloadError: ApiError | null
+  loading?: boolean
+  error?: ApiError | null
+  onRetry?: () => void
+  onDownload?: () => void
+  downloading?: boolean
+  downloadError?: ApiError | null
+  /** True while the API has no invoices yet (slice "Invoices", payments-module-plan.md §11): says so instead of "select one". */
+  unavailable?: boolean
 }
 
 /** "Invoice preview": the selected payment's tax invoice and "Download invoice (PDF)". */
-export function InvoicePreviewCard({ invoice, loading, error, onRetry, onDownload, downloading, downloadError }: InvoicePreviewCardProps) {
+export function InvoicePreviewCard({
+  invoice,
+  loading = false,
+  error = null,
+  onRetry,
+  onDownload,
+  downloading = false,
+  downloadError = null,
+  unavailable = false,
+}: InvoicePreviewCardProps) {
   return (
     <section id="invoice-print" className="flex flex-col overflow-hidden rounded-xl border bg-card" aria-busy={loading || undefined}>
       <style>{printCss}</style>
@@ -72,7 +83,16 @@ export function InvoicePreviewCard({ invoice, loading, error, onRetry, onDownloa
         </div>
       )}
 
-      {!loading && !error && !invoice && (
+      {!loading && !error && !invoice && unavailable && (
+        <EmptyState
+          bare
+          icon={FileText}
+          title="Invoices aren’t available yet"
+          description="Invoices will appear here once they’re available. Your payment history and references are on the left."
+        />
+      )}
+
+      {!loading && !error && !invoice && !unavailable && (
         <EmptyState bare icon={FileText} title="No invoice selected" description="Choose a paid payment to see its invoice." />
       )}
 
