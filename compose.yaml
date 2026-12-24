@@ -50,6 +50,9 @@ services:
       Auth__Documents__StoragePath: /app/data/staff-documents
       Auth__Email__PickupDirectory: /app/data/emails
       Orders__EmailPickupDirectory: /app/data/emails
+      # Email module: saves emails as files (Pickup) until SMTP is configured (Email__Transport=smtp + Email__Smtp__*).
+      Email__PickupDirectory: /app/data/emails
+      Email__AttachmentSpoolPath: /app/data/email-spool
     ports:
       - "127.0.0.1:5215:8080"
     volumes:

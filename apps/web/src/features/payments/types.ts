@@ -17,7 +17,7 @@ export type PaymentStatus = 'success' | 'failed' | 'pending'
 
 /** The outcome of one payment attempt (the Payment result page). */
 export interface PaymentResult {
-  /** "PAY-58377" — also the route id: /customer/payments/:paymentId */
+  /** The payment number, "PAY-2026-000123" — also the route id: /customer/payments/:paymentId */
   paymentId: string
   orderId: string
   status: PaymentStatus
@@ -25,15 +25,15 @@ export interface PaymentResult {
   amount: number
   /** "4421"; null while pending. */
   cardLast4: string | null
-  /** Reference shown to the customer (and on the receipt); null for a failed attempt. */
+  /** PayHere's payment id, shown as the reference; null when PayHere sent none. */
   reference: string | null
   /** "20 Oct 2026, 12:00" — when it was paid, or attempted. */
   dateLabel: string
   /** "Declined by your bank"; null unless failed. */
   failureReason: string | null
-  /** "20 Oct, 18:00" — shown on a failed payment so the customer knows how long they can retry. */
-  validUntilLabel: string
-  /** "INV-2026-1049" for a successful payment; null otherwise. */
+  /** "20 Oct, 18:00" — shown on a failed payment so the customer knows how long they can retry; null when unknown. */
+  validUntilLabel: string | null
+  /** "INV-2026-1049" for a successful payment; null otherwise (always null until invoices are built). */
   invoiceId: string | null
 }
 
@@ -49,11 +49,11 @@ export interface PaymentHistoryRow {
   /** "11:42" */
   timeLabel: string
   orderId: string
-  /** The route, or why a failed attempt failed ("Card declined by the bank"). */
+  /** "Nugegoda → Kurunegala" (pickup and destination cities), or why a failed attempt failed. */
   routeOrReason: string
   /** LKR */
   amount: number
-  /** "PAY-58377"; null for a failed attempt. */
+  /** PayHere's payment id; null when PayHere sent none. */
   reference: string | null
   status: PaymentHistoryStatus
   /** The order's invoice; null for failed attempts. */

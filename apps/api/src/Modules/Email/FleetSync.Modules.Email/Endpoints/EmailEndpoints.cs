@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Email.Endpoints;
 
-/// <summary>REST routes under /api/emails (docs/email-management-system.md §8).</summary>
+/// <summary>REST routes under /api/emails (docs/design/email-module-plan.md §8).</summary>
 internal static class EmailEndpoints
 {
     /// <summary>Allows up to 10 MiB total attachments plus metadata/multipart framing so validator returns 400 cleanly.</summary>

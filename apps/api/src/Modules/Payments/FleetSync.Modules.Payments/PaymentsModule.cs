@@ -4,7 +4,9 @@ using FleetSync.Modules.Payments.Application;
 using FleetSync.Modules.Payments.Application.Checkout;
 using FleetSync.Modules.Payments.Application.Common;
 using FleetSync.Modules.Payments.Application.CustomerPayments;
+using FleetSync.Modules.Payments.Application.Invoices;
 using FleetSync.Modules.Payments.Application.Notify;
+using FleetSync.Modules.Payments.Contracts;
 using FleetSync.Modules.Payments.Endpoints;
 using FleetSync.Modules.Payments.Infrastructure.PayHere;
 using FleetSync.Modules.Payments.Infrastructure.Persistence;
@@ -33,6 +35,9 @@ public static class PaymentsModule
     /// <summary>Start checkout sits under the order: <c>POST /api/customer/orders/{orderNumber}/payments</c>.</summary>
     public const string CustomerOrdersRoutePrefix = "/api/customer/orders";
 
+    /// <summary>The customer's invoices: <c>GET /api/customer/invoices/{invoiceNumber}/pdf</c>.</summary>
+    public const string CustomerInvoicesRoutePrefix = "/api/customer/invoices";
+
     /// <summary>Where PayHere posts results.</summary>
     public const string NotifyRoute = "/api/payments/payhere/notify";
 
@@ -41,7 +46,7 @@ public static class PaymentsModule
 
     /// <summary>
     /// Registers the module: database, PayHere settings (checked at startup when given; when absent Payments is disabled
-    /// and a warning is logged), checkout, notify and history.
+    /// and a warning is logged), checkout, notify, history and invoices (issued on success, missing ones backfilled at startup).
     /// </summary>
     public static IServiceCollection AddPaymentsModule(
         this IServiceCollection services, IConfiguration configuration, string connectionString)
@@ -76,6 +81,15 @@ public static class PaymentsModule
         services.AddScoped<NotifyService>();
         services.AddScoped<CustomerPaymentService>();
 
+        // Invoices: issued after a successful notify, backfilled at startup, downloaded as PDF; Orders reads the numbers.
+        services.AddOptions<InvoiceOptions>().Bind(configuration.GetSection(InvoiceOptions.SectionName));
+        services.AddScoped<IInvoiceNumbers, InvoiceNumbers>();
+        services.AddScoped<InvoiceIssuer>();
+        services.AddScoped<IPaymentEventHandler<PaymentSucceeded>, InvoiceOnPaymentSucceeded>();
+        services.AddScoped<CustomerInvoiceService>();
+        services.AddScoped<IInvoiceLookup, InvoiceLookup>();
+        services.AddHostedService<InvoiceBackfill>();
+
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -96,8 +110,8 @@ public static class PaymentsModule
     }
 
     /// <summary>
-    /// Maps checkout (under the customer's orders), payment status and history (<see cref="FleetSyncPolicies.RequireCustomer"/>)
-    /// and the anonymous PayHere notify.
+    /// Maps checkout (under the customer's orders), payment status and history and the invoice PDF
+    /// (<see cref="FleetSyncPolicies.RequireCustomer"/>), and the anonymous PayHere notify.
     /// </summary>
     public static IEndpointRouteBuilder MapPaymentsEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -110,6 +124,11 @@ public static class PaymentsModule
             .WithTags("Customer payments")
             .RequireAuthorization(FleetSyncPolicies.RequireCustomer)
             .MapCustomerPaymentEndpoints();
+
+        endpoints.MapGroup(CustomerInvoicesRoutePrefix)
+            .WithTags("Customer payments")
+            .RequireAuthorization(FleetSyncPolicies.RequireCustomer)
+            .MapCustomerInvoiceEndpoints();
 
         endpoints.MapPayHereNotifyEndpoint();
         return endpoints;

@@ -4,7 +4,8 @@
     FleetSync Payments module (ADR-0002): card payments through PayHere (docs/design/payments-module-plan.md).
     Schema "payments": payment attempts and every PayHere notify. Checkout, notify, payment status and history.
     Talks to Orders through Orders.Contracts (IOrdersForPayments) and to Auth through Auth.Contracts (ICustomerDirectory).
-    Other modules use the Contracts project. Refunds and invoices come later (plan §11).
+    Issues an invoice (PDF with QuestPDF) for every paid order. Other modules use the Contracts project.
+    Refunds come later (plan §11).
   -->
 
   <PropertyGroup>
@@ -25,6 +26,13 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.13" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.13" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <!-- Invoice PDFs; same package and version as the Reports module. -->
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The FleetSync logo, copied unchanged from apps/web/src/assets/logo-icon.svg, for the invoice header. -->
+    <EmbeddedResource Include="Infrastructure\Invoices\Assets\logo-icon.svg" LogicalName="FleetSync.Modules.Payments.Invoices.logo-icon.svg" />
   </ItemGroup>
 
   <ItemGroup>

@@ -446,6 +446,7 @@ public sealed class CustomerDashboardApiTests(AuthApiFactory factory)
         var service = new CustomerDashboardService(
             scope.ServiceProvider.GetRequiredService<OrdersDbContext>(),
             scope.ServiceProvider.GetRequiredService<ITripsForCustomers>(),
+            scope.ServiceProvider.GetRequiredService<Modules.Payments.Contracts.IInvoiceLookup>(),
             new FixedClock(now));
         var context = new CustomerContext(
             customer.UserId,

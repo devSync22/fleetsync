@@ -2,7 +2,7 @@ namespace FleetSync.Modules.Email.Domain;
 
 /// <summary>
 /// Metadata and spool reference for a file attached to an <see cref="EmailLog"/>
-/// (<c>email."EmailAttachments"</c>, docs/email-management-system.md §5.1).
+/// (<c>email."EmailAttachments"</c>, docs/design/email-module-plan.md §5.1).
 /// Binary payloads live in the attachment spool or Documents module, never in PostgreSQL.
 /// </summary>
 internal sealed class EmailAttachment

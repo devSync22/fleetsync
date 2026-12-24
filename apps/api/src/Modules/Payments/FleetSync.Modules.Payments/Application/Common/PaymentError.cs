@@ -37,6 +37,13 @@ internal static class PaymentErrors
         "Payment not found",
         $"Payment {paymentNumber} was not found.");
 
+    /// <summary>Unknown invoice number, or another company's invoice.</summary>
+    public static PaymentError InvoiceNotFound(string invoiceNumber) => new(
+        "payments.invoice_not_found",
+        StatusCodes.Status404NotFound,
+        "Invoice not found",
+        $"Invoice {invoiceNumber} was not found.");
+
     public static PaymentError AlreadyPaid(string orderNumber) => new(
         "payments.already_paid",
         StatusCodes.Status409Conflict,

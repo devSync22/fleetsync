@@ -2,6 +2,7 @@ using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Application.CustomerQuotations;
 using FleetSync.Modules.Orders.Domain;
 using FleetSync.Modules.Orders.Infrastructure.Persistence;
+using FleetSync.Modules.Payments.Contracts;
 using FleetSync.Modules.Trips.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,9 +11,11 @@ namespace FleetSync.Modules.Orders.Application.CustomerDashboard;
 /// <summary>
 /// The customer's Dashboard (customer slice 3): KPI counts, the soonest awaiting quotation, the newest orders, the trip
 /// on the road and the newest payments, all for the caller's company. Read-only: no tracking, nothing is saved.
-/// The trip card's vehicle, driver and planned window come from the Trips module through <see cref="ITripsForCustomers"/>.
+/// The trip card's vehicle, driver and planned window come from the Trips module through <see cref="ITripsForCustomers"/>,
+/// the recent payments' invoice numbers from the Payments module through <see cref="IInvoiceLookup"/>.
 /// </summary>
-internal sealed class CustomerDashboardService(OrdersDbContext db, ITripsForCustomers trips, TimeProvider clock)
+internal sealed class CustomerDashboardService(
+    OrdersDbContext db, ITripsForCustomers trips, IInvoiceLookup invoices, TimeProvider clock)
 {
     public async Task<CustomerDashboardResponse> GetAsync(CustomerContext customer, CancellationToken cancellationToken)
     {
@@ -76,7 +79,7 @@ internal sealed class CustomerDashboardService(OrdersDbContext db, ITripsForCust
             .ToListAsync(cancellationToken);
 
         var activeTrip = await FindActiveTripAsync(mine, cancellationToken);
-        var recentPayments = await RecentPaymentsAsync(mine, cancellationToken);
+        var recentPayments = await RecentPaymentsAsync(mine, customer.CompanyId, cancellationToken);
 
         var kpis = CustomerDashboardRules.Kpis(
             byStatus,
@@ -133,11 +136,11 @@ internal sealed class CustomerDashboardService(OrdersDbContext db, ITripsForCust
     }
 
     /// <summary>
-    /// The newest payments, from the orders' payment-received history entries (no Payments module yet). Only orders
-    /// still paid count, so a refunded payment drops off the card.
+    /// The newest payments, from the orders' payment-received history entries. Only orders still paid count, so a
+    /// refunded payment drops off the card. The invoice number comes from the Payments module.
     /// </summary>
     private async Task<IReadOnlyList<DashboardPaymentResponse>> RecentPaymentsAsync(
-        IQueryable<TransportOrder> mine, CancellationToken cancellationToken)
+        IQueryable<TransportOrder> mine, Guid companyId, CancellationToken cancellationToken)
     {
         var payments = await (
                 from e in db.OrderEvents.AsNoTracking()
@@ -146,10 +149,21 @@ internal sealed class CustomerDashboardService(OrdersDbContext db, ITripsForCust
                     && e.Amount != null
                     && o.PaymentStatus == OrderPaymentStatus.Paid
                 orderby e.OccurredAt descending, e.Id descending
-                select new DashboardPaymentResponse(o.OrderNumber, e.OccurredAt, e.Amount!.Value, null))
+                select new { OrderId = o.Id, o.OrderNumber, e.OccurredAt, Amount = e.Amount!.Value })
             .Take(CustomerDashboardRules.RecentPaymentCount)
             .ToListAsync(cancellationToken);
 
-        return payments;
+        if (payments.Count == 0)
+        {
+            return [];
+        }
+
+        var invoiceNumbers = await invoices.FindNumbersByOrderAsync(
+            companyId, payments.Select(p => p.OrderId).Distinct().ToList(), cancellationToken);
+
+        return payments
+            .Select(p => new DashboardPaymentResponse(
+                p.OrderNumber, p.OccurredAt, p.Amount, invoiceNumbers.GetValueOrDefault(p.OrderId)))
+            .ToList();
     }
 }

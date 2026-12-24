@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Fast, database-free tests for the Payments module's rules (PayHere hash and signature first). -->
+  <!-- Fast, database-free tests for the Payments module's rules (PayHere hash and signature, notify, invoices and the invoice PDF). -->
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -14,6 +14,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <!-- Reads the text back out of the invoice PDF (QuestPDF compresses it), tests only. Apache-2.0, github.com/UglyToad/PdfPig. -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 
   <ItemGroup>

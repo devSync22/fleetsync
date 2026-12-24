@@ -74,6 +74,49 @@ internal sealed class OrdersForPayments(OrdersDbContext db) : IOrdersForPayments
         return OrderPaymentResult.Success();
     }
 
+    public async Task<OrderInvoiceDetails?> GetInvoiceDetailsAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        // Quotation lines are owned, so they load with the quotations.
+        var order = await db.Orders.AsNoTracking()
+            .Include(o => o.Quotations)
+            .SingleOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+        return order is null ? null : ToInvoiceDetails(order);
+    }
+
+    /// <summary>The order as its invoice shows it; null without an accepted quotation (nothing was paid for).</summary>
+    internal static OrderInvoiceDetails? ToInvoiceDetails(TransportOrder order)
+    {
+        // The paid quotation is the accepted one; a later one can't exist once accepted, but take the newest to be safe.
+        var accepted = order.Quotations
+            .Where(q => q.Status == QuotationStatus.Accepted)
+            .MaxBy(q => q.SentAt);
+        if (accepted is null)
+        {
+            return null;
+        }
+
+        return new OrderInvoiceDetails(
+            order.Id,
+            order.OrderNumber,
+            order.Customer.CompanyName,
+            order.Customer.ContactName,
+            order.Customer.ContactEmail,
+            order.Pickup.Address,
+            order.Pickup.City,
+            order.Destination.Address,
+            order.Destination.City,
+            order.PickupAt,
+            order.Cargo.Name ?? order.Cargo.Description,
+            order.Cargo.WeightKg,
+            accepted.QuotationNumber,
+            accepted.Total,
+            accepted.Lines
+                .OrderBy(l => l.SortOrder)
+                .Select(l => new OrderInvoiceLine(l.Label, l.Detail, l.Amount))
+                .ToList());
+    }
+
     internal static PayableOrder ToPayable(TransportOrder order)
     {
         // Only an accepted quotation is ever paid; the order's current one may also be sent, declined or expired.

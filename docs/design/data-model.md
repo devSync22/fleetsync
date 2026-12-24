@@ -331,7 +331,7 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 | TRIP_PICKUP_PHOTO | **photo_id** PK, trip_id FK (1–0..3), position (upload order, unique per trip), storage_key, file_name, content_type, size_bytes, uploaded_at | **Not in the EER drawing yet** (DI-43). Table `trips.TripPickupPhotos`: loading photos from the pickup step, references to files in the evidence store until Documents owns them as DOCUMENT rows (DI-19, DI-44) |
 | PAYMENT | **payment_id** PK, amount, currency, payment_method, gateway_reference, payment_status, paid_at | PayHere. DI-22, DI-27 |
 | REFUND | **refund_id** PK, amount, currency, refund_status, gateway_refund_reference, initiated_at, completed_at, failure_reason | Automatic full refund on cancellation |
-| INVOICE | **invoice_id** PK, invoice_number, total_amount, issued_at, file_reference | One per order |
+| INVOICE | **invoice_id** PK, invoice_number, total_amount, issued_at, file_reference | One per order. Tables `payments.Invoices` + `payments.InvoiceLines` (KAN-269, payments-module-plan.md "As built (invoices)"): also payment_id (unique: the succeeded PAYMENT it is for), order_id (unique), customer_company_id, currency, a copy of billed-to, trip and card details and one line per quotation line; **no file_reference**: the PDF is generated on each download. Number `INV-{year}-{000001}`, issued_at = the payment's time |
 | ORDER_EVENT | **event_id** PK, order_id FK, event_type, occurred_at, actor_user_id, detail, amount | **Not in the EER drawing yet** (DI-30, decided): the order history timeline. One TRANSPORT_ORDER has 0..N events |
 
 ### Fleet and maintenance

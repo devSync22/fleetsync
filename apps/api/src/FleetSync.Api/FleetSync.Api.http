@@ -307,3 +307,10 @@ POST {{host}}/api/payments/payhere/notify
 Content-Type: application/x-www-form-urlencoded
 
 merchant_id=<merchant id>&order_id={{paymentNumber}}&payment_id=320025071278&payhere_amount=27660.00&payhere_currency=LKR&status_code=2&md5sig=<computed md5sig>&method=VISA&status_message=Successfully+completed+the+payment.&card_no=************1292
+
+### Invoice PDF (issued after a successful notify; payment status and history show its invoiceNumber)
+# Company details printed in the header come from Payments:Invoice:CompanyName / CompanyAddress / CompanyPhone /
+# CompanyEmail (empty ones are left out). 404 payments.invoice_not_found for another company's invoice.
+@invoiceNumber = INV-2026-000001
+GET {{host}}/api/customer/invoices/{{invoiceNumber}}/pdf
+Authorization: Bearer {{customer.response.body.accessToken}}

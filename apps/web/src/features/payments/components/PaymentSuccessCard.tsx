@@ -6,9 +6,6 @@ import { formatLKR } from '@/lib/utils'
 import type { PaymentResult } from '../types'
 import { ResultCard } from './ResultCard'
 
-// TODO: read the account's receipt email from AuthContext once sign-in exists
-const RECEIPT_EMAIL = 'orders@lankatiles.lk'
-
 /** "Customer — Payment / Success" (161:6347). */
 export function PaymentSuccessCard({ result }: { result: PaymentResult }) {
   return (
@@ -22,7 +19,7 @@ export function PaymentSuccessCard({ result }: { result: PaymentResult }) {
         <KeyValueRow label="Amount" mono>
           {formatLKR(result.amount)}
         </KeyValueRow>
-        <KeyValueRow label="Paid with">Card ending {result.cardLast4}</KeyValueRow>
+        {result.cardLast4 && <KeyValueRow label="Paid with">Card ending {result.cardLast4}</KeyValueRow>}
         <KeyValueRow label="Reference" mono>
           {result.reference}
         </KeyValueRow>
@@ -38,7 +35,6 @@ export function PaymentSuccessCard({ result }: { result: PaymentResult }) {
           <Link to={`/customer/orders/${result.orderId}`}>View order</Link>
         </Button>
       </div>
-      <p className="text-center text-xs text-muted-foreground">A receipt has also been sent to {RECEIPT_EMAIL}.</p>
     </ResultCard>
   )
 }

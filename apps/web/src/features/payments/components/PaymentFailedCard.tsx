@@ -7,11 +7,8 @@ import type { PaymentResult } from '../types'
 import { ResultCard } from './ResultCard'
 
 function failureMessage(result: PaymentResult) {
-  const cause =
-    result.failureReason === 'Declined by your bank'
-      ? 'Your bank declined the payment, so no money was taken. Check your card details or try another card.'
-      : 'The payment didn’t go through, so no money was taken. You can try again.'
-  return `${cause} Your quotation is still valid until ${result.validUntilLabel}.`
+  const cause = 'The payment didn’t go through, so no money was taken. Check your card details or try another card.'
+  return result.validUntilLabel ? `${cause} Your quotation is still valid until ${result.validUntilLabel}.` : cause
 }
 
 /** "Customer — Payment / Failed" (161:6668). */

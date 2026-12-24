@@ -13,7 +13,7 @@ import { usePayment } from '../hooks/usePayment'
 /** "Customer — Payment" (161:5978), without the card fields: cards are entered in PayHere's window only. */
 export function PaymentPage() {
   const { orderId = '' } = useParams()
-  const { state, retry, payNow, paying, payError } = usePayment(orderId)
+  const { state, retry, payNow, paying, payError, dismissed } = usePayment(orderId)
   const quotationPath = `/customer/quotations/${orderId}`
   const crumbs = <Breadcrumbs items={[{ label: `Quotation ${orderId}`, to: quotationPath }, { label: 'Payment' }]} />
 
@@ -74,7 +74,7 @@ export function PaymentPage() {
       <PageHeader title={`Pay for ${summary.orderId}`} description="You accepted the fare quotation. Pay online to confirm the order." />
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <CardPaymentCard />
-        <PaymentSummaryCard summary={summary} paying={paying} error={payError} onPay={() => void payNow()} />
+        <PaymentSummaryCard summary={summary} paying={paying} error={payError} dismissed={dismissed} onPay={() => void payNow()} />
       </div>
     </div>
   )

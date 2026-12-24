@@ -55,7 +55,10 @@ internal sealed record DashboardTripResponse(
     DateTimeOffset? PlannedStart,
     DateTimeOffset? PlannedEnd);
 
-/// <summary>One row of Recent payments. <see cref="InvoiceId"/> is null until the Payments module issues invoices.</summary>
+/// <summary>
+/// One row of Recent payments. <see cref="InvoiceId"/> is the order's invoice number ("INV-2026-000001") from the
+/// Payments module, null while it has none.
+/// </summary>
 internal sealed record DashboardPaymentResponse(string OrderNumber, DateTimeOffset PaidAt, decimal Amount, string? InvoiceId);
 
 /// <summary><c>GET /api/customer/dashboard</c>: everything the customer dashboard shows, from one call.</summary>
