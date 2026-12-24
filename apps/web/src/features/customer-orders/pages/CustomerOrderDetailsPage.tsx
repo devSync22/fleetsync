@@ -1,5 +1,5 @@
 import { SearchX } from 'lucide-react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { Breadcrumbs } from '@/components/shared/Breadcrumbs'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -15,6 +15,7 @@ import { QuotationReadyCard } from '../components/QuotationReadyCard'
 import { RouteCargoCard } from '../components/RouteCargoCard'
 import { TripStatusCard } from '../components/TripStatusCard'
 import { useOrderDetail } from '../hooks/useOrderDetail'
+import type { OrderNotice } from '../hooks/useQuotation'
 import { customerStatusBadge } from '../myOrdersTabs'
 import type { CustomerOrderDetail } from '../types'
 
@@ -49,6 +50,8 @@ function HeaderActions({ order }: { order: CustomerOrderDetail }) {
 export function CustomerOrderDetailsPage() {
   const { orderId = '' } = useParams()
   const { state, retry } = useOrderDetail(orderId)
+  // A one-off message from the page that sent the customer here (e.g. "Quotation accepted…").
+  const notice = (useLocation().state as OrderNotice | null)?.notice
 
   if (state.status === 'loading') return <OrderDetailsSkeleton />
 
@@ -102,6 +105,8 @@ export function CustomerOrderDetailsPage() {
         description={`Placed ${order.placedLabel} · ${order.route} · ${order.cargoSummary}`}
         actions={<HeaderActions order={order} />}
       />
+
+      {notice && <Banner tone="success" title={notice.title} message={notice.message} />}
 
       <OrderProgressStepper steps={order.progress} />
 
