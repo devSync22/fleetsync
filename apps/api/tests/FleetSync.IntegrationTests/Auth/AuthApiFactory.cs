@@ -60,6 +60,9 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Payments:PayHere:MerchantId", Payments.PaymentTestHelpers.MerchantId);
         builder.UseSetting("Payments:PayHere:MerchantSecret", Payments.PaymentTestHelpers.MerchantSecret);
         builder.UseSetting("Payments:NotifyPermitLimit", "100000");
+        // The invoice tests run the backfill themselves (InvoiceIssuer.IssueMissingAsync), not at startup during migration.
+        builder.UseSetting("Payments:Invoice:BackfillOnStartup", "false");
+        builder.UseSetting("Payments:Invoice:CompanyName", "FleetSync Test Logistics");
 
         builder.ConfigureTestServices(services =>
         {

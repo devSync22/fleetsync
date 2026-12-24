@@ -2,7 +2,8 @@
 
   <!--
     Public contract of the Payments module (ADR-0002, docs/design/payments-module-plan.md §6.2). Other modules reference
-    only this project: the events Payments publishes (PaymentSucceeded, PaymentFailed) arrive with checkout and notify.
+    only this project: the events Payments publishes (PaymentSucceeded, PaymentFailed) and IInvoiceLookup, which Orders
+    uses for the invoice numbers on the customer dashboard.
     No dependencies, so any module can use it.
   -->
 

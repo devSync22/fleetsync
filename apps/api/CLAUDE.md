@@ -121,8 +121,8 @@ not valid. Customers are read
 through `ICustomerDirectory` (the account with its company, active or not); the Orders customer endpoints
 (`/api/customer/orders`) use it to scope every query to the caller's company. The customer Dashboard
 (`GET /api/customer/dashboard`, `CustomerDashboardService`, customer slice 3) is in the Orders module too: read-only
-counts and lists for the caller's company, with recent payments taken from the orders' `PaymentReceived` history
-until a Payments module exists.
+counts and lists for the caller's company, with recent payments taken from the orders' `PaymentReceived` history and
+their invoice numbers from the Payments module (`IInvoiceLookup`).
 
 `Orders` (`Modules/Orders/FleetSync.Modules.Orders`, schema `orders`, routes under `/api/orders`) is being built from
 `docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer side by Dissanayake.
@@ -189,7 +189,14 @@ checkout: 201 with the signed payload for the JS SDK, 200 when an open attempt i
 recorded in `payments.PaymentNotifications` and logged. The order is updated through `IOrdersForPayments`
 (Orders.Contracts) inside `PaymentTransactions` (same pattern as `TripTransactions`); after commit Payments publishes
 `PaymentSucceeded` / `PaymentFailed` (`IPaymentEventHandler<T>`, Payments.Contracts). A success that can't be recorded on
-the order keeps `OrderRecorded = false` and logs a warning for a manual refund. Refunds and invoices are not built yet.
+the order keeps `OrderRecorded = false` and logs a warning for a manual refund. Invoices (see the plan's "As built
+(invoices)"): one per paid order in `payments.Invoices` / `InvoiceLines`, numbered `INV-{year}-{000001}` from
+`payments.invoice_number_seq` and dated at the payment, issued by `InvoiceIssuer` from the `PaymentSucceeded` handler
+and backfilled at startup (`InvoiceBackfill`, repeatable); idempotent through unique indexes on `PaymentId` and
+`OrderId`. The order's details are copied on issue via `IOrdersForPayments.GetInvoiceDetailsAsync`.
+`GET /api/customer/invoices/{invoiceNumber}/pdf` returns the PDF (QuestPDF, logo embedded from the web's
+`logo-icon.svg`, company details from `Payments:Invoice:*`); other modules read invoice numbers through `IInvoiceLookup`
+(Payments.Contracts; Orders uses it for the dashboard's recent payments). Refunds are not built yet.
 The merchant secret lives only in user secrets / the VM `.env` (`Payments__PayHere__*`), never in git, the web app or
 logs. Without the merchant id and secret the API still starts (Production too) with Payments disabled: checkout
 answers 503 `payments.gateway_unavailable` and one warning is logged at startup. Settings that are given are validated

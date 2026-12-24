@@ -30,6 +30,13 @@ public interface IOrdersForPayments
     Task<OrderPaymentResult> RecordPaymentAsync(
         Guid orderId, bool succeeded, string? payHerePaymentId, DateTimeOffset at,
         DbTransaction transaction, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// What an invoice shows about a paid order (payments-module-plan.md, "As built (invoices)"): the customer, the trip
+    /// and the accepted quotation with its lines. Null when the order doesn't exist or has no accepted quotation.
+    /// Payments copies these values onto the invoice when it is issued, so the invoice stays as issued.
+    /// </summary>
+    Task<OrderInvoiceDetails?> GetInvoiceDetailsAsync(Guid orderId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -61,3 +68,27 @@ public sealed record OrderPaymentResult(bool Succeeded, string? ErrorCode)
 
     public static OrderPaymentResult Failed(string errorCode) => new(false, errorCode);
 }
+
+/// <summary>
+/// A paid order as its invoice shows it. <see cref="CargoType"/> is what is carried ("Ceramic tiles"); the lines are the
+/// accepted quotation's, in their order, and add up to <see cref="QuotationTotal"/>.
+/// </summary>
+public sealed record OrderInvoiceDetails(
+    Guid OrderId,
+    string OrderNumber,
+    string CustomerCompanyName,
+    string ContactName,
+    string ContactEmail,
+    string PickupAddress,
+    string PickupCity,
+    string DestinationAddress,
+    string DestinationCity,
+    DateTimeOffset PickupAt,
+    string CargoType,
+    decimal CargoWeightKg,
+    string QuotationNumber,
+    decimal QuotationTotal,
+    IReadOnlyList<OrderInvoiceLine> Lines);
+
+/// <summary>One accepted-quotation line: "Base fare" · "Colombo → Kandy, 115 km" · 18,500.00.</summary>
+public sealed record OrderInvoiceLine(string Label, string? Detail, decimal Amount);

@@ -38,6 +38,8 @@
     <ProjectReference Include="..\..\Auth\FleetSync.Modules.Auth.Contracts\FleetSync.Modules.Auth.Contracts.csproj" />
     <!-- ITripsForCustomers: the order's trip on the customer's Order details (Trips.Contracts references nothing back). -->
     <ProjectReference Include="..\..\Trips\FleetSync.Modules.Trips.Contracts\FleetSync.Modules.Trips.Contracts.csproj" />
+    <!-- IInvoiceLookup: invoice numbers on the customer dashboard's recent payments (Payments.Contracts references nothing). -->
+    <ProjectReference Include="..\..\Payments\FleetSync.Modules.Payments.Contracts\FleetSync.Modules.Payments.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

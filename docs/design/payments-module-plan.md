@@ -20,7 +20,7 @@ boundaries.
 Modules/Payments/
 ├── FleetSync.Modules.Payments.Contracts/   public: events other modules handle (PaymentSucceeded…), later IPaymentsForX
 └── FleetSync.Modules.Payments/
-    ├── Domain/                 Payment, PaymentNotification, PaymentStatus (later Refund, Invoice)
+    ├── Domain/                 Payment, PaymentNotification, PaymentStatus, Invoice (later Refund)
     ├── Application/
     │   ├── Checkout/           start checkout, PayHere payload and hash
     │   ├── Notify/             verify md5sig, apply the result, idempotency
@@ -174,8 +174,8 @@ refunded`. An `expired` attempt can still become `succeeded` if PayHere reports 
 - **Refund** (EER REFUND, DI-06): Id, PaymentId, Amount, Currency, Status (`requested`, `succeeded`, `failed`), Reason,
   TripNumber (what triggered it), PayHereRefundId (the Refund API's `data`), RequestedAt, CompletedAt, FailureReason.
   One refund per payment (EER 30: 0..1), full amount.
-- **Invoice** (EER INVOICE, one per order): Id, InvoiceNumber, OrderId, PaymentId, BilledTo (company snapshot), Lines
-  (as on the quotation), Total, IssuedAt, FileReference (stored PDF). Format and numbering are open (Q8, §13).
+- **Invoice**: built, see "As built (invoices)" (`payments.Invoices` and `payments.InvoiceLines`; the PDF is generated
+  on request, not stored).
 
 ## 4. API
 
@@ -276,7 +276,8 @@ Not in OpenAPI's customer section; documented here and in the Postman collection
 ```
 
 `reference` is PayHere's `payment_id` (null until the notify); `failureReason` is PayHere's `status_message` for a
-failed attempt, or "You cancelled the payment." for a cancelled one; `invoiceNumber` stays null until invoices exist.
+failed attempt, or "You cancelled the payment." for a cancelled one; `invoiceNumber` is the payment's invoice
+("INV-2026-000001") once issued, null otherwise (see "As built (invoices)").
 The web maps `succeeded → success`, `failed | cancelled → failed`, `pending | expired → pending`.
 
 ### 4.4 Payment history — `GET /api/customer/payments?status=&period=&page=&pageSize=`
@@ -315,7 +316,7 @@ Lists succeeded, failed and (later) refunded attempts, newest first; pending, ca
 ```
 
 KPIs are over all of the company's payments whatever the filters (as the web's `PaymentKpis`), month and year in Sri
-Lankan time. The web's `defaultInvoiceId` and the invoice preview wait for invoices (§11).
+Lankan time. Each row's `invoiceNumber` is filled once the payment's invoice is issued (see "As built (invoices)").
 
 ### 4.5 Policies
 
@@ -410,8 +411,9 @@ when both succeed. Two consequences, both already true for Trips:
 | `PaymentFailed` | same, plus Reason | Notifications (later) |
 | `RefundCompleted` (later) | PaymentNumber, OrderNumber, Amount, OccurredAt | Notifications, Orders (→ `refunded`) |
 
-Later read contracts, only when a screen needs them: `IPaymentsForDashboard` (invoice numbers for the customer
-dashboard's recent payments) and `IPaymentsForReports` (Reports' orders-payments report reads Orders today).
+Read contracts: `IInvoiceLookup` (built with invoices: invoice numbers by order id for one company, used by the
+customer dashboard's recent payments; Orders references `Payments.Contracts`, which references nothing). Later, only
+when a screen needs it: `IPaymentsForReports` (Reports' orders-payments report reads Orders today).
 
 ## 7. Security
 
@@ -457,6 +459,8 @@ different amount being reused.
   24 hours), and checkout must come from that domain ([Checkout API][checkout], Prerequisites). Each environment's web
   domain needs its own secret (open question 2).
 - The refund API (later) uses a separate App ID / App Secret, with the same handling.
+- `Payments:Invoice` options (not secret): `CompanyName`, `CompanyAddress`, `CompanyPhone`, `CompanyEmail` for the
+  invoice header (an empty one is left out of the PDF; nothing is hard-coded) and `BackfillOnStartup` (default true).
 
 ### 7.4 What is logged
 
@@ -589,7 +593,53 @@ success, failure and retry, duplicate and ignored, wrong signature, wrong amount
 order that can no longer be paid → `OrderRecorded = false`, missing field and non-form 400; status and history
 scoping; history filters and KPIs). The test factory configures a fake merchant id and secret.
 
-**Not built yet:** refunds, invoices (`InvoiceNumber` is always null), the web pages (slice 3), event handlers.
+**Not built yet (at slice 1):** refunds, invoices (built later, see "As built (invoices)"), the web pages (slice 3),
+event handlers.
+
+## As built (invoices, KAN-269)
+
+Closes Q8 (open question 3) with the team's decisions:
+
+| Decision | As built |
+|---|---|
+| Title | "Invoice", not "Tax invoice": no VAT, no TIN, no tax lines |
+| How many | One invoice per paid order, for the succeeded payment the order recorded. Unique indexes on `PaymentId` and `OrderId` make a second one impossible |
+| When | Issued after a successful notify (`InvoiceOnPaymentSucceeded`, an `IPaymentEventHandler<PaymentSucceeded>`, only when `OrderRecorded`). No invoice for a failed or cancelled attempt, or for a success the order couldn't take (refund case) |
+| Number | `INV-{year}-{6+ digits}` (`INV-2026-000001`) from its own sequence `payments.invoice_number_seq`, not the order or payment number. The year is the Sri Lankan year of the payment. A number taken by a lost race is skipped, so gaps are possible |
+| Date | The invoice's issued date is the payment's `CompletedAt` (also for backfilled invoices) |
+| Content | Copied onto the invoice when issued (so it stays as issued): billed to (company, contact name, email), trip (route, addresses, pickup date and time, cargo and weight, quotation number), one charge per accepted-quotation line (label, detail, amount), total paid, card brand and last 4, our payment number as the reference. Read once from Orders through `IOrdersForPayments.GetInvoiceDetailsAsync`. If the lines don't add up to the amount paid, no invoice is issued and a warning is logged |
+| PDF | QuestPDF (Community licence, as Reports), A4, generated on each download (not stored): navy band with a green line, the FleetSync logo (`apps/web/src/assets/logo-icon.svg`, embedded unchanged) with "Fleet" navy and "Sync" green, the company details from `Payments:Invoice:*` (an empty one is left out), "Invoice" with a green "Paid" badge, a grey box with invoice no., issued date and order number, Billed to and Trip columns, a table with a navy header (Description, Detail, Amount (LKR)), "Total paid" under a green line, a bordered payment box (Method "Card · PayHere", Card "VISA ending 1292", Paid on, Reference) and a grey footer ("Thank you for choosing FleetSync…", "Page 1 of 1"). Sri Lankan dates and times; amounts with two decimals and thousands separators |
+| Download | `GET /api/customer/invoices/{invoiceNumber}/pdf` (`RequireCustomer`, the caller's company only; another company's or an unknown invoice is 404 `payments.invoice_not_found`), `application/pdf`, file name `Invoice_INV-2026-000001.pdf`. Any colleague in the paying company may download it |
+| Invoice number elsewhere | `invoiceNumber` on payment status and history; the customer dashboard's recent payments (`invoiceId`) through `IInvoiceLookup` |
+
+**Tables** (migration `AddInvoices`): `payments.Invoices` (InvoiceNumber unique, PaymentId unique, OrderId unique,
+PaymentNumber, OrderNumber, CustomerCompanyId, IssuedAt, Total, Currency, the copied billed-to, trip and card fields,
+CreatedAt; index on CustomerCompanyId + IssuedAt) and `payments.InvoiceLines` (key InvoiceId + SortOrder, Label, Detail,
+Amount; cascade with its invoice). Applied locally as the API's own user `fleetsync`, so it owns the new tables and the
+sequence (no ownership fix needed, unlike slice 1).
+
+**Idempotency**: `InvoiceIssuer.IssueAsync(paymentId)` returns the existing invoice when there is one; two issuers racing
+both try to insert, the unique index lets one win, and the other catches the unique violation (23505) and returns the
+winner's invoice.
+
+**Backfill**: `InvoiceBackfill` (a background service) runs `InvoiceIssuer.IssueMissingAsync` once at each startup:
+every succeeded payment with `OrderRecorded` and no invoice gets one, oldest first, through the same issuer. It skips
+payments that already have one, so running it again is safe; it never delays or stops startup (a failure is logged and
+retried at the next start). Off with `Payments:Invoice:BackfillOnStartup = false` (the integration tests call it
+directly). It also covers an invoice whose handler failed after a notify. On the local database it issued
+`INV-2026-000001` (ORD-1103) and `INV-2026-000002` (ORD-1105).
+
+**Tests**: unit (`InvoiceRulesTests`: numbering and the Sri Lankan year boundary, the issue decision including
+already-issued, not paid and refund case, the line mapping and the copied fields; `InvoicePdfTests`: the PDF renders on
+one page and its text, read back with PdfPig, contains the invoice number, lines, total, card, dates and company
+details, empty company details left out, amount and date formatting). Integration
+(`FleetSync.IntegrationTests/Payments/InvoicesApiTests`): a successful notify issues one invoice shown on status and
+history, a repeated notify and the backfill never issue a second, the backfill issues a missing one dated at the
+payment, a failed payment gets none, the dashboard shows the number, the paying company (and a colleague) downloads
+the PDF, another company's invoice and an unknown one are 404, a coordinator gets 403 and an anonymous caller 401.
+
+**Not built**: a JSON invoice endpoint (`GET /api/customer/invoices/{invoiceNumber}`; the web preview can use the PDF or
+ask for it later), storing the PDFs, a "Refunded" badge (comes with refunds), the web download (separate PR).
 
 ## 11. Later (plans only)
 
@@ -609,12 +659,8 @@ scoping; history filters and KPIs). The test factory configures a fake merchant 
 
 ### Invoice PDF (Q8)
 
-One invoice per paid order (EER INVOICE), issued on `PaymentSucceeded`; the PDF is generated with QuestPDF (already
-used by Reports) and stored through Documents when it has a contract (until then like Reports' stored exports).
-Content follows the web's `InvoicePreview`: invoice number, issue date, billed to (company), order number, trip date,
-the quotation lines and total, card last 4, PayHere reference, and a status badge (a refunded order keeps its invoice).
-Endpoints `GET /api/customer/invoices/{invoiceNumber}` and `…/pdf`. **Format and numbering are open** (open question
-3): the web mocks use `INV-2026-1049` (year + order number), which breaks if an order is invoiced twice.
+Built: see "As built (invoices)". Still later: a refunded order keeps its invoice and should show a "Refunded" badge
+(with refunds); storing PDFs through Documents if the team wants them kept rather than generated on request.
 
 ## 12. Delivery slices (one PR each)
 
@@ -624,7 +670,7 @@ Endpoints `GET /api/customer/invoices/{invoiceNumber}` and `…/pdf`. **Format a
 3. **Web**: Pay page calls checkout and the JS SDK, result page polls, history page; Accept goes back to the payment
    page (the `TODO(Payments)` from KAN-278).
 4. **Refunds** (after the team confirms the Refund API key and IP whitelisting).
-5. **Invoices** (after Q8 is answered).
+5. **Invoices**: done (KAN-269, "As built (invoices)"); the web download follows in its own PR.
 
 ## 13. Open questions for the team
 
@@ -632,7 +678,7 @@ Endpoints `GET /api/customer/invoices/{invoiceNumber}` and `…/pdf`. **Format a
 |---|---|---|
 | 1 | Who owns the PayHere **sandbox** account (and later the live one), and who holds the merchant secret? | Dissanayake creates the sandbox account and shares the secret only through user secrets / the VM `.env`; live account by the supervisor's decision |
 | 2 | The **notify URL** and web domain on Azure: which public HTTPS host, and which domains get a merchant secret? | Notify on the API VM's HTTPS host (`/api/payments/payhere/notify`); one merchant secret per web domain (local, demo, production) |
-| 3 | **Invoice format and numbering** (Q8; the requirements text isn't in the repo) | One invoice per paid order, `INV-2026-000123` from its own sequence, content as the web's `InvoicePreview`, PDF via QuestPDF; no tax lines until the team says the business is VAT-registered |
+| 3 | ~~**Invoice format and numbering** (Q8)~~ **Closed** (KAN-269) | Decided: title "Invoice" (no VAT or TIN), one invoice per paid order issued on success, `INV-{year}-{6 digits}` from its own sequence with the payment's Sri Lankan year, one charge per quotation line then "Total paid", PDF via QuestPDF. See "As built (invoices)" |
 | 4 | **DI-47**: is an accepted quotation payable after its `validUntil`? | No: payable until `validUntil`; after that the coordinator sends a new quotation |
 | 5 | PayHere requires billing name, email, phone, address and city: which ones? | The signed-in customer's name, email and phone; the order's pickup address and city; country "Sri Lanka" |
 | 6 | **Charge-backs** (`status_code` −3): what happens to the order and trip? | Record it on the payment and alert coordinators; no automatic order change |
