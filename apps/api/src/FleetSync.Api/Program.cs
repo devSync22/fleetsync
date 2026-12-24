@@ -11,6 +11,7 @@ using FleetSync.Modules.Chat;
 using FleetSync.Modules.Fleet;
 using FleetSync.Modules.Notifications;
 using FleetSync.Modules.Orders;
+using FleetSync.Modules.Payments;
 using FleetSync.Modules.Reports;
 using FleetSync.Modules.Trips;
 using Microsoft.AspNetCore.Authorization;
@@ -54,6 +55,7 @@ builder.Services.AddOrdersModule(builder.Configuration, connectionString);
 builder.Services.AddFleetModule(builder.Configuration, connectionString);
 builder.Services.AddTripsModule(builder.Configuration, connectionString);
 builder.Services.AddReportsModule(connectionString);
+builder.Services.AddPaymentsModule(builder.Configuration, connectionString);
 
 // Deny by default: any endpoint that doesn't declare a policy or
 // AllowAnonymous() requires a signed-in user, so a forgotten
@@ -172,6 +174,7 @@ app.MapOrdersEndpoints();
 app.MapFleetEndpoints();
 app.MapTripsEndpoints();
 app.MapReportsEndpoints();
+app.MapPaymentsEndpoints();
 
 app.Run();
 

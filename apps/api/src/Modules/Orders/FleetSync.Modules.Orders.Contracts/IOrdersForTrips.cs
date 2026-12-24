@@ -120,4 +120,7 @@ public static class OrderErrorCodes
 
     /// <summary>Someone changed the order at the same moment; roll back and try again.</summary>
     public const string ConcurrentChange = "orders.concurrent_change";
+
+    /// <summary>The order doesn't wait for a payment any more (already paid, cancelled…); see IOrdersForPayments.</summary>
+    public const string NotPayable = "orders.not_payable";
 }

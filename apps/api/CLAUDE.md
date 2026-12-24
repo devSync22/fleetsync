@@ -178,11 +178,21 @@ request from the other modules through `IOrdersForReports` (Orders.Contracts), `
 `POST /api/reports/exports` (`format` `pdf`|`excel`, 201), `GET /api/reports/exports?limit=` and
 `GET /api/reports/exports/{id}/file`. PDFs use QuestPDF (Community licence), Excel files ClosedXML.
 
-`Payments` (`Modules/Payments/FleetSync.Modules.Payments`, schema `payments`; not built yet) is designed in
-`docs/design/payments-module-plan.md` (KAN-266/267/393, Dissanayake; proposed): PayHere checkout started by
-`POST /api/customer/orders/{orderNumber}/payments`, results from PayHere's notify URL (`AllowAnonymous`, checked by
-`md5sig`), the order updated through `IOrdersForPayments` (Orders.Contracts) in one transaction like `TripTransactions`.
-The merchant secret lives only in user secrets / the VM `.env`, never in git, the web app or logs.
+`Payments` (`Modules/Payments/FleetSync.Modules.Payments`, schema `payments`) is built by Dissanayake from
+`docs/design/payments-module-plan.md` (KAN-266/267/269/270/393; see its "As built (slice 1)"). Customer endpoints
+(`RequireCustomer`, company from the token): `POST /api/customer/orders/{orderNumber}/payments` (start a PayHere
+checkout: 201 with the signed payload for the JS SDK, 200 when an open attempt is reused), `GET /api/customer/payments`
+(history with KPIs) and `GET /api/customer/payments/{paymentNumber}` (result page). PayHere posts results to
+`POST /api/payments/payhere/notify` (`AllowAnonymous`, form-encoded, checked by `md5sig` and the amount; rate limit
+`payments-notify`): 400 only for an unreadable form or a missing signed field, 200 for everything else, rejected calls
+recorded in `payments.PaymentNotifications` and logged. The order is updated through `IOrdersForPayments`
+(Orders.Contracts) inside `PaymentTransactions` (same pattern as `TripTransactions`); after commit Payments publishes
+`PaymentSucceeded` / `PaymentFailed` (`IPaymentEventHandler<T>`, Payments.Contracts). A success that can't be recorded on
+the order keeps `OrderRecorded = false` and logs a warning for a manual refund. Refunds and invoices are not built yet.
+The merchant secret lives only in user secrets / the VM `.env` (`Payments__PayHere__*`), never in git, the web app or
+logs. Without the merchant id and secret the API still starts (Production too) with Payments disabled: checkout
+answers 503 `payments.gateway_unavailable` and one warning is logged at startup. Settings that are given are validated
+strictly (both or neither, digits-only id, an https `NotifyUrl` in Production) and a mistake stops the API.
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
@@ -263,6 +273,7 @@ dotnet test apps/api/tests/FleetSync.Modules.Auth.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Payments.UnitTests
 dotnet test apps/api/tests/FleetSync.IntegrationTests  # needs a local fleetsync_test database; otherwise runs in CI
 dotnet run --project apps/api/src/FleetSync.Api
 npm run dev:api                                        # same, from the repo root

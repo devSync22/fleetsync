@@ -272,8 +272,38 @@ GET {{host}}/api/customer/quotations?tab=expired&pageSize=10
 Authorization: Bearer {{customer.response.body.accessToken}}
 
 # ───────────── Customer dashboard (Customer) ─────────────
-# Uses the customer sign-in above. Vehicle, driver and planned window on the trip card are null until KAN-262.
+# Uses the customer sign-in above. Vehicle, driver and planned window on the trip card come from the trip (KAN-262).
 
 ### Dashboard: KPI counts, soonest awaiting quotation, newest 4 orders, trip on the road, newest 2 payments
 GET {{host}}/api/customer/dashboard
 Authorization: Bearer {{customer.response.body.accessToken}}
+
+# ───────────── Payments (customer token from "Sign in as the test customer" above) ─────────────
+# Pay an order you accepted above ({{quotedOrder}}). PayHere settings come from user secrets:
+#   dotnet user-secrets set "Payments:PayHere:MerchantId" "<sandbox merchant id>" --project apps/api/src/FleetSync.Api
+#   dotnet user-secrets set "Payments:PayHere:MerchantSecret" "<sandbox secret>" --project apps/api/src/FleetSync.Api
+# Without them Payments is disabled: checkout answers 503 payments.gateway_unavailable (one warning at startup).
+
+@paymentNumber = PAY-2026-000001
+
+### Start checkout (201 + the signed payload for payhere.startPayment; 200 when the open attempt is reused)
+# 409 payments.not_payable before accepting, payments.quotation_expired past validUntil, payments.already_paid once paid
+POST {{host}}/api/customer/orders/{{quotedOrder}}/payments
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Payment status (result page)
+GET {{host}}/api/customer/payments/{{paymentNumber}}
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### Payment history with KPIs (status: all|paid|failed|refunded; period: last-3-months|last-6-months|this-year)
+GET {{host}}/api/customer/payments?status=all&period=last-3-months&page=1&pageSize=20
+Authorization: Bearer {{customer.response.body.accessToken}}
+
+### PayHere notify (what PayHere posts; anonymous). Placeholders only: compute md5sig yourself =
+#   UPPER(MD5(merchant_id + order_id + payhere_amount + payhere_currency + status_code + UPPER(MD5(merchant_secret))))
+# with the checkout's exact amount text. Wrong md5sig or amount → 200, recorded as rejected, nothing changes.
+# Leave out md5sig → 400. status_code: 2 success, 0 pending, -1 cancelled, -2 failed, -3 charged back.
+POST {{host}}/api/payments/payhere/notify
+Content-Type: application/x-www-form-urlencoded
+
+merchant_id=<merchant id>&order_id={{paymentNumber}}&payment_id=320025071278&payhere_amount=27660.00&payhere_currency=LKR&status_code=2&md5sig=<computed md5sig>&method=VISA&status_message=Successfully+completed+the+payment.&card_no=************1292
