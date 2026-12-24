@@ -1,4 +1,4 @@
-import { localDay } from '@/lib/localTime'
+import { fixMonth, localDay } from '@/lib/localTime'
 import type { ScheduledPerson, ScheduledVehicle, TimeWindow, VehicleWindowStatus } from './types'
 
 /** The timeline shows 06:00–20:00; bookings outside it are clipped to its edges. */
@@ -31,7 +31,7 @@ export function scheduleDates(now = new Date()): { id: string; label: string }[]
   const today = Date.parse(`${localDay(now)}T00:00:00Z`)
   return Array.from({ length: SCHEDULE_DAYS }, (_, i) => {
     const day = new Date(today + i * 86_400_000)
-    const label = dayLabelFormat.format(day).replace(/^(\w+) /, '$1, ')
+    const label = fixMonth(dayLabelFormat.format(day)).replace(/^(\w+) /, '$1, ')
     return { id: day.toISOString().slice(0, 10), label: i === 0 ? `Today, ${label.split(', ')[1]}` : label }
   })
 }

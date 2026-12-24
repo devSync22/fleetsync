@@ -1,3 +1,4 @@
+import { fixMonth } from '@/lib/localTime'
 import { handlingOptions, packingTypes } from './newOrderOptions'
 import type { HandlingFlag, NewOrderCargo, NewOrderDestination, NewOrderPickup } from './types'
 
@@ -30,11 +31,11 @@ const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'shor
 const number = new Intl.NumberFormat('en-LK', { maximumFractionDigits: 1 })
 
 /** "Thu, 23 Oct 2026" */
-export const formatLongDay = (date: Date) => longDay.format(date).replace(/^(\w{3})/, '$1,').replace(',,', ',')
+export const formatLongDay = (date: Date) => fixMonth(longDay.format(date)).replace(/^(\w{3})/, '$1,').replace(',,', ',')
 /** "Thu 23 Oct" */
-export const formatShortDay = (date: Date) => shortDay.format(date).replace(',', '')
+export const formatShortDay = (date: Date) => fixMonth(shortDay.format(date)).replace(',', '')
 /** "23 Oct" */
-export const formatDayMonth = (date: Date) => dayMonth.format(date)
+export const formatDayMonth = (date: Date) => fixMonth(dayMonth.format(date))
 /** 8000 → "8,000" */
 export const formatNumber = (value: number) => number.format(value)
 
