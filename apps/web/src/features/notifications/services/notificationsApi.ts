@@ -1,3 +1,4 @@
+import { fixMonth } from '@/lib/localTime'
 import { apiClient } from '@/services/apiClient'
 import type { AppNotification, NotificationKind, NotificationPage, NotificationRole } from '../types'
 
@@ -62,7 +63,7 @@ function toNotification(n: ApiNotification, role: NotificationRole, now: Date): 
         ? created.toTimeString().slice(0, 5)
         : days === 1
           ? 'Yesterday'
-          : created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+          : fixMonth(created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })),
     group: days === 0 ? 'today' : 'earlier',
     unread: n.readAt === null,
     to: linkFor(n.type, n.data, role),
