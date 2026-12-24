@@ -4,6 +4,14 @@
  */
 const ZONE = 'Asia/Colombo'
 
+/**
+ * "Sept" → "Sep". Recent ICU versions (Node 22+, current browsers) spell September's en-GB short month with four
+ * letters; the designs use three for every month. Wrap any en-GB `month: 'short'` label in this.
+ */
+export function fixMonth(label: string): string {
+  return label.replace(/\bSept\b/g, 'Sep')
+}
+
 const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
 const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const shortDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: 'numeric', month: 'short' })
@@ -26,7 +34,7 @@ export function timeOf(value: string | Date): string {
 
 /** "8 Dec". */
 export function shortDate(value: string | Date): string {
-  return shortDateFormat.format(new Date(value))
+  return fixMonth(shortDateFormat.format(new Date(value)))
 }
 
 /** "Today", "Yesterday", "Tomorrow" or "8 Dec". */
@@ -55,7 +63,7 @@ export function shortDateTime(value: string | Date): string {
 
 /** "21 Oct 2026, 08:00". */
 export function longDateTime(value: string | Date): string {
-  return `${longDateFormat.format(new Date(value))}, ${timeOf(value)}`
+  return `${fixMonth(longDateFormat.format(new Date(value)))}, ${timeOf(value)}`
 }
 
 /** "Today, 10:42" → "today, 10:42", to use inside a sentence. */

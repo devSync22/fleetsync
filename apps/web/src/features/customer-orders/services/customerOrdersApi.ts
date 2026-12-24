@@ -1,11 +1,9 @@
 import { formatLKR } from '@/lib/utils'
-import { apiClient, ApiError } from '@/services/apiClient'
+import { apiClient, ApiError, toApiError } from '@/services/apiClient'
 import { registerMockOrderStore } from '@/services/mockOrderStore'
 import { MOCK_NOW, myOrdersMock } from '../mocks/myOrdersMock'
 import { orderDetailsMock, progress } from '../mocks/orderDetailsMock'
-import { quotationsMock, type QuotationRecord } from '../mocks/quotationsMock'
-import { DECLINE_REASON_MAX, effectiveStatus } from '../quotationStatus'
-import { quotationTabs } from '../quotationTabs'
+import { quotationsMock } from '../mocks/quotationsMock'
 import type {
   CreatedOrder,
   CustomerOrderDetail,
@@ -16,8 +14,6 @@ import type {
   NewOrderDraft,
   QuotationListQuery,
   QuotationListResult,
-  QuotationListRow,
-  QuotationListTab,
 } from '../types'
 import {
   toMyOrdersResult,
@@ -27,32 +23,27 @@ import {
   type ApiCustomerOrderList,
   type ApiPlacedOrder,
 } from './customerOrdersMapping'
+import {
+  quotationErrorMessage,
+  toCustomerQuotation,
+  toQuotationListResult,
+  type ApiCustomerQuotation,
+  type ApiCustomerQuotationList,
+} from './quotationMapping'
 
 /*
  * My orders, Order details and New order call the customer orders API (/api/customer/orders,
- * docs/design/orders-module-plan.md "As built (customer slice 1)"); customerOrdersMapping.ts turns its values into
- * the labels the components show. Everything is scoped to the signed-in customer's company by the API.
+ * docs/design/orders-module-plan.md "As built (customer slice 1)"); the Fare quotation page and the Quotations list
+ * call the customer quotation API (/api/customer/orders/{orderNumber}/quotation, /api/customer/quotations,
+ * "As built (customer slice 2)"). customerOrdersMapping.ts and quotationMapping.ts turn their values into the labels
+ * the components show. Everything is scoped to the signed-in customer's company by the API.
  *
- * Still mocked until their endpoints exist (they read the in-memory mocks and the shared mock store):
- *   getQuotation     → apiClient.get<CustomerQuotation>(`/customer/quotations/${orderId}`)
- *   acceptQuotation  → apiClient.post<CustomerQuotation>(`/customer/quotations/${orderId}/accept`)
- *   declineQuotation → apiClient.post<CustomerQuotation>(`/customer/quotations/${orderId}/decline`, { reason })
- *   getMyQuotations  → apiClient.get<QuotationListResult>('/customer/quotations', { params: query })
- * In dev, `mock=empty` or `mock=error` in the URL query still switches those mocked calls.
+ * The in-memory mocks below remain only for the shared mock store (registerMockOrderStore), which the still-mocked
+ * Payments pages and customer dashboard read.
  */
 
-const MOCK_LATENCY_MS = 400
 /** Rows per My orders page (the Figma frame shows seven). */
 export const MY_ORDERS_PAGE_SIZE = 7
-
-async function mockRequest() {
-  await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS))
-  const scenario = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('mock') : null
-  if (scenario === 'error') {
-    throw new ApiError('Check your connection and try again. If it keeps happening, contact support.')
-  }
-  return scenario
-}
 
 /* ───────────── My orders, Order details, New order (API) ───────────── */
 
@@ -85,57 +76,62 @@ export async function createOrder(draft: NewOrderDraft): Promise<CreatedOrder> {
   return { orderId: data.orderNumber }
 }
 
-/* ───────────── Fare quotations ───────────── */
+/* ───────────── Fare quotations and the Quotations list (API) ───────────── */
+
+/** Rows per Quotations page, like My orders. */
+export const QUOTATIONS_PAGE_SIZE = 7
+
+const quotationPath = (orderId: string) => `/customer/orders/${encodeURIComponent(orderId)}/quotation`
+
+/** Accept / decline: rethrows a failure with the wording the page shows (see quotationErrorMessage). */
+async function answer(orderId: string, call: () => Promise<{ data: ApiCustomerQuotation }>): Promise<CustomerQuotation> {
+  try {
+    const { data } = await call()
+    return toCustomerQuotation(data)
+  } catch (caught) {
+    const error = toApiError(caught)
+    throw new ApiError(quotationErrorMessage(error, orderId), error.status, error.extensions)
+  }
+}
 
 /**
- * "Now" for deciding whether a quotation has expired.
- * TODO: use the real clock (or server time) once the API exists; the mock uses the mock calendar's "today".
+ * The order's current quotation. Opening it counts as a view for the coordinator while it can still be answered.
+ * Rejects with a 404 ApiError when the order has no quotation yet (or isn't the company's).
+ */
+export async function getQuotation(orderId: string): Promise<CustomerQuotation> {
+  const { data } = await apiClient.get<ApiCustomerQuotation>(quotationPath(orderId))
+  return toCustomerQuotation(data)
+}
+
+/** Accepts a still-valid quotation: the order becomes "Accepted" and waits for payment. Accepting again is a no-op. */
+export async function acceptQuotation(orderId: string): Promise<CustomerQuotation> {
+  return answer(orderId, () => apiClient.post<ApiCustomerQuotation>(`${quotationPath(orderId)}/accept`))
+}
+
+/** Declines a still-valid quotation with a reason (required, 1–500 characters; a 400 carries the `reason` field error). */
+export async function declineQuotation(orderId: string, reason: string): Promise<CustomerQuotation> {
+  return answer(orderId, () => apiClient.post<ApiCustomerQuotation>(`${quotationPath(orderId)}/decline`, { reason }))
+}
+
+/** One page of the company's quotations in a tab, with the tab counts and the soonest awaiting one (all pages). */
+export async function getMyQuotations(query: QuotationListQuery): Promise<QuotationListResult> {
+  const { data } = await apiClient.get<ApiCustomerQuotationList>('/customer/quotations', {
+    params: { tab: query.tab, page: query.page, pageSize: QUOTATIONS_PAGE_SIZE },
+  })
+  return toQuotationListResult(data)
+}
+
+/* ───────────── Used only by the mock store below ───────────── */
+
+/**
+ * "Now" on the mock calendar, for the mocked Payments pages and customer dashboard (through the mock store).
+ * Remove together with services/mockOrderStore.ts once those use the API.
  */
 export function currentTime() {
   return new Date(MOCK_NOW)
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-/** "Today, 12:00" — on the same clock as the expiry check, so a decision never looks later than validUntil. */
-function todayLabel() {
-  const now = currentTime()
-  return `Today, ${pad(now.getHours())}:${pad(now.getMinutes())}`
-}
-
-function findQuotation(orderId: string): QuotationRecord {
-  const quotation = quotationsMock.find((q) => q.orderId === orderId)
-  if (quotation) return quotation
-  const known = myOrdersMock.some((o) => o.orderId === orderId) || orderDetailsMock.some((o) => o.orderId === orderId)
-  throw new ApiError(
-    known
-      ? `There is no quotation for ${orderId} yet. A coordinator reviews new orders and sends a fare quotation, usually within a working day.`
-      : `We couldn’t find order ${orderId} in your account.`,
-    404,
-  )
-}
-
-/** Adds `paymentDue` from the order and returns a copy, so later mock changes never touch React state. */
-function toQuotation(record: QuotationRecord): CustomerQuotation {
-  const detail = orderDetailsMock.find((o) => o.orderId === record.orderId)
-  return structuredClone({ ...record, paymentDue: detail?.payment?.status === 'awaiting-payment' })
-}
-
-/** 409 unless the quotation is still awaiting a reply and within its validity. */
-function assertDecidable(quotation: QuotationRecord) {
-  const status = effectiveStatus(quotation, currentTime())
-  if (status === 'accepted') throw new ApiError('You have already accepted this quotation.', 409)
-  if (status === 'declined') {
-    throw new ApiError('You declined this quotation, so it can’t be changed. Ask the coordinator in chat for a new one.', 409)
-  }
-  if (status === 'expired') {
-    throw new ApiError(
-      `This quotation expired on ${quotation.validUntilLabel}. The coordinator will price your order again and send a new quotation.`,
-      409,
-    )
-  }
-}
-
-/** Moves the order to `status` in both the My orders list and the Order details mock. */
+/** Moves a mock order to `status` in both the My orders and Order details mocks (the mock store only). */
 function updateOrder(orderId: string, status: CustomerOrderStatus, change: (detail: CustomerOrderDetail) => Partial<CustomerOrderDetail>) {
   const row = myOrdersMock.find((o) => o.orderId === orderId)
   if (row) row.status = status
@@ -143,118 +139,6 @@ function updateOrder(orderId: string, status: CustomerOrderStatus, change: (deta
   if (index >= 0) {
     const detail = orderDetailsMock[index]
     orderDetailsMock[index] = { ...detail, status, ...change(detail) }
-  }
-}
-
-/** The quotation for one order. 404 when the order has not been quoted yet (or isn't the customer's). */
-export async function getQuotation(orderId: string): Promise<CustomerQuotation> {
-  await mockRequest()
-  // Future call: apiClient.get<CustomerQuotation>(`/customer/quotations/${orderId}`)
-  return toQuotation(findQuotation(orderId))
-}
-
-/** Accepts an awaiting, still-valid quotation; the order becomes "Accepted" and waits for payment. */
-export async function acceptQuotation(orderId: string): Promise<CustomerQuotation> {
-  await mockRequest()
-  // Future call: apiClient.post<CustomerQuotation>(`/customer/quotations/${orderId}/accept`)
-  const quotation = findQuotation(orderId)
-  assertDecidable(quotation)
-  const when = todayLabel()
-  quotation.status = 'accepted'
-  quotation.decidedAtLabel = when
-
-  updateOrder(orderId, 'accepted', (detail) => ({
-    progress: progress([detail.progress[0].caption, formatLKR(quotation.total), 'Awaiting payment'], 2, 'current'),
-    updates: [{ title: 'Fare quotation accepted', detail: formatLKR(quotation.total), when, tone: 'success' }, ...detail.updates],
-    payment: { quotationAmount: quotation.total, paidOn: null, method: null, reference: null, status: 'awaiting-payment' },
-  }))
-  return toQuotation(quotation)
-}
-
-/** Declines an awaiting, still-valid quotation, with an optional reason (max 500 characters). */
-export async function declineQuotation(orderId: string, reason?: string): Promise<CustomerQuotation> {
-  await mockRequest()
-  // Future call: apiClient.post<CustomerQuotation>(`/customer/quotations/${orderId}/decline`, { reason })
-  const quotation = findQuotation(orderId)
-  assertDecidable(quotation)
-  const trimmed = reason?.trim() ?? ''
-  if (trimmed.length > DECLINE_REASON_MAX) {
-    throw new ApiError(`Keep the reason to ${DECLINE_REASON_MAX} characters.`, 400)
-  }
-  const when = todayLabel()
-  quotation.status = 'declined'
-  quotation.decidedAtLabel = when
-  quotation.declineReason = trimmed || undefined
-
-  updateOrder(orderId, 'declined', (detail) => ({
-    progress: progress([detail.progress[0].caption, 'Declined today'], 1, 'stopped'),
-    updates: [
-      { title: 'You declined the quotation', detail: trimmed || formatLKR(quotation.total), when, tone: 'neutral' },
-      ...detail.updates,
-    ],
-    payment: null,
-  }))
-  return toQuotation(quotation)
-}
-
-/* ───────────── Quotations list (/customer/quotations) ───────────── */
-
-export const QUOTATIONS_PAGE_SIZE = 7
-
-const QUOTE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-/** "2026-10-20T18:00:00" → "20 Oct, 18:00" */
-function shortDateTime(iso: string) {
-  const d = new Date(iso)
-  return `${d.getDate()} ${QUOTE_MONTHS[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-/**
- * The Quotations list, read from the same in-memory quotations as the Fare quotation page, so accepting
- * or declining there moves the row to its new tab. Awaiting quotations past validUntil count as expired.
- * Awaiting: soonest to expire first. Other tabs: newest first.
- */
-export async function getMyQuotations(query: QuotationListQuery): Promise<QuotationListResult> {
-  const scenario = await mockRequest()
-  // Future call: apiClient.get<QuotationListResult>('/customer/quotations', { params: query })
-  const now = currentTime()
-  const source = scenario === 'empty' ? [] : quotationsMock
-
-  const all = source.map((q) => {
-    const detail = orderDetailsMock.find((o) => o.orderId === q.orderId)
-    const row: QuotationListRow = {
-      orderId: q.orderId,
-      route: detail?.route ?? '—',
-      sentAtLabel: q.sentAtLabel,
-      validUntilLabel: shortDateTime(q.validUntil),
-      amount: q.total,
-      status: effectiveStatus(q, now),
-      paid: detail?.payment?.status === 'paid',
-    }
-    return { row, sentAt: q.sentAt, validUntil: q.validUntil }
-  })
-
-  const inTabOf = (tab: QuotationListTab) => {
-    const config = quotationTabs.find((t) => t.id === tab) ?? quotationTabs[0]
-    return all.filter(({ row }) => config.statuses === 'any' || config.statuses.includes(row.status))
-  }
-  const tabCounts = Object.fromEntries(quotationTabs.map((t) => [t.id, inTabOf(t.id).length])) as Record<QuotationListTab, number>
-
-  const awaiting = inTabOf('awaiting').sort((a, b) => a.validUntil.localeCompare(b.validUntil))
-  const inTab =
-    query.tab === 'awaiting' ? awaiting : inTabOf(query.tab).sort((a, b) => b.sentAt.localeCompare(a.sentAt))
-
-  const pageCount = Math.max(1, Math.ceil(inTab.length / QUOTATIONS_PAGE_SIZE))
-  const page = Math.min(Math.max(1, Math.trunc(query.page) || 1), pageCount)
-  const items = inTab.slice((page - 1) * QUOTATIONS_PAGE_SIZE, page * QUOTATIONS_PAGE_SIZE).map(({ row }) => row)
-  const soonest = awaiting[0]?.row ?? null
-
-  return {
-    items,
-    total: inTab.length,
-    page,
-    pageCount,
-    tabCounts,
-    soonestAwaiting: soonest && { orderId: soonest.orderId, validUntilLabel: soonest.validUntilLabel },
   }
 }
 

@@ -71,7 +71,7 @@ export interface ApiCustomerOrderList {
   tabCounts: Record<MyOrdersTab, number>
 }
 
-interface ApiLocation {
+export interface ApiLocation {
   address: string
   city: string
   contactName: string | null
@@ -147,7 +147,7 @@ export function weightLabel(kg: number) {
 }
 
 /** The units column of the cargo card, by packing. */
-const unitsLabels: Record<PackingType, string> = { pallets: 'Pallets', cartons: 'Cartons', bags: 'Bags', 'loose-items': 'Items' }
+export const unitsLabels: Record<PackingType, string> = { pallets: 'Pallets', cartons: 'Cartons', bags: 'Bags', 'loose-items': 'Items' }
 
 /** "Today, 09:12" / "Yesterday, 16:40" for recent orders, "17 Oct" for older ones (the My orders column). */
 export function placedLabel(createdAt: string) {
@@ -186,12 +186,12 @@ function contactLabel(location: ApiLocation) {
   return location.contactName ? `${location.contactName} · ${location.contactPhone || '—'}` : undefined
 }
 
-function toStop(location: ApiLocation, when: string): OrderStop {
+export function toStop(location: ApiLocation, when: string): OrderStop {
   return { address: fullAddress(location.address, location.city), when, contact: contactLabel(location) }
 }
 
 /** "Before 15:00" on the pickup day, "23 Oct, before 15:00" on a later day, "—" without a deadline. */
-function deliverByLabel(pickupAt: string, deliverBy: string | null) {
+export function deliverByLabel(pickupAt: string, deliverBy: string | null) {
   if (!deliverBy) return '—'
   return localDay(deliverBy) === localDay(pickupAt)
     ? `Before ${timeOf(deliverBy)}`
