@@ -3,11 +3,15 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace FleetSync.Modules.Payments.UnitTests;
 
-/// <summary>The "Payments:PayHere" settings: binding, the startup check per environment, and keeping the secret out of text.</summary>
+/// <summary>
+/// The "Payments:PayHere" settings: binding, the startup check per environment (missing settings disable Payments with a
+/// warning; given settings are validated strictly), and keeping the secret out of text.
+/// </summary>
 public class PayHereOptionsTests
 {
     private const string Secret = "TestSecret-NotReal-1234567890";
@@ -35,27 +39,100 @@ public class PayHereOptionsTests
             ["Payments:PayHere:MerchantId"] = "1211149",
             ["Payments:PayHere:MerchantSecret"] = Secret,
             ["Payments:PayHere:Sandbox"] = "false",
+            ["Payments:PayHere:NotifyUrl"] = "https://api.example.lk/api/payments/payhere/notify",
         });
 
         Assert.False(options.Sandbox);
     }
 
+    [Fact]
+    public void Production_needs_an_https_notify_url()
+    {
+        var error = Assert.Throws<OptionsValidationException>(() => Resolve(Environments.Production, new()
+        {
+            ["Payments:PayHere:MerchantId"] = "1211149",
+            ["Payments:PayHere:MerchantSecret"] = Secret,
+            ["Payments:PayHere:NotifyUrl"] = "http://api.example.lk/api/payments/payhere/notify",
+        }));
+
+        Assert.Contains("NotifyUrl must be an absolute https URL", error.Message);
+    }
+
+    [Fact]
+    public void Urls_default_to_the_local_web_and_api()
+    {
+        var options = Resolve(Environments.Development, []);
+
+        Assert.Equal("http://localhost:5173/customer/payments/{paymentNumber}", options.ReturnUrl);
+        Assert.Equal("http://localhost:5173/customer/quotations/{orderNumber}/pay", options.CancelUrl);
+        Assert.EndsWith("/api/payments/payhere/notify", options.NotifyUrl);
+    }
+
     [Theory]
     [InlineData("Development")]
     [InlineData("Testing")]
-    public void Outside_production_both_may_be_empty(string environment)
+    [InlineData("Production")]
+    public void Without_both_merchant_settings_the_API_starts_with_Payments_disabled(string environment)
     {
+        // In Production too, and the default http NotifyUrl doesn't matter while Payments is disabled.
         var options = Resolve(environment, []);
 
         Assert.False(options.IsConfigured);
     }
 
-    [Fact]
-    public void Production_refuses_to_start_without_the_merchant_settings()
+    [Theory]
+    [InlineData("1211149", null)]
+    [InlineData(null, Secret)]
+    public void Production_still_refuses_half_of_the_merchant_settings(string? merchantId, string? secret)
     {
-        var error = Assert.Throws<OptionsValidationException>(() => Resolve(Environments.Production, []));
+        var settings = new Dictionary<string, string?>
+        {
+            ["Payments:PayHere:NotifyUrl"] = "https://api.example.lk/api/payments/payhere/notify",
+        };
+        if (merchantId is not null) settings["Payments:PayHere:MerchantId"] = merchantId;
+        if (secret is not null) settings["Payments:PayHere:MerchantSecret"] = secret;
 
-        Assert.Contains("Payments:PayHere:MerchantSecret must be set in Production", error.Message);
+        var error = Assert.Throws<OptionsValidationException>(() => Resolve(Environments.Production, settings));
+
+        Assert.Contains("or neither", error.Message);
+    }
+
+    [Fact]
+    public async Task A_disabled_Payments_logs_one_warning_at_startup_naming_the_settings()
+    {
+        var logger = new CapturingLogger();
+        var check = new PayHereStartupCheck(
+            Options.Create(new PayHereOptions()), new TestEnvironment(Environments.Production), logger);
+
+        await check.StartAsync(CancellationToken.None);
+
+        var (level, message) = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Contains("Payments is disabled in Production", message);
+        Assert.Contains("Payments__PayHere__MerchantSecret", message);
+        Assert.Contains("503 payments.gateway_unavailable", message);
+    }
+
+    [Fact]
+    public async Task A_configured_Payments_logs_nothing_at_startup()
+    {
+        var logger = new CapturingLogger();
+        var check = new PayHereStartupCheck(
+            Options.Create(new PayHereOptions { MerchantId = "1211149", MerchantSecret = Secret }),
+            new TestEnvironment(Environments.Production), logger);
+
+        await check.StartAsync(CancellationToken.None);
+
+        Assert.Empty(logger.Entries);
+    }
+
+    [Fact]
+    public void The_startup_check_is_registered()
+    {
+        var services = new ServiceCollection();
+        services.AddPaymentsModule(new ConfigurationBuilder().Build(), "Host=127.0.0.1;Database=unused");
+
+        Assert.Contains(services, d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(PayHereStartupCheck));
     }
 
     [Theory]
@@ -79,6 +156,19 @@ public class PayHereOptionsTests
         {
             ["Payments:PayHere:MerchantId"] = "merchant-1",
             ["Payments:PayHere:MerchantSecret"] = Secret,
+        }));
+
+        Assert.Contains("digits only", error.Message);
+    }
+
+    [Fact]
+    public void Production_with_settings_still_needs_a_digits_merchant_id()
+    {
+        var error = Assert.Throws<OptionsValidationException>(() => Resolve(Environments.Production, new()
+        {
+            ["Payments:PayHere:MerchantId"] = "merchant-1",
+            ["Payments:PayHere:MerchantSecret"] = Secret,
+            ["Payments:PayHere:NotifyUrl"] = "https://api.example.lk/api/payments/payhere/notify",
         }));
 
         Assert.Contains("digits only", error.Message);
@@ -109,10 +199,22 @@ public class PayHereOptionsTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment>(new TestEnvironment(environment));
-        services.AddPaymentsModule(configuration);
+        services.AddPaymentsModule(configuration, "Host=127.0.0.1;Database=unused");
 
         using var provider = services.BuildServiceProvider();
         return provider.GetRequiredService<IOptions<PayHereOptions>>().Value;
+    }
+
+    private sealed class CapturingLogger : ILogger<PayHereStartupCheck>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
     }
 
     private sealed class TestEnvironment(string name) : IHostEnvironment

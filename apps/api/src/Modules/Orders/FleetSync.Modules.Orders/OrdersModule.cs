@@ -5,6 +5,7 @@ using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Application.CustomerQuotations;
 using FleetSync.Modules.Orders.Application.Details;
 using FleetSync.Modules.Orders.Application.ForChat;
+using FleetSync.Modules.Orders.Application.ForPayments;
 using FleetSync.Modules.Orders.Application.ForReports;
 using FleetSync.Modules.Orders.Application.ForTrips;
 using FleetSync.Modules.Orders.Contracts;
@@ -98,6 +99,8 @@ public static class OrdersModule
         services.AddScoped<IOrdersForReports, OrdersForReports>();
         // Who is on an order, for the Chat module's rooms (Orders.Contracts, DI-45).
         services.AddScoped<IOrdersForChat, OrdersForChat>();
+        // Payable amount and recording card payments, for the Payments module (Orders.Contracts, KAN-393).
+        services.AddScoped<IOrdersForPayments, OrdersForPayments>();
 
         services.AddHostedService<DevOrdersSeeder>();
 

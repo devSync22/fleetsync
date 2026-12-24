@@ -245,8 +245,11 @@ for card payments `card_holder_name`, `card_no` (masked), `card_expiry` ([Checko
 
 | Response | When |
 |---|---|
-| 200 (empty) | verified and applied, or a duplicate of what is already recorded (idempotent) |
-| 400 | signature invalid, unknown merchant, unknown `order_id`, amount or currency mismatch (logged; nothing changes) |
+| 400 (empty) | **only** when the body can't be read as a form, or a signed field is missing (`merchant_id`, `order_id`, `payhere_amount`, `payhere_currency`, `status_code`, `md5sig`); logged as a warning, nothing recorded |
+| 200 (empty) | **everything else**: verified and applied; a duplicate or an ignored backward move; and **rejected** calls (signature invalid, unknown merchant, unknown `order_id`, amount or currency mismatch, unknown `status_code`, `payment_id` already on another payment), which are recorded in `PaymentNotifications` as `rejected`, logged as a warning, and change nothing |
+
+Rejected calls get 200 on purpose (team decision, slice 1): a 4xx tells a prober which check failed and makes PayHere
+retry a call that will never pass; the record and the warning log are how a real problem is found.
 
 Not in OpenAPI's customer section; documented here and in the Postman collection (§8).
 
@@ -335,10 +338,10 @@ never sends an amount.
 
 In order, for each call:
 
-1. Parse the form; compute `md5sig` (§7.2); compare in constant time. Wrong → 400, record `rejected`.
-2. `merchant_id` must be ours; `order_id` must be a known payment number. Otherwise 400, `rejected`.
+1. Parse the form; compute `md5sig` (§7.2); compare in constant time. Wrong → 200, record `rejected` (§4.2).
+2. `merchant_id` must be ours; `order_id` must be a known payment number. Otherwise 200, `rejected`.
 3. `payhere_amount` must equal the attempt's `Amount` (as decimals) and `payhere_currency` its `Currency`. Otherwise
-   400, `rejected` and a warning log: a tampered or mismatched payment is never applied.
+   200, `rejected` and a warning log: a tampered or mismatched payment is never applied.
 4. Map `status_code` to the new status. If the attempt already has it (PayHere called twice), answer 200, record
    `duplicate`, change nothing. A backward move (e.g. `failed` after `succeeded`) is ignored: 200, `ignored`.
 5. Otherwise, in one transaction (§6.1): update the attempt (status, PayHere id, code, message, method, last 4,
@@ -445,8 +448,11 @@ different amount being reused.
 - **Merchant secret**: `dotnet user-secrets` on developer machines (`Payments:PayHere:MerchantSecret` in
   `FleetSync.Api`), the VM's `.env` as `Payments__PayHere__MerchantSecret` in the hosted environments. Never in
   `appsettings*.json`, git, the web app, Postman collections committed to the repo, or logs.
-- Missing id or secret: checkout answers 503 `payments.gateway_unavailable` and notify 400; in Production the API
-  refuses to start without them.
+- **Both id and secret missing** (any environment, Production included): the API **starts with Payments disabled**.
+  Checkout answers 503 `payments.gateway_unavailable`, notify records every call as `rejected` (200), and one warning
+  is logged at startup ("Payments is disabled in {Environment}: …", naming the settings, never a value).
+- **Settings given** are validated strictly, and a mistake stops the API at startup: only one of id and secret set,
+  a merchant id that isn't digits, or (Production) a `NotifyUrl` that isn't an absolute https URL.
 - The merchant secret is **per domain or app**: PayHere issues it after the domain is added and approved (up to
   24 hours), and checkout must come from that domain ([Checkout API][checkout], Prerequisites). Each environment's web
   domain needs its own secret (open question 2).
@@ -457,7 +463,8 @@ different amount being reused.
 Logged: payment number, order number, PayHere `payment_id`, `status_code`, the verification outcome and the
 `PaymentNotifications.Outcome`. **Never logged:** merchant secret, hash, `md5sig`, card holder name, card number (even
 masked), card expiry, the customer's email or phone, or raw notify bodies. Warnings for rejected notifies (bad
-signature, amount mismatch); errors for `OrderRecorded = false`.
+signature, amount mismatch), for a charge-back, and for `OrderRecorded = false` on a success ("Payment {PaymentNumber}
+succeeded but order {OrderNumber} could not be marked paid ({ErrorCode}). Follow up for a refund.").
 
 ### 7.5 Other
 
@@ -502,8 +509,8 @@ signature, amount mismatch); errors for `OrderRecorded = false`.
    pm.environment.set('md5sig', CryptoJS.MD5(id + orderId + amount + currency + status + secretHash).toString().toUpperCase());
    ```
 
-   Then send it again (duplicate → 200, nothing changes), with a wrong `md5sig` (400) and with `payhere_amount`
-   `1.00` re-signed (400, amount mismatch).
+   Then send it again (duplicate → 200, nothing changes), with a wrong `md5sig` (200, recorded `rejected`, nothing changes) and
+   with `payhere_amount` `1.00` re-signed (200, `rejected`, amount mismatch). Leave out `md5sig` to see the 400.
 5. Integration tests never call PayHere: they post signed notifies to the API with a test merchant secret.
 
 ## 9. Migration
@@ -520,9 +527,69 @@ use a local database. No Orders migration is needed: `IOrdersForPayments` uses e
   reuse within the timeout, history period bounds in Sri Lankan time.
 - **Integration (PostgreSQL)**: checkout for a payable order (201) and every 409/404/403; notify success → order paid
   with a `payment-received` event in the same transaction; failure → `payment-failed`; duplicate notify (no second
-  event); bad signature and amount mismatch (400, nothing changes); a notify racing another (row version); order
+  event); bad signature and amount mismatch (200, recorded `rejected`, nothing changes); a missing signed field (400); a notify racing another (row version); order
   cancelled before success (`OrderRecorded = false`); company scoping on status and history; 401 without a token, 403
   for a coordinator.
+
+## As built (slice 1, KAN-269 / KAN-270)
+
+Slices 1 and 2 of §12 were built together: checkout, notify, payment status **and** payment history with KPIs.
+
+**Code.** `Modules/Payments/FleetSync.Modules.Payments` (schema `payments`, migration `InitialPayments`):
+
+- `Domain`: `Payment` (attempt; `Start`, `Expire`, `ApplyResult`, `MarkOrderRecorded`; `xmin` row version),
+  `PaymentNotification` (one row per notify call), `PaymentRules` (status-code map, forward-only `Decide`, card last 4).
+- `Application/Checkout`: `CheckoutRules` (payable incl. DI-47, reuse within `Payments:PendingTimeoutMinutes`, default
+  15; the signed payload), `CheckoutService` (a unique-index race returns the winning attempt).
+- `Application/Notify`: `NotifyForm` / `NotifyRules` (signature, merchant, amount and currency checks), `NotifyService`
+  (§5.2; retries once on a row-version conflict; publishes after commit).
+- `Application/CustomerPayments`: status and history (`PaymentHistoryStatuses`, `PaymentHistoryPeriods` in Sri Lankan
+  dates, KPIs over the company's payments whatever the filters).
+- `Endpoints`: `POST /api/customer/orders/{orderNumber}/payments` (201 new / 200 reused), `GET /api/customer/payments`,
+  `GET /api/customer/payments/{paymentNumber}` (all `RequireCustomer`, company from the token), and
+  `POST /api/payments/payhere/notify` (anonymous, antiforgery off, rate limit `payments-notify`,
+  `Payments:NotifyPermitLimit` per minute per IP, default 60).
+- Orders: `IOrdersForPayments` / `OrdersForPayments` (`Application/ForPayments`). `RecordPaymentAsync` joins the
+  Payments transaction through `OrdersDbContextOptions.CreateOnTransactionAsync`, like Trips; new error code
+  `orders.not_payable`.
+- Payments.Contracts: `PaymentSucceeded`, `PaymentFailed`, `IPaymentEventHandler<T>`; published after commit by
+  `PaymentEventPublisher` (no handlers yet).
+- `PayHereOptions` gained `NotifyUrl`, `ReturnUrl` (`{paymentNumber}`) and `CancelUrl` (`{orderNumber}`), defaulting to
+  the local API and web. Without a merchant id and secret Payments is disabled (503 on checkout, one startup warning
+  from `PayHereStartupCheck`) in every environment, Production included; settings that are given are validated
+  strictly (both or neither, digits-only id, and in Production an https `NotifyUrl`, or the API won't start).
+
+**Migration.** `InitialPayments` creates schema `payments` (`Payments`, `PaymentNotifications`, `payment_number_seq`,
+`payments.__EFMigrationsHistory`). Like every module schema, the API's database user gets its rights by **owning** the
+schema and its objects; the repo has no grants script and no default privileges. So apply it **with the API's own
+connection string** (locally the user-secrets user, e.g. `fleetsync`; on Supabase and Azure the API's user). Applied
+as another role, checkout fails with `42501: permission denied for schema payments`; this happened on a local
+database applied as `postgres` and was fixed by moving ownership to the API's user (SQL in
+`docs/runbooks/database-migrations.md`, "Apply as the API's database user"). `payments` is now listed in that runbook's
+module table and in `docs/runbooks/supabase-database.md`.
+
+**Differences from the plan above.**
+
+| Plan | As built | Why |
+|---|---|---|
+| §3 `CardExpiry` column | dropped | not needed for the receipt; one less card detail stored (§7.4) |
+| §3 Payment columns | added `QuotationValidUntil` | the result page shows until when a failed payment can be retried, without asking Orders |
+| §4.2 rejected notify → 400 | 200, recorded `rejected`; 400 only for an unreadable form or a missing signed field | team decision (above) |
+| §6.1 `PayableOrder` | added `ContactPhone` (the order's customer phone) | PayHere requires a phone; used when the account has none (open question 5) |
+| §6.1 `IsPayable` | Accepted + awaiting payment / payment failed + an accepted quotation; **validity is not part of it** | `CheckoutRules` checks `QuotationValidUntil` itself so it can answer `payments.quotation_expired` rather than `not_payable` |
+| §6.2 `PaymentSucceeded` fields | also `CustomerUserId` and `OrderRecorded`; `PaymentFailed` has `Reason` | Notifications needs whom to tell; a handler must know when the order wasn't marked paid |
+| §7.3 Production refuses to start without the merchant id and secret | starts with Payments disabled (503 on checkout) and one startup warning; given settings still validated strictly | team decision: a hosted VM without PayHere settings must keep serving everything else |
+| §7.4 `OrderRecorded = false` → error log | warning log naming the payment and order number, "Follow up for a refund." | team decision; refunds are slice 4 |
+| §4.2 OpenAPI | the notify route is in OpenAPI (tag "PayHere") with the form fields in its description, without `Accepts(...)` | `Accepts` acts as a routing content-type constraint: a JSON body would match no endpoint and get the fallback 401 instead of 400 |
+
+**Tests.** Unit: `FleetSync.Modules.Payments.UnitTests` (`PaymentRulesTests`, `CheckoutRulesTests`,
+`NotifyRulesTests`, `PaymentHistoryRulesTests`, plus the slice 0 signature and options tests). Integration:
+`FleetSync.IntegrationTests/Payments/PaymentsApiTests` (checkout 201/200/409/404/403/401/503, attempt expiry; notify
+success, failure and retry, duplicate and ignored, wrong signature, wrong amount, unknown `order_id`, success on an
+order that can no longer be paid → `OrderRecorded = false`, missing field and non-form 400; status and history
+scoping; history filters and KPIs). The test factory configures a fake merchant id and secret.
+
+**Not built yet:** refunds, invoices (`InvoiceNumber` is always null), the web pages (slice 3), event handlers.
 
 ## 11. Later (plans only)
 

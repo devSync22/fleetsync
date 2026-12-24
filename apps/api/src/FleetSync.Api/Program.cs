@@ -55,7 +55,7 @@ builder.Services.AddOrdersModule(builder.Configuration, connectionString);
 builder.Services.AddFleetModule(builder.Configuration, connectionString);
 builder.Services.AddTripsModule(builder.Configuration, connectionString);
 builder.Services.AddReportsModule(connectionString);
-builder.Services.AddPaymentsModule(builder.Configuration);
+builder.Services.AddPaymentsModule(builder.Configuration, connectionString);
 
 // Deny by default: any endpoint that doesn't declare a policy or
 // AllowAnonymous() requires a signed-in user, so a forgotten
@@ -174,6 +174,7 @@ app.MapOrdersEndpoints();
 app.MapFleetEndpoints();
 app.MapTripsEndpoints();
 app.MapReportsEndpoints();
+app.MapPaymentsEndpoints();
 
 app.Run();
 

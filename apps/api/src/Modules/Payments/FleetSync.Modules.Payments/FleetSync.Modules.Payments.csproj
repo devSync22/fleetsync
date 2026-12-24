@@ -2,9 +2,9 @@
 
   <!--
     FleetSync Payments module (ADR-0002): card payments through PayHere (docs/design/payments-module-plan.md).
-    Slice 0 (KAN-269): PayHere settings and the checkout hash / notify signature only. The "payments" schema,
-    PaymentsDbContext, endpoints and IOrdersForPayments come with checkout and notify (plan §12, slice 1).
-    Other modules use the Contracts project.
+    Schema "payments": payment attempts and every PayHere notify. Checkout, notify, payment status and history.
+    Talks to Orders through Orders.Contracts (IOrdersForPayments) and to Auth through Auth.Contracts (ICustomerDirectory).
+    Other modules use the Contracts project. Refunds and invoices come later (plan §11).
   -->
 
   <PropertyGroup>
@@ -20,7 +20,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="FluentValidation" Version="12.0.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.13" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.13" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FleetSync.Modules.Payments.Contracts\FleetSync.Modules.Payments.Contracts.csproj" />
+    <ProjectReference Include="..\..\Orders\FleetSync.Modules.Orders.Contracts\FleetSync.Modules.Orders.Contracts.csproj" />
+    <ProjectReference Include="..\..\Auth\FleetSync.Modules.Auth.Contracts\FleetSync.Modules.Auth.Contracts.csproj" />
     <ProjectReference Include="..\..\..\FleetSync.Application\FleetSync.Application.csproj" />
   </ItemGroup>
 

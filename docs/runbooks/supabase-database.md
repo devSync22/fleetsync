@@ -20,6 +20,10 @@ to switch between local PostgreSQL and Supabase.
 | `public`   | `FleetSyncDbContext`   | Shared baseline migration history                    |
 | `identity` | Auth module            | Users, role subtypes, applications, profile changes, audit log, sessions, tokens |
 | `orders`   | Orders module          | Transport orders, fare quotations, order history (tables arrive with the module's first migration) |
+| `payments` | Payments module        | PayHere payment attempts (`Payments`), notify log (`PaymentNotifications`), payment-number sequence |
+
+Every module schema must be owned by the API's database user: apply migrations with the API's own connection string
+(see "Apply as the API's database user" in [database-migrations.md](database-migrations.md)).
 
 Supabase reserves several schemas for its own services, including `auth`,
 `storage`, `realtime`, `extensions`, `graphql`, `vault` and `cron`. Never

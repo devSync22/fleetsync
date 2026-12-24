@@ -21,6 +21,18 @@ internal sealed class PayHereOptions
     /// <summary>True sends customers to PayHere's sandbox. Defaults to true so a missing setting never takes real money.</summary>
     public bool Sandbox { get; set; } = true;
 
+    /// <summary>
+    /// Where PayHere posts the result. PayHere can't reach localhost: locally use an ngrok URL (plan §8); hosted
+    /// environments need HTTPS.
+    /// </summary>
+    public string NotifyUrl { get; set; } = "http://localhost:5215/api/payments/payhere/notify";
+
+    /// <summary>The web's result page; <c>{paymentNumber}</c> and <c>{orderNumber}</c> are replaced.</summary>
+    public string ReturnUrl { get; set; } = "http://localhost:5173/customer/payments/{paymentNumber}";
+
+    /// <summary>Where PayHere sends the customer back after cancelling; same placeholders.</summary>
+    public string CancelUrl { get; set; } = "http://localhost:5173/customer/quotations/{orderNumber}/pay";
+
     /// <summary>True when both the merchant id and secret are set, so checkout and notify can run.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(MerchantId) && !string.IsNullOrWhiteSpace(MerchantSecret);
 
