@@ -4,7 +4,7 @@ using MimeKit;
 
 namespace FleetSync.Modules.Email;
 
-/// <summary>Settings from the "Email" configuration section (docs/email-management-system.md §4).</summary>
+/// <summary>Settings from the "Email" configuration section (docs/design/email-module-plan.md §4).</summary>
 internal sealed class EmailOptions
 {
     public const string SectionName = "Email";

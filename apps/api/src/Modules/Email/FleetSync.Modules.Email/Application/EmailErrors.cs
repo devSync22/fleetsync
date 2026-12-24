@@ -2,7 +2,7 @@ namespace FleetSync.Modules.Email.Application;
 
 /// <summary>
 /// An expected failure, returned instead of thrown; the endpoints turn it into Problem Details with "errorCode"
-/// (docs/email-management-system.md §9). <see cref="FieldErrors"/> set = a 400 validation problem.
+/// (docs/design/email-module-plan.md §9). <see cref="FieldErrors"/> set = a 400 validation problem.
 /// </summary>
 internal sealed record EmailError(
     string Code,

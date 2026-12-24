@@ -37,7 +37,10 @@ internal sealed class CustomerPaymentService(PaymentsDbContext db, TimeProvider 
             payment.CreatedAt,
             payment.CompletedAt,
             payment.QuotationValidUntil,
-            InvoiceNumber: null);
+            await db.Invoices.AsNoTracking()
+                .Where(i => i.PaymentId == payment.Id)
+                .Select(i => i.InvoiceNumber)
+                .SingleOrDefaultAsync(cancellationToken));
     }
 
     public async Task<PaymentHistoryResponse> ListAsync(
@@ -58,6 +61,11 @@ internal sealed class CustomerPaymentService(PaymentsDbContext db, TimeProvider 
             .Take(query.PageSizeOrDefault)
             .ToListAsync(cancellationToken);
 
+        var paymentIds = rows.Select(p => p.Id).ToList();
+        var invoiceNumbers = await db.Invoices.AsNoTracking()
+            .Where(i => paymentIds.Contains(i.PaymentId))
+            .ToDictionaryAsync(i => i.PaymentId, i => i.InvoiceNumber, cancellationToken);
+
         var items = rows.Select(p => new PaymentHistoryItem(
                 p.PaymentNumber,
                 p.OrderNumber,
@@ -69,7 +77,7 @@ internal sealed class CustomerPaymentService(PaymentsDbContext db, TimeProvider 
                 PaymentHistoryStatuses.Of(p.Status),
                 p.PayHerePaymentId,
                 PaymentViews.FailureReason(p.Status, p.StatusMessage),
-                InvoiceNumber: null))
+                invoiceNumbers.GetValueOrDefault(p.Id)))
             .ToList();
 
         var kpis = await KpisAsync(mine, today, cancellationToken);

@@ -24,6 +24,9 @@ Each backend module has its own DbContext, schema and migrations history table.
 | Trips  | `TripsDbContext` | `src/Modules/Trips/FleetSync.Modules.Trips` | `trips` | `Infrastructure/Persistence/Migrations` |
 | Reports | `ReportsDbContext` | `src/Modules/Reports/FleetSync.Modules.Reports` | `reports` | `Infrastructure/Persistence/Migrations` |
 | Payments | `PaymentsDbContext` | `src/Modules/Payments/FleetSync.Modules.Payments` | `payments` | `Infrastructure/Persistence/Migrations` |
+| Notifications | `NotificationsDbContext` | `src/Modules/Notifications/FleetSync.Modules.Notifications` | `notifications` | `Infrastructure/Persistence/Migrations` |
+| Chat   | `ChatDbContext`  | `src/Modules/Chat/FleetSync.Modules.Chat`   | `chat` | `Infrastructure/Persistence/Migrations` |
+| Email  | `EmailDbContext` | `src/Modules/Email/FleetSync.Modules.Email` | `email` | `Infrastructure/Persistence/Migrations` |
 
 Always pass `--context` and the module's `--project` when running `dotnet ef`
 for a module. Example:

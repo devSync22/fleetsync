@@ -13,7 +13,7 @@ namespace FleetSync.Modules.Email.Application.Logs;
 
 /// <summary>
 /// Fleet Administrator queries and lifecycle actions (list, detail with redaction, manual retry, cancel)
-/// over <c>email."EmailLogs"</c> (docs/email-management-system.md §8).
+/// over <c>email."EmailLogs"</c> (docs/design/email-module-plan.md §8).
 /// </summary>
 internal sealed partial class EmailLogService(
     EmailDbContext db,

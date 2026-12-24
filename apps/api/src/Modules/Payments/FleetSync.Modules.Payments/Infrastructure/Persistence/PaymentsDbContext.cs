@@ -21,12 +21,20 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
 
     public DbSet<PaymentNotification> Notifications => Set<PaymentNotification>();
 
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+
+    /// <summary>Behind "INV-yyyy-nnnnnn" invoice numbers (its own sequence, not the order or payment number).</summary>
+    public const string InvoiceNumberSequence = "invoice_number_seq";
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.HasDefaultSchema(Schema);
         builder.HasSequence<long>(PaymentNumberSequence).StartsAt(1);
+        builder.HasSequence<long>(InvoiceNumberSequence).StartsAt(1);
         builder.ApplyConfiguration(new PaymentConfiguration());
         builder.ApplyConfiguration(new PaymentNotificationConfiguration());
+        builder.ApplyConfiguration(new InvoiceConfiguration());
+        builder.ApplyConfiguration(new InvoiceLineConfiguration());
     }
 
     /// <summary>Conventions for every Payments entity; a configuration can still override one property.</summary>
@@ -95,6 +103,58 @@ internal sealed class PaymentNotificationConfiguration : IEntityTypeConfiguratio
 
         builder.HasIndex(n => n.PaymentId);
         builder.HasIndex(n => n.ReceivedAt);
+    }
+}
+
+internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
+{
+    public void Configure(EntityTypeBuilder<Invoice> builder)
+    {
+        builder.ToTable("Invoices");
+        builder.HasKey(i => i.Id);
+        builder.Property(i => i.Id).ValueGeneratedNever();
+
+        builder.Property(i => i.InvoiceNumber).HasMaxLength(20).IsRequired();
+        builder.HasIndex(i => i.InvoiceNumber).IsUnique();
+
+        // Never two invoices for one payment, nor for one order: the database enforces it even when two issuers race.
+        builder.HasIndex(i => i.PaymentId).IsUnique();
+        builder.HasIndex(i => i.OrderId).IsUnique();
+
+        builder.Property(i => i.PaymentNumber).HasMaxLength(20).IsRequired();
+        builder.Property(i => i.OrderNumber).HasMaxLength(20).IsRequired();
+        builder.HasIndex(i => new { i.CustomerCompanyId, i.IssuedAt });
+
+        builder.Property(i => i.Currency).HasMaxLength(3).IsRequired();
+        builder.Property(i => i.BilledCompanyName).HasMaxLength(200).IsRequired();
+        builder.Property(i => i.BilledContactName).HasMaxLength(200).IsRequired();
+        builder.Property(i => i.BilledEmail).HasMaxLength(256).IsRequired();
+        builder.Property(i => i.PickupAddress).HasMaxLength(300).IsRequired();
+        builder.Property(i => i.PickupCity).HasMaxLength(100).IsRequired();
+        builder.Property(i => i.DestinationAddress).HasMaxLength(300).IsRequired();
+        builder.Property(i => i.DestinationCity).HasMaxLength(100).IsRequired();
+        builder.Property(i => i.CargoType).HasMaxLength(500).IsRequired();
+        builder.Property(i => i.QuotationNumber).HasMaxLength(20).IsRequired();
+        builder.Property(i => i.CardBrand).HasMaxLength(20);
+        builder.Property(i => i.CardLast4).HasMaxLength(4);
+
+        builder.HasMany(i => i.Lines)
+            .WithOne()
+            .HasForeignKey(l => l.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(i => i.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class InvoiceLineConfiguration : IEntityTypeConfiguration<InvoiceLine>
+{
+    public void Configure(EntityTypeBuilder<InvoiceLine> builder)
+    {
+        builder.ToTable("InvoiceLines");
+        builder.HasKey(l => new { l.InvoiceId, l.SortOrder });
+        builder.Property(l => l.SortOrder).ValueGeneratedNever();
+        builder.Property(l => l.Label).HasMaxLength(200).IsRequired();
+        builder.Property(l => l.Detail).HasMaxLength(300);
     }
 }
 
