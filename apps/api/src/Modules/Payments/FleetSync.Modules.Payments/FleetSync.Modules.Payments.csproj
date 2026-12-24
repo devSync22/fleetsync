@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FleetSync Payments module (ADR-0002): card payments through PayHere (docs/design/payments-module-plan.md).
+    Slice 0 (KAN-269): PayHere settings and the checkout hash / notify signature only. The "payments" schema,
+    PaymentsDbContext, endpoints and IOrdersForPayments come with checkout and notify (plan §12, slice 1).
+    Other modules use the Contracts project.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FleetSync.Modules.Payments</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ASP.NET Core types (endpoints, auth, HttpContext) without being a web app itself. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FleetSync.Modules.Payments.Contracts\FleetSync.Modules.Payments.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\FleetSync.Application\FleetSync.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Module internals stay internal; only the test projects may see them. -->
+    <InternalsVisibleTo Include="FleetSync.Modules.Payments.UnitTests" />
+    <InternalsVisibleTo Include="FleetSync.IntegrationTests" />
+  </ItemGroup>
+
+</Project>
