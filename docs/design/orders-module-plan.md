@@ -207,6 +207,15 @@ quotation expiry. No migration. The coordinator endpoints are unchanged.
   runner directly. Expiring closes the order, writes the history event and publishes `OrderStatusChanged` (Chat updates
   the room). No notifications in this slice (notifications plan: `quotation` is "planned (Orders)").
 
+### As built (customer order details: the trip)
+
+KAN-262. `GET /api/customer/orders/{orderNumber}` now has a `trip` object next to `tripNumber`: trip number, status (the
+Trips API's value), vehicle plate, driver name, planned start and end, and the started / cargo picked up / completed
+times. It comes from **`ITripsForCustomers`** (Trips.Contracts; Orders now references that contract project, which
+references nothing back), asked only after the company check, so another company's trip is never read. `trip` is null
+when the order never had a trip; vehicle and driver are null while the trip is a draft. No migration; the coordinator
+endpoints are unchanged.
+
 ### As built (customer slice 3)
 
 KAN-253 (customer side, Dissanayake): the customer's Dashboard, in one call. `GET /api/customer/dashboard`,
@@ -224,17 +233,20 @@ exists, because everything on the page except the trip's vehicle and driver is O
   the banner is the one with the soonest `validUntil`.
 - **Trips in progress / trip card**: orders in progress; the card is the one whose trip started last. Assigned,
   started and completed times come from the order's history (`trip-scheduled`, `trip-started`, `delivered`).
-  **Vehicle plate, driver name and planned start/end are null** until the dashboard reads them from
-  `ITripsForCustomers` (KAN-262, not on `main` yet; `TODO(KAN-262)` in `CustomerDashboardService`).
+  Vehicle plate, driver name and planned start/end come from the trip through **`ITripsForCustomers`** (the same
+  contract as Order details, asked only for the company's own order); the trip's own number wins over the one the
+  order recorded. Those four are null when the trip can't be found (vehicle and driver also when the vehicle or the
+  driver's account can't be). The mapping is `CustomerDashboardRules.ActiveTrip`.
 - **Completed this month**: completed orders whose `ClosedAt` falls in the current **Sri Lankan** calendar month
   (`CustomerDashboardRules.MonthBounds`); `completedThisMonthUnpaid` counts those not paid (the "All paid" caption).
 - **Latest orders**: the newest 4 by `CreatedAt`, with cargo name (or description), weight and status.
 - **Recent payments**: no Payments module yet, so they come from the orders' `PaymentReceived` history entries (time
   and amount), newest 2, only for orders still paid (a refunded payment drops off). `invoiceId` is always null until
   Payments issues invoices; the web hides the Invoice button.
-- **Tests**: rules unit-tested with fixed times (month bounds around Colombo midnight); integration tests build orders
-  at fixed past times and check "completed this month" through the service with a fixed clock, so nothing depends
-  on when CI runs.
+- **Tests**: rules unit-tested with fixed times (month bounds around Colombo midnight, the trip card with and without
+  a trip); integration tests build orders at fixed past times and check "completed this month" through the service
+  with a fixed clock, so nothing depends on when CI runs. One integration test saves a real assigned trip (Fleet
+  vehicle, Auth driver) and checks the card's plate, driver name and planned window.
 
 ## 3. Status values (needs agreement — DI-14)
 

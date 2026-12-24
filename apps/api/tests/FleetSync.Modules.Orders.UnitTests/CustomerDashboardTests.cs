@@ -1,6 +1,7 @@
 using System.Reflection;
 using FleetSync.Modules.Orders.Application.CustomerDashboard;
 using FleetSync.Modules.Orders.Domain;
+using FleetSync.Modules.Trips.Contracts;
 
 namespace FleetSync.Modules.Orders.UnitTests;
 
@@ -152,6 +153,69 @@ public sealed class CustomerDashboardTests
     [Fact]
     public void StepTimes_NoHistory_AllNull() =>
         Assert.Equal(new DashboardStepTimes(null, null, null), CustomerDashboardRules.StepTimes([]));
+
+    // ───────────── Trip card: vehicle, driver and window from ITripsForCustomers ─────────────
+
+    private static readonly DateTimeOffset TripDay = new(2026, 12, 15, 2, 30, 0, TimeSpan.Zero);
+
+    private static readonly DashboardStepTimes Steps = new(TripDay.AddHours(-20), TripDay.AddMinutes(10), null);
+
+    private static readonly CustomerTrip AssignedTrip = new(
+        "TRP-2202",
+        "in-progress",
+        "WP LC-4410",
+        "Saman Wijesinghe",
+        TripDay,
+        TripDay.AddHours(5),
+        TripDay.AddMinutes(10),
+        TripDay.AddMinutes(40),
+        null);
+
+    [Fact]
+    public void ActiveTrip_TakesVehicleDriverAndPlannedWindowFromTheTrip_AndStepsFromTheOrder()
+    {
+        var card = CustomerDashboardRules.ActiveTrip("ORD-1060", "TRP-2202", "Nugegoda", "Kandy", Steps, AssignedTrip);
+
+        Assert.Equal(
+            new DashboardTripResponse(
+                "ORD-1060", "TRP-2202", "Nugegoda", "Kandy",
+                Steps.AssignedAt, Steps.StartedAt, null,
+                "WP LC-4410", "Saman Wijesinghe", TripDay, TripDay.AddHours(5)),
+            card);
+    }
+
+    [Fact]
+    public void ActiveTrip_TheTripsOwnNumberWins()
+    {
+        var card = CustomerDashboardRules.ActiveTrip("ORD-1060", "TRP-2190", "Nugegoda", "Kandy", Steps, AssignedTrip);
+
+        Assert.Equal("TRP-2202", card.TripNumber);
+    }
+
+    [Fact]
+    public void ActiveTrip_VehicleOrDriverNotFound_StaysNull_ButTheWindowIsShown()
+    {
+        var unknown = AssignedTrip with { VehiclePlate = null, DriverName = null };
+
+        var card = CustomerDashboardRules.ActiveTrip("ORD-1060", "TRP-2202", "Nugegoda", "Kandy", Steps, unknown);
+
+        Assert.Null(card.VehiclePlate);
+        Assert.Null(card.DriverName);
+        Assert.Equal((TripDay, TripDay.AddHours(5)), (card.PlannedStart!.Value, card.PlannedEnd!.Value));
+    }
+
+    [Fact]
+    public void ActiveTrip_WithoutATrip_KeepsTheOrdersTripNumber_AndTheTripFieldsAreNull()
+    {
+        var card = CustomerDashboardRules.ActiveTrip("ORD-1060", "TRP-2202", "Nugegoda", "Kandy", Steps, trip: null);
+
+        Assert.Equal("TRP-2202", card.TripNumber);
+        Assert.Equal(Steps.StartedAt, card.StartedAt);
+        Assert.Null(card.VehiclePlate);
+        Assert.Null(card.DriverName);
+        Assert.Null(card.PlannedStart);
+        Assert.Null(card.PlannedEnd);
+    }
 
     // ───────────── Response shape ─────────────
 

@@ -85,6 +85,13 @@ apps/api/src/Modules/Trips/
 apps/api/src/Modules/Orders/FleetSync.Modules.Orders.Contracts/   what Trips needs from Orders (§6)
 ```
 
+**Read contracts** in `Trips.Contracts` (read-only, no tracking): `ITripsForChat` (who is on an order's trip, DI-45),
+`ITripsForReports` (trips in a period), `ITripProofOfDelivery` (driver plan), and **`ITripsForCustomers`** (KAN-262):
+`FindForOrderAsync(orderNumber)` gives the order's current trip (not cancelled, else the latest cancelled one, as for
+Chat) with trip number, status, vehicle plate (Fleet `IVehicleDirectory`), driver name (Auth `IStaffDirectory`), planned
+start and end, and started / cargo picked up / completed times. Vehicle and driver are null while the trip is a draft.
+The Orders module's customer Order details use it.
+
 Availability lives inside the Trips module: it is computed mostly from trip assignments. Same patterns as Orders:
 Minimal APIs, `Result<T>` with `trips.*` / `fleet.*` error codes, FluentValidation, GUID keys created in the domain
 (`ValueGenerated.Never`), enums as strings, `xmin` row version, `decimal(18,2)` for money.

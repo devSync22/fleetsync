@@ -2,13 +2,20 @@ using System.Net;
 using System.Text.Json;
 using FleetSync.Application.Security;
 using FleetSync.IntegrationTests.Auth;
+using FleetSync.IntegrationTests.Trips;
 using FleetSync.Modules.Fleet.Contracts;
+using FleetSync.Modules.Fleet.Domain;
+using FleetSync.Modules.Fleet.Infrastructure.Persistence;
 using FleetSync.Modules.Orders.Application.Common;
 using FleetSync.Modules.Orders.Application.CustomerDashboard;
 using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Domain;
 using FleetSync.Modules.Orders.Infrastructure.Persistence;
+using FleetSync.Modules.Trips.Contracts;
+using FleetSync.Modules.Trips.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using static FleetSync.IntegrationTests.Auth.StaffTestHelpers;
 using static FleetSync.IntegrationTests.Orders.CustomerTestHelpers;
 
 namespace FleetSync.IntegrationTests.Orders;
@@ -182,7 +189,7 @@ public sealed class CustomerDashboardApiTests(AuthApiFactory factory)
     }
 
     [Fact]
-    public async Task ActiveTrip_IsTheLatestStarted_WithStepTimesFromTheHistory_AndNoTripDetailsYet()
+    public async Task ActiveTrip_IsTheLatestStarted_WithStepTimesFromTheHistory_AndNoTripDetailsWithoutATrip()
     {
         var customer = await CreateCustomerAsync(factory);
         await SaveAsync(customer, Stage.InProgress, March2025);
@@ -198,13 +205,61 @@ public sealed class CustomerDashboardApiTests(AuthApiFactory factory)
         Assert.Equal(March2025.AddDays(1).AddMinutes(4), TimeOf(trip, "assignedAt"));
         Assert.Equal(March2025.AddDays(1).AddMinutes(5), TimeOf(trip, "startedAt"));
         Assert.Equal(JsonValueKind.Null, trip.GetProperty("completedAt").ValueKind);
-        // TODO(KAN-262): filled from ITripsForCustomers once it is merged.
+        // These orders have no row in the Trips module, so ITripsForCustomers finds nothing.
         foreach (var field in new[] { "vehiclePlate", "driverName", "plannedStart", "plannedEnd" })
         {
             Assert.Equal(JsonValueKind.Null, trip.GetProperty(field).ValueKind);
         }
 
         Assert.Equal(2, Kpi(body, "tripsInProgress"));
+    }
+
+    [Fact]
+    public async Task ActiveTrip_HasTheVehicleDriverAndPlannedWindow_FromTheTrip()
+    {
+        var customer = await CreateCustomerAsync(factory);
+        var orderNumber = await SaveAsync(customer, Stage.InProgress, March2025);
+
+        // A real assigned trip for that order: a vehicle in Fleet, a driver account in Auth.
+        var plate = $"T{Random.Shared.Next(100, 999)} CD-{Random.Shared.Next(1000, 9999)}";
+        var vehicle = Vehicle.Register(plate, "Isuzu", "Forward", VehicleType.Heavy9t, 9, "Colombo depot", 50_000, null, DateTimeOffset.UtcNow);
+        var driverName = $"Saman Driver {Guid.NewGuid().ToString("N")[..6]}";
+        var driverId = await CreateDriverAsync(factory, name: driverName);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var fleet = scope.ServiceProvider.GetRequiredService<FleetDbContext>();
+            fleet.Vehicles.Add(vehicle);
+            await fleet.SaveChangesAsync();
+        }
+
+        TransportOrder order;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            order = await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Orders
+                .AsNoTracking()
+                .SingleAsync(o => o.OrderNumber == orderNumber);
+        }
+
+        var trip = TripsTestHelpers.NewTrip(order);
+        trip.Assign(vehicle.Id, driverId, Guid.CreateVersion7(), TripsTestHelpers.Coordinator, null, DateTimeOffset.UtcNow);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var tripsDb = scope.ServiceProvider.GetRequiredService<TripsDbContext>();
+            tripsDb.Trips.Add(trip);
+            await tripsDb.SaveChangesAsync();
+        }
+
+        var body = await JsonAsync(await ClientFor(factory, customer).GetAsync(Dashboard));
+
+        var card = body.GetProperty("activeTrip");
+        Assert.Equal(orderNumber, card.GetProperty("orderNumber").GetString());
+        Assert.Equal(trip.TripNumber, card.GetProperty("tripNumber").GetString());
+        Assert.Equal(plate, card.GetProperty("vehiclePlate").GetString());
+        Assert.Equal(driverName, card.GetProperty("driverName").GetString());
+        Assert.Equal(trip.PlannedStart, TimeOf(card, "plannedStart"), TimeSpan.FromMilliseconds(1));
+        Assert.Equal(trip.PlannedEnd, TimeOf(card, "plannedEnd"), TimeSpan.FromMilliseconds(1));
+        // Step times still come from the order's history.
+        Assert.Equal(March2025.AddMinutes(5), TimeOf(card, "startedAt"));
     }
 
     // ───────────── Company scoping ─────────────
@@ -389,7 +444,9 @@ public sealed class CustomerDashboardApiTests(AuthApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var service = new CustomerDashboardService(
-            scope.ServiceProvider.GetRequiredService<OrdersDbContext>(), new FixedClock(now));
+            scope.ServiceProvider.GetRequiredService<OrdersDbContext>(),
+            scope.ServiceProvider.GetRequiredService<ITripsForCustomers>(),
+            new FixedClock(now));
         var context = new CustomerContext(
             customer.UserId,
             customer.CompanyId!.Value,

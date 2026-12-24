@@ -160,6 +160,9 @@ buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `Assign
 assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
 inside `TripTransactions`. Trip notifications go through `TripNotifier`.
 
+The customer's Order details read the order's trip (vehicle plate, driver name, planned window, step times) through
+`ITripsForCustomers` (Trips.Contracts, read-only; the Orders module references `Trips.Contracts`, which references nothing).
+
 Chat reads who is on an order through `IOrdersForChat` (Orders.Contracts) and `ITripsForChat` (Trips.Contracts), both
 read-only (DI-45). Orders publishes `OrderStatusChanged` (`IOrderEventHandler<T>`) after commit for its own status
 changes, from `OrderStatusInterceptor` on the DI-registered `OrdersDbContext`; changes saved in the Trips transaction are

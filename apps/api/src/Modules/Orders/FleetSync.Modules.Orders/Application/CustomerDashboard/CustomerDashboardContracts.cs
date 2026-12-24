@@ -1,5 +1,6 @@
 using FleetSync.Modules.Orders.Application.Common;
 using FleetSync.Modules.Orders.Domain;
+using FleetSync.Modules.Trips.Contracts;
 
 namespace FleetSync.Modules.Orders.Application.CustomerDashboard;
 
@@ -37,8 +38,9 @@ internal sealed record DashboardOrderResponse(
     OrderStatus Status);
 
 /// <summary>
-/// The "Trip in progress" card. The step times come from the order's own history. Vehicle, driver and planned window
-/// are null until the dashboard reads them from <c>ITripsForCustomers</c> (KAN-262).
+/// The "Trip in progress" card. The step times come from the order's own history; vehicle plate, driver name and
+/// planned window from the trip (<c>ITripsForCustomers</c>, Trips.Contracts). Those four are null when the trip can't be
+/// found, and vehicle and driver also when the vehicle or the driver's account can't be.
 /// </summary>
 internal sealed record DashboardTripResponse(
     string OrderNumber,
@@ -125,6 +127,30 @@ internal static class CustomerDashboardRules
             Latest(OrderEventType.TripStarted),
             Latest(OrderEventType.Delivered));
     }
+
+    /// <summary>
+    /// The trip card for an order in progress: route and step times from the order, vehicle, driver and planned window
+    /// from its trip. The trip's own number wins over the one the order recorded (they differ only after a re-created
+    /// trip); without a trip the four trip fields are null.
+    /// </summary>
+    public static DashboardTripResponse ActiveTrip(
+        string orderNumber,
+        string? orderTripNumber,
+        string pickupCity,
+        string destinationCity,
+        DashboardStepTimes steps,
+        CustomerTrip? trip) => new(
+        orderNumber,
+        trip?.TripNumber ?? orderTripNumber,
+        pickupCity,
+        destinationCity,
+        steps.AssignedAt,
+        steps.StartedAt,
+        steps.CompletedAt,
+        trip?.VehiclePlate,
+        trip?.DriverName,
+        trip?.PlannedStart,
+        trip?.PlannedEnd);
 
     /// <summary>The dashboard for a company with no orders yet: zeros, nulls and empty lists.</summary>
     public static CustomerDashboardResponse Empty(DashboardCustomerResponse customer) => new(

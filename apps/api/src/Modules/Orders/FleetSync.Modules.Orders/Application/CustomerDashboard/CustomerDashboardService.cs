@@ -2,6 +2,7 @@ using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Application.CustomerQuotations;
 using FleetSync.Modules.Orders.Domain;
 using FleetSync.Modules.Orders.Infrastructure.Persistence;
+using FleetSync.Modules.Trips.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace FleetSync.Modules.Orders.Application.CustomerDashboard;
@@ -9,8 +10,9 @@ namespace FleetSync.Modules.Orders.Application.CustomerDashboard;
 /// <summary>
 /// The customer's Dashboard (customer slice 3): KPI counts, the soonest awaiting quotation, the newest orders, the trip
 /// on the road and the newest payments, all for the caller's company. Read-only: no tracking, nothing is saved.
+/// The trip card's vehicle, driver and planned window come from the Trips module through <see cref="ITripsForCustomers"/>.
 /// </summary>
-internal sealed class CustomerDashboardService(OrdersDbContext db, TimeProvider clock)
+internal sealed class CustomerDashboardService(OrdersDbContext db, ITripsForCustomers trips, TimeProvider clock)
 {
     public async Task<CustomerDashboardResponse> GetAsync(CustomerContext customer, CancellationToken cancellationToken)
     {
@@ -86,7 +88,8 @@ internal sealed class CustomerDashboardService(OrdersDbContext db, TimeProvider 
     }
 
     /// <summary>
-    /// The order on the road whose trip started last. Its steps come from the order's history.
+    /// The order on the road whose trip started last. Its steps come from the order's history; vehicle, driver and
+    /// planned window from its trip, asked only for an order already scoped to the caller's company.
     /// </summary>
     private async Task<DashboardTripResponse?> FindActiveTripAsync(
         IQueryable<TransportOrder> mine, CancellationToken cancellationToken)
@@ -123,20 +126,10 @@ internal sealed class CustomerDashboardService(OrdersDbContext db, TimeProvider 
 
         var steps = CustomerDashboardRules.StepTimes(history.Select(e => (e.Type, e.OccurredAt)));
 
-        // TODO(KAN-262): read vehicle plate, driver name and planned window from ITripsForCustomers
-        // (Trips.Contracts) once it is on main; null until then, as the web shows "—".
-        return new DashboardTripResponse(
-            order.OrderNumber,
-            order.TripNumber,
-            order.PickupCity,
-            order.DestinationCity,
-            steps.AssignedAt,
-            steps.StartedAt,
-            steps.CompletedAt,
-            VehiclePlate: null,
-            DriverName: null,
-            PlannedStart: null,
-            PlannedEnd: null);
+        var trip = await trips.FindForOrderAsync(order.OrderNumber, cancellationToken);
+
+        return CustomerDashboardRules.ActiveTrip(
+            order.OrderNumber, order.TripNumber, order.PickupCity, order.DestinationCity, steps, trip);
     }
 
     /// <summary>
