@@ -1,0 +1,577 @@
+# Payments module — design plan
+
+KAN-266 (requirements and flow), KAN-267 (architecture and security), KAN-393 (payment API contracts). Owner:
+Dissanayake. Status: **proposed, for team review** (23 Dec 2026). Nothing here is built yet.
+
+Sources: DI-22 (payments in scope, decided 10 Nov 2026), DI-06 (automatic full refund on cancellation), use cases
+*Make Payment* and *Download Invoice* (`use-cases.md`), the EER (`data-model.md`: PAYMENT, REFUND, INVOICE), the Orders
+domain (`TransportOrder.RecordPayment`, `OrderPaymentStatus`, `OrderEvent`), and the web pages in
+`apps/web/src/features/payments` (Payment, Payment result, Payment history, Invoice preview). PayHere facts come from
+PayHere's official documentation, linked where used (pages last checked 23 Dec 2026).
+
+Rules this plan keeps: card payments only, through **PayHere**; FleetSync never sees or stores a card number (the web
+already has no card fields: `CardPaymentCard.tsx`); money is `decimal(18,2)` LKR (DI-27); times are UTC
+(`timestamptz`); enums are stored as strings (DI-14) and sent as kebab-case JSON; GUID v7 keys (DI-05); ADR-0002 module
+boundaries.
+
+## 1. Module layout
+
+```
+Modules/Payments/
+├── FleetSync.Modules.Payments.Contracts/   public: events other modules handle (PaymentSucceeded…), later IPaymentsForX
+└── FleetSync.Modules.Payments/
+    ├── Domain/                 Payment, PaymentNotification, PaymentStatus (later Refund, Invoice)
+    ├── Application/
+    │   ├── Checkout/           start checkout, PayHere payload and hash
+    │   ├── Notify/             verify md5sig, apply the result, idempotency
+    │   ├── CustomerPayments/   status (result page), history and KPIs
+    │   └── Abstractions/       IPaymentNumbers, IPayHereSigner
+    ├── Infrastructure/
+    │   ├── Persistence/        PaymentsDbContext (schema "payments", own migrations history)
+    │   └── PayHere/            PayHereOptions, signer (MD5), later the refund client
+    ├── Endpoints/              CustomerPaymentEndpoints, PayHereNotifyEndpoints
+    └── PaymentsModule.cs       AddPaymentsModule() / MapPaymentsEndpoints()
+```
+
+- **Schema** `payments` (not reserved by Supabase). Routes under `/api/customer/payments` (customer) and
+  `/api/payments/payhere/notify` (PayHere, no login). Start checkout sits under the order:
+  `POST /api/customer/orders/{orderNumber}/payments` (the brief's route; mapped by Payments, not Orders).
+- **References**: Payments → `Orders.Contracts` (new `IOrdersForPayments`, §6) and `Auth.Contracts`
+  (`ICustomerDirectory`, for the caller's company and billing contact). Nothing references Payments except through
+  `Payments.Contracts`.
+- **Orders keeps its `PaymentStatus`** as a projection (as `OrderEnums.cs` already says: "the Payments module owns the
+  payments themselves and updates this value"). Coordinator screens, Trips (`ready-orders` = accepted and paid) and the
+  customer order pages keep reading it from Orders.
+
+## 2. Flow
+
+1. **Pay now.** The customer opens Pay (`/customer/quotations/{orderNumber}/pay`). The page shows the summary from the
+   existing `GET /api/customer/orders/{orderNumber}/quotation` (total, validity, route); no new summary endpoint.
+2. **Start checkout.** The page calls `POST /api/customer/orders/{orderNumber}/payments`. Payments asks Orders whether
+   the order is payable and for how much (`IOrdersForPayments.GetPayableAsync`), creates a **pending** payment attempt
+   with its own number (`PAY-2026-000123`), signs the PayHere payload on the server and returns it.
+3. **PayHere page.** The page calls `payhere.startPayment(payload)` (PayHere JavaScript SDK, `sandbox: true` outside
+   production). The customer types the card into PayHere's own window. FleetSync never sees it.
+4. **Notify (server to server).** PayHere POSTs the result to the notify URL. Payments verifies `md5sig`, merchant,
+   amount and currency against the stored attempt, then, **in one database transaction**, updates the attempt and asks
+   Orders to record the result (`IOrdersForPayments.RecordPaymentAsync`, which calls the existing
+   `TransportOrder.RecordPayment` and writes the `PaymentReceived` / `PaymentFailed` history entry). After the commit,
+   Payments publishes `PaymentSucceeded` or `PaymentFailed` (§6).
+5. **Return.** PayHere sends the browser to the return URL, `/customer/payments/{paymentNumber}` (the web's existing
+   result route). PayHere passes **no status** to the return URL ([Checkout API][checkout]), so:
+6. **Result page asks the API.** It polls `GET /api/customer/payments/{paymentNumber}` every 2 s (up to about 60 s)
+   until the status is no longer `pending`, then shows success, failure (with "Try again" while the quotation is still
+   valid) or "still processing".
+
+Closing the PayHere window (`payhere.onDismissed`) leaves the attempt pending; the page stays on Pay and the customer
+can start again (§5.3). The order's status doesn't change.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Customer (browser)
+    participant W as Web app
+    participant P as Payments API
+    participant O as Orders (IOrdersForPayments)
+    participant DB as PostgreSQL
+    participant PH as PayHere
+
+    C->>W: Pay now (ORD-1103)
+    W->>P: POST /api/customer/orders/ORD-1103/payments
+    P->>O: GetPayableAsync(ORD-1103, companyId)
+    O-->>P: payable, 3,750.00 LKR, valid until 30 Dec 18:00
+    P->>DB: insert Payment PAY-2026-000123 (pending)
+    P-->>W: 201 { paymentNumber, checkout payload + hash }
+    W->>PH: payhere.startPayment(payload)
+    C->>PH: card details (PayHere window only)
+    PH->>P: POST /api/payments/payhere/notify (form, md5sig)
+    P->>P: verify md5sig, merchant, amount, currency
+    P->>DB: BEGIN
+    P->>DB: Payment → succeeded (status_code 2)
+    P->>O: RecordPaymentAsync(..., transaction)
+    O->>DB: order PaymentStatus → paid, OrderEvent payment-received
+    P->>DB: COMMIT
+    P-->>PH: 200 OK
+    P-)P: publish PaymentSucceeded (after commit)
+    PH-->>C: redirect to return URL /customer/payments/PAY-2026-000123
+    loop until not pending
+        W->>P: GET /api/customer/payments/PAY-2026-000123
+        P-->>W: { status: "succeeded", ... }
+    end
+    W-->>C: Payment successful
+```
+
+The return can arrive **before** the notify (PayHere sends both at about the same time). The poll covers that. A
+notify that never arrives leaves the attempt pending: the result page says the payment is still being processed and
+links to the order; §11 (later) adds the PayHere Retrieval API to settle it.
+
+## 3. Data (`payments` schema)
+
+### Payment (EER PAYMENT + DI-22 PayHere fields), table `payments.Payments`
+
+One row **per attempt**: a failed or abandoned attempt is kept (EER relationship 28: "Failed attempts are kept").
+
+| Column | Type | Notes |
+|---|---|---|
+| Id | uuid (v7) | PK |
+| PaymentNumber | string(20), unique | `PAY-2026-000123`; also PayHere's `order_id`, the web's result-page id and the customer's reference |
+| OrderId | uuid | the Orders order (no FK across schemas, ADR-0002) |
+| OrderNumber | string(20) | for lists and support; index |
+| CustomerCompanyId | uuid | every customer query filters by it; index `(CustomerCompanyId, CreatedAt)` |
+| CustomerUserId | uuid | who started it |
+| PickupCity, DestinationCity | string(100) | copied at checkout for Payment history ("Nugegoda → Kurunegala") |
+| Amount | decimal(18,2) | LKR; the accepted quotation's total at checkout |
+| Currency | string(3) | `LKR` only for now |
+| Status | string | `PaymentStatus` below |
+| PayHerePaymentId | string(30)? | PayHere's `payment_id` from the notify; unique when set |
+| StatusCode | int? | last PayHere `status_code` |
+| StatusMessage | string(200)? | PayHere's `status_message` (the failure reason the web shows) |
+| Method | string(20)? | `VISA`, `MASTER`, `AMEX`… |
+| CardLast4 | string(4)? | from the masked `card_no` (`************4564` → `4564`); nothing else of the card |
+| CardExpiry | string(4)? | `MMYY`, for the receipt only; may be dropped if the team prefers |
+| CreatedAt | timestamptz | checkout started |
+| CompletedAt | timestamptz? | first final status (succeeded, failed, cancelled) |
+| OrderRecorded | bool | the order took the result (false: §5.4 edge cases) |
+| Version | xmin | row version (as on orders) |
+
+### PaymentNotification, table `payments.PaymentNotifications`
+
+Every notify call, for audit and idempotency: Id, PaymentId (null when the attempt is unknown), ReceivedAt, OrderId (as
+sent), PayHerePaymentId, StatusCode, Amount and Currency (as sent), SignatureValid (bool), Outcome
+(`applied`, `duplicate`, `ignored`, `rejected`) and a short Reason. **Not stored:** `md5sig`, card holder name, card
+number, the raw body.
+
+### PaymentStatus
+
+| Value (JSON) | Meaning | From PayHere `status_code` |
+|---|---|---|
+| `pending` | checkout started, or PayHere said pending | none yet, or `0` |
+| `succeeded` | paid | `2` |
+| `failed` | declined or failed | `-2` |
+| `cancelled` | the customer cancelled on PayHere | `-1` |
+| `charged-back` | reversed by the card holder's bank after success | `-3` |
+| `expired` | no result within `PendingTimeout`; a newer attempt replaced it (§5.3) | none |
+| `refunded` | later (§11), when a refund completes | (Refund API) |
+
+Status codes from the [Checkout API][checkout]: 2 success, 0 pending, −1 canceled, −2 failed, −3 chargedback.
+Transitions only move forward: `pending → succeeded | failed | cancelled | expired`, `succeeded → charged-back |
+refunded`. An `expired` attempt can still become `succeeded` if PayHere reports success late (the money was taken).
+
+### How the statuses map
+
+| Payments | Order `PaymentStatus` (Orders) | Order history event | Web result page | Web history |
+|---|---|---|---|---|
+| pending | unchanged (`awaiting-payment`) | — | `pending` | not listed |
+| succeeded | `paid` | `payment-received` (amount, PayHere id) | `success` | `paid` |
+| failed | `payment-failed` | `payment-failed` | `failed` | `failed` |
+| cancelled | unchanged | — | `failed` ("You cancelled the payment") | not listed |
+| expired | unchanged | — | `pending` → "not completed" | not listed |
+| charged-back | unchanged in this plan (open question 6) | — | — | `paid` with a flag (later) |
+| refunded (later) | `refunded` | refund events (later) | — | `refunded` |
+
+### Later tables (sketch only, no migration now)
+
+- **Refund** (EER REFUND, DI-06): Id, PaymentId, Amount, Currency, Status (`requested`, `succeeded`, `failed`), Reason,
+  TripNumber (what triggered it), PayHereRefundId (the Refund API's `data`), RequestedAt, CompletedAt, FailureReason.
+  One refund per payment (EER 30: 0..1), full amount.
+- **Invoice** (EER INVOICE, one per order): Id, InvoiceNumber, OrderId, PaymentId, BilledTo (company snapshot), Lines
+  (as on the quotation), Total, IssuedAt, FileReference (stored PDF). Format and numbering are open (Q8, §13).
+
+## 4. API
+
+JSON camelCase, ISO 8601 UTC, ProblemDetails with `errorCode` (`payments.*`). The PayHere payload is the one exception:
+its keys are PayHere's own snake_case names, because the JavaScript SDK takes the object as it is.
+
+### 4.1 Start checkout — `POST /api/customer/orders/{orderNumber}/payments`
+
+`RequireCustomer`; the company comes from `CustomerScope` / `ICustomerDirectory`, never from the request. No body.
+
+**201 Created**, `Location: /api/customer/payments/PAY-2026-000123`:
+
+```json
+{
+  "paymentNumber": "PAY-2026-000123",
+  "orderNumber": "ORD-1103",
+  "status": "pending",
+  "amount": 3750.00,
+  "currency": "LKR",
+  "checkout": {
+    "sandbox": true,
+    "merchant_id": "<sandbox merchant id>",
+    "return_url": "http://localhost:5173/customer/payments/PAY-2026-000123",
+    "cancel_url": "http://localhost:5173/customer/quotations/ORD-1103/pay",
+    "notify_url": "https://<public-host>/api/payments/payhere/notify",
+    "order_id": "PAY-2026-000123",
+    "items": "Transport order ORD-1103",
+    "amount": "3750.00",
+    "currency": "LKR",
+    "hash": "<uppercase MD5, §7.1>",
+    "first_name": "Dilini",
+    "last_name": "Perera",
+    "email": "orders@lankatiles.lk",
+    "phone": "0772145590",
+    "address": "No. 215, Nawala Road",
+    "city": "Nugegoda",
+    "country": "Sri Lanka",
+    "custom_1": "ORD-1103"
+  }
+}
+```
+
+- All fields PayHere marks required are present ([Checkout API][checkout]: merchant_id, return_url, cancel_url,
+  notify_url, first_name, last_name, email, phone, address, city, country, order_id, items, currency, amount, hash).
+  Billing name, email and phone come from the customer's account; address and city from the order's pickup (open
+  question 5).
+- `amount` in the payload is a **string with exactly two decimals and no thousands separator**, the same text that is
+  hashed.
+- Starting again while a recent attempt is still pending returns **200** with that same attempt (same number, payload
+  and hash), so double clicks and refreshes don't create attempts (§5.3).
+
+| Status | errorCode | When |
+|---|---|---|
+| 403 | `orders.customer_profile_missing` | no company or a deactivated account (as the other customer endpoints) |
+| 404 | `orders.not_found` | unknown order or another company's |
+| 409 | `payments.already_paid` | the order is paid |
+| 409 | `payments.not_payable` | not accepted (pending review, quoted, declined, cancelled…); extension `orderStatus` |
+| 409 | `payments.quotation_expired` | the accepted quotation is past its `validUntil` (DI-47) |
+| 503 | `payments.gateway_unavailable` | PayHere isn't configured in this environment (no merchant id or secret) |
+
+### 4.2 PayHere notify — `POST /api/payments/payhere/notify`
+
+`AllowAnonymous` (PayHere doesn't log in); protected by the **md5sig check** (§7.2), a rate limit and the rules in §5.
+Body: `application/x-www-form-urlencoded` with PayHere's fields: `merchant_id`, `order_id`, `payment_id`,
+`payhere_amount`, `payhere_currency`, `status_code`, `md5sig`, `custom_1`, `custom_2`, `method`, `status_message`, and
+for card payments `card_holder_name`, `card_no` (masked), `card_expiry` ([Checkout API][checkout]).
+
+| Response | When |
+|---|---|
+| 200 (empty) | verified and applied, or a duplicate of what is already recorded (idempotent) |
+| 400 | signature invalid, unknown merchant, unknown `order_id`, amount or currency mismatch (logged; nothing changes) |
+
+Not in OpenAPI's customer section; documented here and in the Postman collection (§8).
+
+### 4.3 Payment status (result page) — `GET /api/customer/payments/{paymentNumber}`
+
+`RequireCustomer`, company-scoped (another company's payment is 404 `payments.not_found`).
+
+```json
+{
+  "paymentNumber": "PAY-2026-000123",
+  "orderNumber": "ORD-1103",
+  "status": "succeeded",
+  "amount": 3750.00,
+  "currency": "LKR",
+  "method": "VISA",
+  "cardLast4": "1292",
+  "reference": "320025071278",
+  "failureReason": null,
+  "createdAt": "2026-12-23T09:41:02Z",
+  "completedAt": "2026-12-23T09:42:10Z",
+  "quotationValidUntil": "2026-12-30T12:30:00Z",
+  "invoiceNumber": null
+}
+```
+
+`reference` is PayHere's `payment_id` (null until the notify); `failureReason` is PayHere's `status_message` for a
+failed attempt, or "You cancelled the payment." for a cancelled one; `invoiceNumber` stays null until invoices exist.
+The web maps `succeeded → success`, `failed | cancelled → failed`, `pending | expired → pending`.
+
+### 4.4 Payment history — `GET /api/customer/payments?status=&period=&page=&pageSize=`
+
+`RequireCustomer`, company-scoped. `status`: `all` (default), `paid`, `failed`, `refunded`; `period`:
+`last-3-months` (default), `last-6-months`, `this-year` (Sri Lankan calendar, as the web's filters); 20 per page, max 100.
+Lists succeeded, failed and (later) refunded attempts, newest first; pending, cancelled and expired ones are left out.
+
+```json
+{
+  "items": [
+    {
+      "paymentNumber": "PAY-2026-000123",
+      "orderNumber": "ORD-1103",
+      "createdAt": "2026-12-23T09:41:02Z",
+      "completedAt": "2026-12-23T09:42:10Z",
+      "pickupCity": "Kurunegala",
+      "destinationCity": "Kurunegala",
+      "amount": 3750.00,
+      "status": "paid",
+      "reference": "320025071278",
+      "failureReason": null,
+      "invoiceNumber": null
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "totalCount": 1,
+  "kpis": {
+    "paidThisMonth": { "amount": 3750.00, "count": 1 },
+    "lastPayment": { "amount": 3750.00, "orderNumber": "ORD-1103", "paidAt": "2026-12-23T09:42:10Z" },
+    "failedThisMonth": 0,
+    "paidThisYear": { "amount": 3750.00, "orderCount": 1 }
+  }
+}
+```
+
+KPIs are over all of the company's payments whatever the filters (as the web's `PaymentKpis`), month and year in Sri
+Lankan time. The web's `defaultInvoiceId` and the invoice preview wait for invoices (§11).
+
+### 4.5 Policies
+
+| Endpoint | Policy |
+|---|---|
+| start checkout, payment status, payment history | `RequireCustomer` + company scope in every query |
+| PayHere notify | `AllowAnonymous` + md5sig + rate limit |
+| (later) coordinator view of an order's payments, refunds | `RequireOperations`; Fleet Owner read-only GETs only |
+
+## 5. Rules
+
+### 5.1 Payable
+
+An order is payable when it is **Accepted**, its payment is `awaiting-payment` or `payment-failed`
+(`TransportOrder.CanRecordPayment`), and the accepted quotation's `validUntil` hasn't passed (**DI-47**, proposed
+default: after that the coordinator sends a new quotation). The amount is the accepted quotation's total; the client
+never sends an amount.
+
+### 5.2 Applying a notify (idempotent)
+
+In order, for each call:
+
+1. Parse the form; compute `md5sig` (§7.2); compare in constant time. Wrong → 400, record `rejected`.
+2. `merchant_id` must be ours; `order_id` must be a known payment number. Otherwise 400, `rejected`.
+3. `payhere_amount` must equal the attempt's `Amount` (as decimals) and `payhere_currency` its `Currency`. Otherwise
+   400, `rejected` and a warning log: a tampered or mismatched payment is never applied.
+4. Map `status_code` to the new status. If the attempt already has it (PayHere called twice), answer 200, record
+   `duplicate`, change nothing. A backward move (e.g. `failed` after `succeeded`) is ignored: 200, `ignored`.
+5. Otherwise, in one transaction (§6.1): update the attempt (status, PayHere id, code, message, method, last 4,
+   `CompletedAt`), and for `succeeded` / `failed` call `RecordPaymentAsync`. Commit, then publish the event.
+
+The attempt's row version (xmin) settles two notify calls racing: the loser reloads once and goes through step 4 again.
+A unique index on `PayHerePaymentId` stops one PayHere payment being attached to two attempts.
+
+### 5.3 Attempts
+
+- At most one **open** attempt per order. Starting checkout within `Payments:PendingTimeoutMinutes` (15) of an open
+  attempt returns it (§4.1). After that the old one becomes `expired` and a new attempt (new `order_id`) is created,
+  because PayHere `order_id`s must not be reused for a new payment.
+- A failed or cancelled attempt never blocks a new one while the order is payable.
+
+### 5.4 Edge cases
+
+| Case | Handling |
+|---|---|
+| Success arrives after the attempt `expired` | Accept it (money was taken): attempt `succeeded`, order recorded if still payable |
+| Success arrives but the order is no longer payable (paid by another attempt, or cancelled meanwhile) | Attempt `succeeded`, `OrderRecorded = false`, error log; shown to coordinators later and refunded (§11). Rare: §5.3 keeps one open attempt |
+| Success after the quotation's `validUntil` | Accept it: the validity is checked when checkout starts, not when PayHere answers |
+| Charge-back (−3) after success | Attempt `charged-back`; order unchanged; warning log (open question 6) |
+| Notify never arrives | Attempt stays pending; the result page says "still processing"; settled later by the Retrieval API or support |
+
+## 6. Contracts (KAN-393)
+
+### 6.1 `IOrdersForPayments` (Orders.Contracts, new)
+
+```
+Task<PayableOrder?> GetPayableAsync(string orderNumber, Guid customerCompanyId, CancellationToken ct)
+    // null: unknown or another company's order (→ 404)
+PayableOrder(OrderId, OrderNumber, OrderStatus (kebab text), PaymentStatus (kebab text), IsPayable,
+             Amount, Currency, QuotationNumber, QuotationValidUntil, PickupAddress, PickupCity, DestinationCity,
+             CustomerContact (name, email, phone))
+
+Task<OrderPaymentResult> RecordPaymentAsync(Guid orderId, bool succeeded, string payHerePaymentId,
+                                            DateTimeOffset at, DbTransaction transaction, CancellationToken ct)
+OrderPaymentResult: Success | Failed(errorCode: not_found | not_payable | concurrent_change)
+```
+
+`RecordPaymentAsync` calls the existing `TransportOrder.RecordPayment(succeeded, reference, now)`, so the order's
+`PaymentStatus` and its `payment-received` / `payment-failed` history entries stay exactly as today (the customer
+dashboard's recent payments, KAN-253, read those entries). Read-only lookups use `AsNoTracking`.
+
+**Shared transaction: the existing pattern.** Trips already does this with Orders and Fleet: `TripTransactions`
+(Trips) opens the transaction and passes its `DbTransaction` to `IOrdersForTrips` / `IOdometerRecorder`, which join it
+with `OrdersDbContext.CreateOnTransactionAsync` / `FleetDbContext.CreateOnTransactionAsync` (all modules share one
+PostgreSQL database, each in its own schema). Payments follows it: a `PaymentTransactions` class in Payments opens the
+transaction on `PaymentsDbContext`, saves the attempt and passes the transaction to `RecordPaymentAsync`; it commits only
+when both succeed. Two consequences, both already true for Trips:
+
+- A context created on the shared transaction has **no `OrderStatusInterceptor`**, so Orders doesn't publish
+  `OrderStatusChanged` for these saves. That is fine here: recording a payment doesn't change the order's status (it
+  stays Accepted); `PaymentSucceeded` (below) announces it instead.
+- If the order rejects the change (`not_payable`), the attempt is still saved as `succeeded` with
+  `OrderRecorded = false` in a second, Payments-only save (§5.4), because the money was taken.
+
+### 6.2 What Payments publishes (Payments.Contracts)
+
+`IPaymentEventHandler<T>` (same style as `ITripEventHandler<T>` and `IOrderEventHandler<T>`), published after commit:
+
+| Event | Fields | Who handles it |
+|---|---|---|
+| `PaymentSucceeded` | PaymentId, PaymentNumber, OrderId, OrderNumber, CustomerCompanyId, Amount, Currency, OccurredAt | Notifications (later: "Payment received" email and in-app); Chat (room shows "paid"); Trips needs nothing (it reads `PaymentStatus` from Orders) |
+| `PaymentFailed` | same, plus Reason | Notifications (later) |
+| `RefundCompleted` (later) | PaymentNumber, OrderNumber, Amount, OccurredAt | Notifications, Orders (→ `refunded`) |
+
+Later read contracts, only when a screen needs them: `IPaymentsForDashboard` (invoice numbers for the customer
+dashboard's recent payments) and `IPaymentsForReports` (Reports' orders-payments report reads Orders today).
+
+## 7. Security
+
+### 7.1 Checkout hash (server only)
+
+From PayHere's [Checkout API][checkout] and [JavaScript SDK][jssdk] pages:
+
+```
+hash = UPPER( MD5( merchant_id + order_id + amount + currency + UPPER( MD5( merchant_secret ) ) ) )
+```
+
+`amount` formatted with two decimals and no thousands separator (`3750.00`; .NET `ToString("0.00",
+CultureInfo.InvariantCulture)`). PayHere says the hash must not be generated on the client, because that exposes the
+merchant secret; it is built in `IPayHereSigner` and only the result goes to the browser.
+
+### 7.2 Notify signature
+
+From the [Checkout API][checkout] ("Verifying the Payment Status"):
+
+```
+md5sig = UPPER( MD5( merchant_id + order_id + payhere_amount + payhere_currency + status_code + UPPER( MD5( merchant_secret ) ) ) )
+```
+
+Use the posted values **as received** (the exact `payhere_amount` text) when computing it; compare with the posted
+`md5sig` in constant time. Only then compare the amount and currency with the stored attempt (§5.2 step 3). MD5 is
+PayHere's choice, not ours; the secret never leaves the server, and the amount check stops a valid signature for a
+different amount being reused.
+
+### 7.3 Secrets and configuration
+
+`Payments:PayHere` options: `MerchantId`, `MerchantSecret`, `Sandbox` (true except production), `NotifyUrl`,
+`ReturnUrl` / `CancelUrl` templates (`{paymentNumber}`, `{orderNumber}`), `PendingTimeoutMinutes`.
+
+- **Merchant secret**: `dotnet user-secrets` on developer machines (`Payments:PayHere:MerchantSecret` in
+  `FleetSync.Api`), the VM's `.env` as `Payments__PayHere__MerchantSecret` in the hosted environments. Never in
+  `appsettings*.json`, git, the web app, Postman collections committed to the repo, or logs.
+- Missing id or secret: checkout answers 503 `payments.gateway_unavailable` and notify 400; in Production the API
+  refuses to start without them.
+- The merchant secret is **per domain or app**: PayHere issues it after the domain is added and approved (up to
+  24 hours), and checkout must come from that domain ([Checkout API][checkout], Prerequisites). Each environment's web
+  domain needs its own secret (open question 2).
+- The refund API (later) uses a separate App ID / App Secret, with the same handling.
+
+### 7.4 What is logged
+
+Logged: payment number, order number, PayHere `payment_id`, `status_code`, the verification outcome and the
+`PaymentNotifications.Outcome`. **Never logged:** merchant secret, hash, `md5sig`, card holder name, card number (even
+masked), card expiry, the customer's email or phone, or raw notify bodies. Warnings for rejected notifies (bad
+signature, amount mismatch); errors for `OrderRecorded = false`.
+
+### 7.5 Other
+
+- Notify gets its own rate-limit policy (fixed window, e.g. 60 per minute per IP), separate from the auth limiter.
+- HTTPS only for the notify URL in hosted environments. PayHere's notify source IPs aren't published in the pages read,
+  so the signature is the protection, not an IP allow list.
+- The customer endpoints never trust anything from the browser except the order number (company from the token,
+  amount from Orders).
+
+## 8. Local testing
+
+1. **Sandbox account**: register at sandbox.payhere.lk (a sandbox account can't become live —
+   [Sandbox and testing][sandbox]). Under Integrations, take the Merchant ID; add the domain or app you test from and
+   wait for approval to get the merchant secret ([Checkout API][checkout]). Put both in user secrets.
+2. **Notify URL**: PayHere can't reach localhost ("You cannot test the payment notification on localhost",
+   [Checkout API][checkout]). Run `ngrok http 5215` and set `Payments:PayHere:NotifyUrl` to
+   `https://<id>.ngrok-free.app/api/payments/payhere/notify` (user secrets; the ngrok host changes per run unless
+   reserved).
+3. **Test cards** ([Sandbox and testing][sandbox]; any name, CVV and future expiry):
+
+   | Result | Visa | Mastercard | Amex |
+   |---|---|---|---|
+   | Success | 4916217501611292 | 5307732125531191 | 346781005510225 |
+   | Insufficient funds | 4024007194349121 | 5459051433777487 | 370787711978928 |
+   | Limit exceeded | 4929119799365646 | 5491182243178283 | 340701811823469 |
+   | Do not honor | 4929768900837248 | 5388172137367973 | 374664175202812 |
+   | Network error | 4024007120869333 | 5237980565185003 | 373433500205887 |
+
+4. **Notify from Postman** (no ngrok needed): start a checkout to get a pending `PAY-…` number, then
+   `POST http://localhost:5215/api/payments/payhere/notify`, body *x-www-form-urlencoded* with `merchant_id`,
+   `order_id` (the payment number), `payment_id` (any number, e.g. `320025071278`), `payhere_amount` (`3750.00`),
+   `payhere_currency` (`LKR`), `status_code` (`2`), `method` (`VISA`), `status_message`, `card_no`
+   (`************1292`) and `md5sig` = `{{md5sig}}` from this pre-request script. The secret lives in a **local**
+   Postman environment variable (type *secret*), never in a committed collection:
+
+   ```js
+   const id = pm.environment.get('payhereMerchantId');
+   const secret = pm.environment.get('payhereMerchantSecret');
+   const orderId = pm.environment.get('paymentNumber');
+   const amount = '3750.00', currency = 'LKR', status = '2';
+   const secretHash = CryptoJS.MD5(secret).toString().toUpperCase();
+   pm.environment.set('md5sig', CryptoJS.MD5(id + orderId + amount + currency + status + secretHash).toString().toUpperCase());
+   ```
+
+   Then send it again (duplicate → 200, nothing changes), with a wrong `md5sig` (400) and with `payhere_amount`
+   `1.00` re-signed (400, amount mismatch).
+5. Integration tests never call PayHere: they post signed notifies to the API with a test merchant secret.
+
+## 9. Migration
+
+New schema `payments` and a first migration (`InitialPayments`: `Payments`, `PaymentNotifications`, the payment-number
+sequence, indexes), with its own history table `payments.__EFMigrationsHistory` (ADR-0002). Like every migration it is
+**applied to the shared Supabase database only from `main`, by Thamod, Senuth or Prasad** (ADR-0003); feature branches
+use a local database. No Orders migration is needed: `IOrdersForPayments` uses existing columns.
+
+## 10. Tests
+
+- **Unit**: hash and md5sig against PayHere's documented formula (fixed inputs, known output), amount formatting
+  (`3750` → `3750.00`, no separators), status-code mapping, forward-only transitions, payable rule incl. DI-47, attempt
+  reuse within the timeout, history period bounds in Sri Lankan time.
+- **Integration (PostgreSQL)**: checkout for a payable order (201) and every 409/404/403; notify success → order paid
+  with a `payment-received` event in the same transaction; failure → `payment-failed`; duplicate notify (no second
+  event); bad signature and amount mismatch (400, nothing changes); a notify racing another (row version); order
+  cancelled before success (`OrderRecorded = false`); company scoping on status and history; 401 without a token, 403
+  for a coordinator.
+
+## 11. Later (plans only)
+
+### Refunds (DI-06, DI-22)
+
+- **Trigger**: Payments handles `TripCancelled` (Trips.Contracts) when `AwaitsRefund` is true (the order was paid and
+  Orders wrote `refund-pending`). It creates a `Refund` for the order's succeeded payment, full amount.
+- **PayHere Refund API** ([Refund API][refund]): get an OAuth token with client credentials
+  (`POST /merchant/v1/oauth/token`, Basic auth with Base64 `AppID:AppSecret`), then
+  `POST /merchant/v1/payment/refund` with `{ "payment_id", "description" }` (no `amount` for a full refund). Response
+  `status` 1 success, 0 error initiating, −1 failed; `data` is PayHere's refund number. Live use needs the domain and
+  the server IP whitelisted by PayHere; limit 20 requests per 10 s.
+- **After success**: Orders moves the order from `paid` to `refunded` (a new `IOrdersForPayments.RecordRefundAsync`,
+  new domain method, history "Refunded"); `RefundCompleted` is published; history shows `refunded`.
+- **Failure**: retried by a background runner with backoff; after N failures shown to coordinators. Same idempotency
+  rules (one refund per payment).
+
+### Invoice PDF (Q8)
+
+One invoice per paid order (EER INVOICE), issued on `PaymentSucceeded`; the PDF is generated with QuestPDF (already
+used by Reports) and stored through Documents when it has a contract (until then like Reports' stored exports).
+Content follows the web's `InvoicePreview`: invoice number, issue date, billed to (company), order number, trip date,
+the quotation lines and total, card last 4, PayHere reference, and a status badge (a refunded order keeps its invoice).
+Endpoints `GET /api/customer/invoices/{invoiceNumber}` and `…/pdf`. **Format and numbering are open** (open question
+3): the web mocks use `INV-2026-1049` (year + order number), which breaks if an order is invoiced twice.
+
+## 12. Delivery slices (one PR each)
+
+1. **Checkout and notify** (KAN-393 contracts + KAN-267): module skeleton, `payments` schema and migration,
+   `IOrdersForPayments`, start checkout, notify, payment status, Postman requests, tests.
+2. **Payment history** with KPIs.
+3. **Web**: Pay page calls checkout and the JS SDK, result page polls, history page; Accept goes back to the payment
+   page (the `TODO(Payments)` from KAN-278).
+4. **Refunds** (after the team confirms the Refund API key and IP whitelisting).
+5. **Invoices** (after Q8 is answered).
+
+## 13. Open questions for the team
+
+| # | Question | Proposed default |
+|---|---|---|
+| 1 | Who owns the PayHere **sandbox** account (and later the live one), and who holds the merchant secret? | Dissanayake creates the sandbox account and shares the secret only through user secrets / the VM `.env`; live account by the supervisor's decision |
+| 2 | The **notify URL** and web domain on Azure: which public HTTPS host, and which domains get a merchant secret? | Notify on the API VM's HTTPS host (`/api/payments/payhere/notify`); one merchant secret per web domain (local, demo, production) |
+| 3 | **Invoice format and numbering** (Q8; the requirements text isn't in the repo) | One invoice per paid order, `INV-2026-000123` from its own sequence, content as the web's `InvoicePreview`, PDF via QuestPDF; no tax lines until the team says the business is VAT-registered |
+| 4 | **DI-47**: is an accepted quotation payable after its `validUntil`? | No: payable until `validUntil`; after that the coordinator sends a new quotation |
+| 5 | PayHere requires billing name, email, phone, address and city: which ones? | The signed-in customer's name, email and phone; the order's pickup address and city; country "Sri Lanka" |
+| 6 | **Charge-backs** (`status_code` −3): what happens to the order and trip? | Record it on the payment and alert coordinators; no automatic order change |
+| 7 | Payment notifications (email / in-app) | Handled by Notifications from `PaymentSucceeded` / `PaymentFailed`, in its own plan |
+
+[checkout]: https://support.payhere.lk/api-&-mobile-sdk/checkout-api
+[jssdk]: https://support.payhere.lk/api-&-mobile-sdk/javascript-sdk
+[refund]: https://support.payhere.lk/api-&-mobile-sdk/refund-api
+[sandbox]: https://support.payhere.lk/sandbox-and-testing

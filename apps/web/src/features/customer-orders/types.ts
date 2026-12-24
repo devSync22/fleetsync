@@ -244,9 +244,10 @@ export interface QuotationLine {
 export interface CustomerQuotation {
   orderId: string
   status: QuotationStatus
-  sentBy: string
-  /** "Operational Coordinator" */
-  sentByRole: string
+  /** The coordinator's name; null when the API can't find their account. */
+  sentBy: string | null
+  /** "Operational Coordinator"; null with `sentBy`. */
+  sentByRole: string | null
   /** ISO date-time the coordinator sent it (for sorting). */
   sentAt: string
   /** "today at 11:20" */
