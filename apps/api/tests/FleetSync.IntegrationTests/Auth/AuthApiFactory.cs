@@ -47,6 +47,10 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Email:Transport", "Pickup");
         // The tests run the quotation expiry job themselves (QuotationExpiryRunner), never on a timer.
         builder.UseSetting("Orders:QuotationExpiry:Enabled", "false");
+        // PayHere sandbox-style test values (not a real merchant); notify tests sign their forms with them.
+        builder.UseSetting("Payments:PayHere:MerchantId", Payments.PaymentTestHelpers.MerchantId);
+        builder.UseSetting("Payments:PayHere:MerchantSecret", Payments.PaymentTestHelpers.MerchantSecret);
+        builder.UseSetting("Payments:NotifyPermitLimit", "100000");
 
         builder.ConfigureTestServices(services =>
         {
@@ -102,6 +106,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         await scope.ServiceProvider.GetRequiredService<Modules.Trips.Infrastructure.Persistence.TripsDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Email.Infrastructure.Persistence.EmailDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<Modules.Reports.Infrastructure.Persistence.ReportsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Payments.Infrastructure.Persistence.PaymentsDbContext>().Database.MigrateAsync();
     }
 
     async Task IAsyncLifetime.DisposeAsync()

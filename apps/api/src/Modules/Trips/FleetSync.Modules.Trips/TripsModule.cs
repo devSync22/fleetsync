@@ -5,6 +5,7 @@ using FleetSync.Modules.Trips.Application.Availability;
 using FleetSync.Modules.Trips.Application.CoordinatorTrips;
 using FleetSync.Modules.Trips.Application.DriverTrips;
 using FleetSync.Modules.Trips.Application.ForChat;
+using FleetSync.Modules.Trips.Application.ForCustomers;
 using FleetSync.Modules.Trips.Application.ForReports;
 using FleetSync.Modules.Trips.Endpoints;
 using Microsoft.Extensions.Options;
@@ -80,6 +81,8 @@ public static class TripsModule
         services.AddScoped<ITripsForReports, TripsForReports>();
         // Who is on an order's trip, for the Chat module's rooms (Trips.Contracts, DI-45).
         services.AddScoped<ITripsForChat, TripsForChat>();
+        // An order's trip as the customer sees it: vehicle, driver, window, step times (Trips.Contracts).
+        services.AddScoped<ITripsForCustomers, TripsForCustomers>();
 
         // shortcut: replace with Documents contract (Aravindi) – only DraftTripEvidenceStore. Only with Drafts:Enabled (DI-44).
         services.AddSingleton<ITripEvidenceStore>(sp =>

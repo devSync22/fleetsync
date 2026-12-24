@@ -18,8 +18,7 @@ import { RouteCargoCard } from '../components/RouteCargoCard'
 import { useQuotation } from '../hooks/useQuotation'
 import { quotationBadge } from '../quotationStatus'
 
-// TODO: point at the Quotations list once it exists — there is no Quotations list screen in Figma yet.
-const QUOTATIONS_CRUMB = { label: 'Quotations', to: '/customer/orders?tab=quoted' }
+const QUOTATIONS_CRUMB = { label: 'Quotations', to: '/customer/quotations' }
 
 /** "Customer — Fare quotation" (160:5892), plus accepted / declined / expired states. */
 export function FareQuotationPage() {
@@ -66,6 +65,10 @@ export function FareQuotationPage() {
 
   const quotation = state.data
   if (!status) return null
+  const sender = quotation.sentBy ? `Sent by ${quotation.sentBy}${quotation.sentByRole ? `, ${quotation.sentByRole}` : ''} · ` : 'Sent '
+  // 409s show once above the page; other errors stay next to the button or in the dialog.
+  const acceptError = quote.acceptError?.status === 409 ? null : quote.acceptError
+  const declineError = quote.declineError?.status === 409 ? null : quote.declineError
 
   return (
     <div className="flex flex-col gap-6">
@@ -78,8 +81,10 @@ export function FareQuotationPage() {
             <StatusBadge status={quotationBadge[status]} />
           </span>
         }
-        description={`Sent by ${quotation.sentBy}, ${quotation.sentByRole} · ${quotation.sentAtLabel}`}
+        description={`${sender}${quotation.sentAtLabel}`}
       />
+
+      {quote.conflict && <Banner tone="danger" title="Your answer wasn’t saved" message={quote.conflict.message} />}
 
       <QuotationNotice quotation={quotation} status={status} />
 
@@ -103,8 +108,8 @@ export function FareQuotationPage() {
             status={status}
             accepting={quote.accepting}
             declining={quote.declining}
-            acceptError={quote.acceptError}
-            onAccept={() => void quote.acceptAndPay()}
+            acceptError={acceptError}
+            onAccept={() => void quote.acceptAndOpenOrder()}
             onDecline={() => setDeclineOpen(true)}
           />
           <OrderQuestionsCard
@@ -126,7 +131,7 @@ export function FareQuotationPage() {
           orderId={quotation.orderId}
           total={quotation.total}
           pending={quote.declining}
-          error={quote.declineError}
+          error={declineError}
           onClose={() => setDeclineOpen(false)}
           onDecline={quote.declineWithReason}
         />

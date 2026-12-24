@@ -1,10 +1,12 @@
 using FleetSync.Application.Security;
 using FleetSync.Modules.Orders.Application;
 using FleetSync.Modules.Orders.Application.Abstractions;
+using FleetSync.Modules.Orders.Application.CustomerDashboard;
 using FleetSync.Modules.Orders.Application.CustomerOrders;
 using FleetSync.Modules.Orders.Application.CustomerQuotations;
 using FleetSync.Modules.Orders.Application.Details;
 using FleetSync.Modules.Orders.Application.ForChat;
+using FleetSync.Modules.Orders.Application.ForPayments;
 using FleetSync.Modules.Orders.Application.ForReports;
 using FleetSync.Modules.Orders.Application.ForTrips;
 using FleetSync.Modules.Orders.Contracts;
@@ -41,6 +43,9 @@ public static class OrdersModule
 
     /// <summary>Route prefix for the customer's Quotations list.</summary>
     public const string CustomerQuotationsRoutePrefix = "/api/customer/quotations";
+
+    /// <summary>Route prefix for the customer's Dashboard.</summary>
+    public const string CustomerDashboardRoutePrefix = "/api/customer/dashboard";
 
     /// <summary>Registers the module: database, validators, services and the development seed data.</summary>
     public static IServiceCollection AddOrdersModule(
@@ -87,6 +92,7 @@ public static class OrdersModule
         services.AddScoped<CustomerOrderDetailService>();
         services.AddScoped<CustomerQuotationService>();
         services.AddScoped<CustomerQuotationListService>();
+        services.AddScoped<CustomerDashboardService>();
 
         // Expires sent quotations past their validity (DI-46); Orders:QuotationExpiry configures it.
         services.AddScoped<QuotationExpiryRunner>();
@@ -98,6 +104,8 @@ public static class OrdersModule
         services.AddScoped<IOrdersForReports, OrdersForReports>();
         // Who is on an order, for the Chat module's rooms (Orders.Contracts, DI-45).
         services.AddScoped<IOrdersForChat, OrdersForChat>();
+        // Payable amount and recording card payments, for the Payments module (Orders.Contracts, KAN-393).
+        services.AddScoped<IOrdersForPayments, OrdersForPayments>();
 
         services.AddHostedService<DevOrdersSeeder>();
 
@@ -130,6 +138,11 @@ public static class OrdersModule
             .WithTags("Customer orders")
             .RequireAuthorization(FleetSyncPolicies.RequireCustomer)
             .MapCustomerQuotationListEndpoints();
+
+        endpoints.MapGroup(CustomerDashboardRoutePrefix)
+            .WithTags("Customer orders")
+            .RequireAuthorization(FleetSyncPolicies.RequireCustomer)
+            .MapCustomerDashboardEndpoints();
 
         return endpoints;
     }

@@ -1,3 +1,4 @@
+import { fixMonth } from '@/lib/localTime'
 import type { ChatRoom } from './types'
 
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
@@ -8,7 +9,7 @@ export function dayLabel(iso: string) {
   const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000)
   if (days === 0) return 'Today'
   if (days === 1) return 'Yesterday'
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return fixMonth(date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))
 }
 
 /** "08:44". */

@@ -23,6 +23,7 @@ Each backend module has its own DbContext, schema and migrations history table.
 | Fleet  | `FleetDbContext` | `src/Modules/Fleet/FleetSync.Modules.Fleet` | `fleet` | `Infrastructure/Persistence/Migrations` |
 | Trips  | `TripsDbContext` | `src/Modules/Trips/FleetSync.Modules.Trips` | `trips` | `Infrastructure/Persistence/Migrations` |
 | Reports | `ReportsDbContext` | `src/Modules/Reports/FleetSync.Modules.Reports` | `reports` | `Infrastructure/Persistence/Migrations` |
+| Payments | `PaymentsDbContext` | `src/Modules/Payments/FleetSync.Modules.Payments` | `payments` | `Infrastructure/Persistence/Migrations` |
 
 Always pass `--context` and the module's `--project` when running `dotnet ef`
 for a module. Example:
@@ -66,6 +67,30 @@ Review:
 Run `dotnet ef database update` with Infrastructure as the target project and API as the startup project.
 
 Never apply changes to a shared or production database without approval.
+
+### Apply as the API's database user
+
+There is no roles or grants script: the API's database user gets its rights on each module schema by **owning** it.
+A migration creates its schema, tables and sequences owned by whoever runs `dotnet ef database update`, so always run
+it with the **same connection string the API uses** (the `ConnectionStrings:FleetSyncDatabase` user secret locally,
+e.g. user `fleetsync`; the API's user on Supabase and Azure). Applied as another role (for example `postgres`), the
+API then fails with `42501: permission denied for schema <name>`.
+
+To repair a schema created by the wrong role, run as a superuser or the current owner (replace `payments` and the
+object names with the schema's own; list them with `\dt payments.*` and `\ds payments.*`):
+
+```sql
+BEGIN;
+ALTER SCHEMA payments OWNER TO fleetsync;               -- the API's database user
+ALTER TABLE payments."Payments" OWNER TO fleetsync;
+ALTER TABLE payments."PaymentNotifications" OWNER TO fleetsync;
+ALTER TABLE payments."__EFMigrationsHistory" OWNER TO fleetsync;
+ALTER SEQUENCE payments.payment_number_seq OWNER TO fleetsync;
+COMMIT;
+```
+
+Indexes follow their table. Don't use `REASSIGN OWNED BY postgres`: it would move everything that role owns in the
+database, not just one schema.
 
 The shared Supabase development database receives migrations **only from `main`**, applied by **Thamod, Senuth or
 Prasad** (ADR-0003). Production (Azure Database for PostgreSQL) follows its own approved deployment process.
