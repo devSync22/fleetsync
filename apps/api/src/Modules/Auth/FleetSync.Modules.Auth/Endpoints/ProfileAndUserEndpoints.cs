@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FleetSync.Application.Security;
 using FleetSync.Modules.Auth.Application.Applications;
 using FleetSync.Modules.Auth.Application.Common;
 using FleetSync.Modules.Auth.Application.ProfileChanges;
@@ -35,23 +36,23 @@ internal static class ProfileAndUserEndpoints
         changes.MapGet("/", ListAsync)
             .WithName("ListProfileChanges")
             .WithSummary("Review list, oldest first (filter by status)")
-            .RequireAuthorization(AuthPolicies.FleetAdministrator);
+            .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
 
         changes.MapPost("/{id:guid}/approve", ApproveAsync)
             .WithName("ApproveProfileChange")
             .WithSummary("Approve and apply the change")
-            .RequireAuthorization(AuthPolicies.FleetAdministrator);
+            .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
 
         changes.MapPost("/{id:guid}/reject", RejectAsync)
             .WithName("RejectProfileChange")
             .WithSummary("Reject with a reason the user will see")
             .WithValidation<RejectProfileChangeRequest>()
-            .RequireAuthorization(AuthPolicies.FleetAdministrator);
+            .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
 
         group.MapPut("/users/{id:guid}/status", SetStatusAsync)
             .WithName("SetUserStatus")
             .WithSummary("Deactivate or reactivate an account (deactivating ends its sessions)")
-            .RequireAuthorization(AuthPolicies.FleetAdministrator);
+            .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
 
         group.MapGet("/audit-log", ListAuditLogAsync)
             .WithName("ListAuditLog")
