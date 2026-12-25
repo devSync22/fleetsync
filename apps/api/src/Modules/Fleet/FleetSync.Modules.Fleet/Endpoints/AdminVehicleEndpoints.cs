@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FleetSync.Modules.Fleet.Application;
 using FleetSync.Modules.Fleet.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -38,15 +40,53 @@ internal static class AdminVehicleEndpoints
             .WithSummary("Set available, under-maintenance, out-of-service or retired (retiring is final)");
     }
 
-    private static async Task<Ok<AdminVehicleListResponse>> ListAsync(
+    /// <summary>
+    /// <c>type</c> and <c>status</c> are read as text and parsed with the JSON names ("light-5", "under-maintenance"):
+    /// minimal APIs bind enum query values case-sensitively by C# name, so "retired" would otherwise be a bare 400.
+    /// </summary>
+    private static async Task<Results<Ok<AdminVehicleListResponse>, ValidationProblem>> ListAsync(
         VehicleAdministration vehicles,
         CancellationToken cancellationToken,
         string? search = null,
-        VehicleType? type = null,
-        VehicleStatus? status = null,
+        string? type = null,
+        string? status = null,
         int page = 1,
-        int pageSize = 20) =>
-        TypedResults.Ok(await vehicles.ListAsync(new AdminVehicleQuery(search, type, status, page, pageSize), cancellationToken));
+        int pageSize = 20)
+    {
+        var errors = new Dictionary<string, string[]>();
+        VehicleType? typeFilter = null;
+        if (type is not null)
+        {
+            if (FleetEndpointHelpers.TryParseEnum<VehicleType>(type, out var parsed))
+            {
+                typeFilter = parsed;
+            }
+            else
+            {
+                errors["type"] = [$"Use one of: {FleetEndpointHelpers.EnumOptions<VehicleType>()}."];
+            }
+        }
+
+        VehicleStatus? statusFilter = null;
+        if (status is not null)
+        {
+            if (FleetEndpointHelpers.TryParseEnum<VehicleStatus>(status, out var parsed))
+            {
+                statusFilter = parsed;
+            }
+            else
+            {
+                errors["status"] = [$"Use one of: {FleetEndpointHelpers.EnumOptions<VehicleStatus>()}."];
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return FleetEndpointHelpers.ToValidationProblem(errors);
+        }
+
+        return TypedResults.Ok(await vehicles.ListAsync(new AdminVehicleQuery(search, typeFilter, statusFilter, page, pageSize), cancellationToken));
+    }
 
     private static async Task<Results<Ok<AdminVehicleResponse>, ProblemHttpResult>> GetAsync(
         string plate,
@@ -119,6 +159,46 @@ internal static class FleetEndpointHelpers
             errors,
             title: "Some fields need attention",
             extensions: new Dictionary<string, object?> { ["errorCode"] = "validation_failed" });
+
+    /// <summary>
+    /// An enum value by its wire name, case-insensitive: the <see cref="JsonStringEnumMemberNameAttribute"/> when the
+    /// member has one ("light-5"), otherwise the API's kebab-case name ("under-maintenance").
+    /// </summary>
+    public static bool TryParseEnum<TEnum>(string? value, out TEnum result)
+        where TEnum : struct, Enum
+    {
+        result = default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        foreach (var member in Enum.GetValues<TEnum>())
+        {
+            if (string.Equals(WireName(member), value.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                result = member;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>"light-5, heavy-9, heavy-14": the accepted values, for error messages.</summary>
+    public static string EnumOptions<TEnum>()
+        where TEnum : struct, Enum =>
+        string.Join(", ", Enum.GetValues<TEnum>().Select(m => WireName(m)));
+
+    private static string WireName<TEnum>(TEnum member)
+        where TEnum : struct, Enum
+    {
+        var name = member.ToString();
+        var attribute = typeof(TEnum).GetField(name)?.GetCustomAttributes(typeof(JsonStringEnumMemberNameAttribute), false)
+            .OfType<JsonStringEnumMemberNameAttribute>()
+            .FirstOrDefault();
+        return attribute?.Name ?? JsonNamingPolicy.KebabCaseLower.ConvertName(name);
+    }
 
     /// <summary>The signed-in user's id: the access token's "sub" claim (the Auth module keeps short claim names).</summary>
     public static Guid GetUserId(this ClaimsPrincipal user) =>

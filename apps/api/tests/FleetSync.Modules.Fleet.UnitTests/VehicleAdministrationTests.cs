@@ -98,3 +98,40 @@ internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => now;
 }
+
+/// <summary>List filters are parsed by their JSON names, not C# names (minimal APIs bind enums case-sensitively).</summary>
+public sealed class FleetEnumParsingTests
+{
+    [Theory]
+    [InlineData("light-5", VehicleType.Light5t)]
+    [InlineData("HEAVY-14", VehicleType.Heavy14t)]
+    public void Vehicle_types_parse_by_their_wire_name(string value, VehicleType expected)
+    {
+        Assert.True(FleetSync.Modules.Fleet.Endpoints.FleetEndpointHelpers.TryParseEnum<VehicleType>(value, out var parsed));
+        Assert.Equal(expected, parsed);
+    }
+
+    [Theory]
+    [InlineData("retired", VehicleStatus.Retired)]
+    [InlineData("under-maintenance", VehicleStatus.UnderMaintenance)]
+    [InlineData(" Out-Of-Service ", VehicleStatus.OutOfService)]
+    public void Vehicle_statuses_parse_by_their_kebab_case_name(string value, VehicleStatus expected)
+    {
+        Assert.True(FleetSync.Modules.Fleet.Endpoints.FleetEndpointHelpers.TryParseEnum<VehicleStatus>(value, out var parsed));
+        Assert.Equal(expected, parsed);
+    }
+
+    [Theory]
+    [InlineData("Light5t")]
+    [InlineData("UnderMaintenance")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Csharp_names_and_blanks_are_refused(string? value) =>
+        Assert.False(FleetSync.Modules.Fleet.Endpoints.FleetEndpointHelpers.TryParseEnum<VehicleStatus>(value, out _)
+                     && FleetSync.Modules.Fleet.Endpoints.FleetEndpointHelpers.TryParseEnum<VehicleType>(value, out _));
+
+    [Fact]
+    public void Options_list_the_wire_names() =>
+        Assert.Equal("available, under-maintenance, out-of-service, retired",
+            FleetSync.Modules.Fleet.Endpoints.FleetEndpointHelpers.EnumOptions<VehicleStatus>());
+}

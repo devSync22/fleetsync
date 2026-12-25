@@ -140,6 +140,26 @@ public sealed class AdminVehicleApiTests(AuthApiFactory factory)
     }
 
     [Fact]
+    public async Task List_filters_use_the_json_names_and_reject_unknown_values()
+    {
+        var plate = UniquePlate();
+        using var admin = ClientFor(factory, FleetSyncRoles.FleetAdministrator);
+        (await admin.PostAsJsonAsync("/api/fleet/admin/vehicles", NewVehicle(plate))).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"{Url(plate)}/status", new { status = "under-maintenance" })).EnsureSuccessStatusCode();
+
+        var search = Uri.EscapeDataString(plate);
+        var found = await ReadJsonAsync(await admin.GetAsync($"/api/fleet/admin/vehicles?search={search}&type=light-5&status=under-maintenance"));
+        Assert.Equal(1, found.GetProperty("totalCount").GetInt32());
+        var otherType = await ReadJsonAsync(await admin.GetAsync($"/api/fleet/admin/vehicles?search={search}&type=heavy-14"));
+        Assert.Equal(0, otherType.GetProperty("totalCount").GetInt32());
+
+        var problem = await AssertProblemAsync(
+            await admin.GetAsync("/api/fleet/admin/vehicles?status=parked&type=bus"), HttpStatusCode.BadRequest, "validation_failed");
+        Assert.True(problem.GetProperty("errors").TryGetProperty("status", out _));
+        Assert.True(problem.GetProperty("errors").TryGetProperty("type", out _));
+    }
+
+    [Fact]
     public async Task Only_the_fleet_administrator_manages_vehicles()
     {
         using var coordinator = ClientFor(factory, FleetSyncRoles.Coordinator);

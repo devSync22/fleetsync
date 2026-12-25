@@ -127,7 +127,7 @@ internal static class AdminEndpoints
 
         if (errors.Count > 0)
         {
-            return TypedResults.ValidationProblem(errors);
+            return EndpointHelpers.ToValidationProblem(errors);
         }
 
         var filter = new DriverListQuery(search, classFilter, licenceStatus, isActive, page, pageSize);
@@ -144,7 +144,7 @@ internal static class AdminEndpoints
     {
         if (status is not null && status.Trim().ToLowerInvariant() is not ("active" or "inactive"))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            return EndpointHelpers.ToValidationProblem(new Dictionary<string, string[]>
             {
                 ["status"] = ["Use one of: active, inactive."],
             });
