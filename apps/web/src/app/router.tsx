@@ -6,6 +6,7 @@ import { SetNewPasswordPage } from '@/features/auth/pages/SetNewPasswordPage'
 import { StaffApplicationPage } from '@/features/auth/pages/StaffApplicationPage'
 import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
 import { AdminDashboardPage } from '@/features/admin-dashboard/pages/AdminDashboardPage'
+import { CreateUserPage } from '@/features/admin-users/pages/CreateUserPage'
 import { UserAccountsPage } from '@/features/admin-users/pages/UserAccountsPage'
 import { ApplicationReviewPage } from '@/features/applications/pages/ApplicationReviewPage'
 import { ApplicationsPage } from '@/features/applications/pages/ApplicationsPage'
@@ -138,7 +139,8 @@ export const router = createBrowserRouter([
           { index: true, element: <AdminDashboardPage /> },
           // Tabs (?tab=drivers) and the open profile (?user=USR-0142) are query values on one route.
           { path: 'users', element: <UserAccountsPage /> },
-          // users/new (Create user) is hidden until the API can create accounts; see UserAccountsPage.
+          // Create user (KAN-233): the person is emailed a setup link.
+          { path: 'users/new', element: <CreateUserPage /> },
           // Email delivery log (KAN-356).
           { path: 'emails', element: <EmailManagementPage /> },
           { path: 'applications', element: <ApplicationsPage /> },

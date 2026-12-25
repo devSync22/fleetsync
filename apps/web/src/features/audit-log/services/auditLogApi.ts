@@ -1,6 +1,7 @@
 import { downloadCsv } from '@/lib/csv'
 import { apiClient } from '@/services/apiClient'
-import { actionLabels, categoryLabels, roleLabels } from '../labels'
+import { actionLabels, roleLabels } from '@/lib/accountLabels'
+import { categoryLabels } from '../labels'
 import type { AuditCategory, AuditEvent, AuditPage, AuditPeriod, AuditQuery, AuditUserOption, ExportRequest } from '../types'
 
 /*

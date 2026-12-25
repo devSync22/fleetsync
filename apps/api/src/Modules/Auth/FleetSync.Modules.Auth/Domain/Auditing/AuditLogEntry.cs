@@ -77,6 +77,12 @@ internal static class AuditActions
     public const string AccountDeactivated = "ACCOUNT_DEACTIVATED";
     public const string AccountReactivated = "ACCOUNT_REACTIVATED";
 
+    /// <summary>A Fleet Administrator created a staff account (an approved application plus an activation link).</summary>
+    public const string StaffAccountCreated = "STAFF_ACCOUNT_CREATED";
+
+    /// <summary>A Fleet Administrator moved an account to another staff role; details hold "from → to: reason".</summary>
+    public const string RoleChanged = "ROLE_CHANGED";
+
     public const string ProfileChangeRequested = "PROFILE_CHANGE_REQUESTED";
     public const string ProfileChangeApproved = "PROFILE_CHANGE_APPROVED";
     public const string ProfileChangeRejected = "PROFILE_CHANGE_REJECTED";

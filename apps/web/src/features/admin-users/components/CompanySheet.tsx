@@ -64,8 +64,8 @@ export function CompanySheet({ company, onClose }: { company: CustomerCompany; o
 
         <ProfileSection title="Orders">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-            <ProfileField label="This month">{company.ordersThisMonth} orders</ProfileField>
-            <ProfileField label="Total">{company.ordersNote}</ProfileField>
+            <ProfileField label="This month">{company.ordersThisMonth == null ? '–' : `${company.ordersThisMonth} orders`}</ProfileField>
+            <ProfileField label="Total">{company.ordersNote || '–'}</ProfileField>
           </dl>
         </ProfileSection>
       </div>

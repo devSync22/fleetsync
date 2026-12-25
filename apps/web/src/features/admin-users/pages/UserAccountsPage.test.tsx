@@ -19,15 +19,64 @@ describe('UserAccountsPage', () => {
     expect(get).toHaveBeenCalledWith('/auth/users', { params: { search: undefined, role: 'driver', isActive: true, page: 1, pageSize: 8 } })
   })
 
-  it('hides the screens the API can’t serve yet', async () => {
+  it('shows the four tabs and Create user', async () => {
     stubUserApi()
+    renderPage()
+
+    expect(await screen.findByRole('tab', { name: /Drivers/ })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Customer companies/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Create user/ })).toHaveAttribute('href', '/admin/users/new')
+  })
+
+  it('changes a staff role through the API with a reason', async () => {
+    const { put } = stubUserApi()
+    put.mockResolvedValueOnce({ data: { ...kasun, role: 'mechanic' } })
     const user = renderPage()
-    expect(screen.queryByRole('tab', { name: /Drivers/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Create user/ })).not.toBeInTheDocument()
 
     const row = (await screen.findByText('Kasun Perera')).closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'More actions for Kasun Perera' }))
-    expect(screen.queryByText('Change role')).not.toBeInTheDocument()
+    await user.click(await screen.findByText('Change role'))
+    const dialog = await screen.findByRole('dialog', { name: /Change role/ })
+    await user.click(within(dialog).getByRole('radio', { name: /Mechanic/ }))
+    await user.type(within(dialog).getByLabelText('Reason for change'), 'Moved to the workshop')
+    await user.click(within(dialog).getByRole('button', { name: 'Change role' }))
+
+    expect(put).toHaveBeenCalledWith(`/auth/users/${kasun.id}/role`, {
+      role: 'mechanic',
+      reason: 'Moved to the workshop',
+      licenceNumber: undefined,
+      licenceClass: undefined,
+      licenceExpiry: undefined,
+    })
+    expect(await screen.findByText(/Kasun Perera now has the Mechanic role/)).toBeInTheDocument()
+  })
+
+  it('lists drivers with their licence status on the Drivers tab', async () => {
+    const { get } = stubUserApi()
+    get.mockImplementation(async (url: string) => {
+      if (url === '/auth/drivers') {
+        const driver = {
+          userId: kasun.id,
+          fullName: 'Kasun Perera',
+          email: kasun.email,
+          phoneNumber: kasun.phoneNumber,
+          isActive: true,
+          licenceNumber: 'B1234567',
+          licenceClass: 'heavy',
+          licenceExpiry: '2026-12-30',
+          licenceStatus: 'expiring',
+          expiresInDays: 5,
+        }
+        return { data: { items: [driver], page: 1, pageSize: 8, totalCount: 1, attention: [driver] } }
+      }
+      return { data: { items: [], page: 1, pageSize: 8, totalCount: 0 } }
+    })
+    renderPage('/admin/users?tab=drivers')
+
+    const row = (await screen.findByText('B1234567')).closest('tr')!
+    expect(within(row).getByText('Expires in 5 days')).toBeInTheDocument()
+    expect(within(row).getByText(/Heavy vehicle/)).toBeInTheDocument()
+    expect(screen.getByText(/1 driver licence needs attention/)).toBeInTheDocument()
   })
 
   it('deactivates an account through the API', async () => {

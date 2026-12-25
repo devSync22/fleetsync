@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Routing;
 namespace FleetSync.Modules.Fleet.Endpoints;
 
 /// <summary>
-/// Read-only vehicle list for the coordinator. The Fleet Administrator's Manage Vehicles endpoints (create, edit,
-/// retire) belong to the future Fleet owner (trips-availability-plan.md §2.1).
+/// Read-only vehicle list for the coordinator. The Fleet Administrator's Manage Vehicles endpoints (add, edit, status,
+/// retire) are in <see cref="AdminVehicleEndpoints"/> under /api/fleet/admin (KAN-233).
 /// </summary>
 internal static class VehicleEndpoints
 {

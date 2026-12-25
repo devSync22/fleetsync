@@ -1,3 +1,4 @@
+import type { LicenceClass } from '@/lib/licenceClasses'
 import type { Paged } from '@/lib/paging'
 
 /**
@@ -10,7 +11,7 @@ export type ApplicantType = 'staff' | 'company'
 /** Roles people can apply for (the API's ApplicantRole). Fleet Administrators are only ever assigned. */
 export type RequestedRole = 'customer' | 'driver' | 'mechanic' | 'coordinator' | 'owner'
 /** Sri Lankan licence groups, as the API names them. */
-export type LicenceClass = 'light' | 'light-lorry' | 'heavy' | 'heavy-trailer'
+export type { LicenceClass }
 
 /** One file the applicant attached. Downloaded through the API (it needs the admin's token). */
 export type ApplicationDocument = {

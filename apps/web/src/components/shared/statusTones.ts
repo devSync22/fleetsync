@@ -31,6 +31,8 @@ export const statusMeta = {
   maintenance: { label: 'Maintenance', tone: 'pending' },
   // Admin → Vehicles draws a vehicle in the workshop amber.
   'in-maintenance': { label: 'In maintenance', tone: 'pending' },
+  // Fleet module's stored vehicle status (KAN-233).
+  'under-maintenance': { label: 'Under maintenance', tone: 'pending' },
   // accent — assigned / quoted / scheduled
   quoted: { label: 'Quoted', tone: 'accent' },
   assigned: { label: 'Assigned', tone: 'accent' },

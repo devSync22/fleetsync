@@ -5,9 +5,11 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { StatusTabs } from '@/components/shared/StatusTabs'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAction } from '@/hooks/useAction'
 import { formatDate, initialsOf } from '@/lib/utils'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { roleInfo } from '../roles'
+import { sendPasswordReset } from '../services/adminUsersApi'
 import type { LicenceStatus, UserAccount } from '../types'
 import { ActivityList } from './ActivityList'
 import { ProfileField } from './ProfileField'
@@ -16,8 +18,9 @@ import { ProfileSection } from './ProfileSection'
 type UserProfileSheetProps = {
   userId: string
   onClose: () => void
+  onChangeRole?: (user: UserAccount) => void
   onDeactivate?: (user: UserAccount) => void
-  /** Fleet Owner view: details only, no deactivate action. */
+  /** Fleet Owner view: details only, no change role, reset password or deactivate actions. */
   readOnly?: boolean
 }
 
@@ -25,17 +28,26 @@ const licenceBadge: Record<LicenceStatus, { tone: 'success' | 'pending' | 'dange
   valid: { tone: 'success', label: 'Valid' },
   expiring: { tone: 'pending', label: 'Expiring soon' },
   expired: { tone: 'danger', label: 'Expired' },
+  missing: { tone: 'pending', label: 'No expiry recorded' },
 }
 
 /**
- * "User accounts / View profile" (83:1486): details, account facts and recent activity (from the
- * audit log) of one user. The frame's Change role, Reset password and Edit details buttons are hidden
- * until the API supports them; driver details, employee ID and address aren't in the API yet either.
+ * "User accounts / View profile" (83:1486): details, account facts and recent activity (from the audit log) of one
+ * user, with Change role, Reset password and Deactivate for the administrator. The frame's Edit details button is left
+ * out (users ask for changes through Change approvals); employee ID and address aren't stored.
  */
-export function UserProfileSheet({ userId, onClose, onDeactivate, readOnly = false }: UserProfileSheetProps) {
+export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate, readOnly = false }: UserProfileSheetProps) {
   const { state, retry } = useUserProfile(userId)
   const [tab, setTab] = useState<'overview' | 'activity'>('overview')
+  const reset = useAction(sendPasswordReset)
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null)
   const user = state.status === 'success' ? state.data : null
+
+  async function resetPassword() {
+    if (!user) return
+    const result = await reset.run(user.userId)
+    if (result) setResetSentTo(result.email)
+  }
 
   return (
     <SideSheet
@@ -91,13 +103,25 @@ export function UserProfileSheet({ userId, onClose, onDeactivate, readOnly = fal
               </div>
             </div>
 
-            {!readOnly && user.status === 'active' && (
+            {!readOnly && (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="destructive" onClick={() => onDeactivate?.(user)}>
-                  Deactivate
+                {onChangeRole && (
+                  <Button type="button" variant="outline" onClick={() => onChangeRole(user)}>
+                    Change role
+                  </Button>
+                )}
+                <Button type="button" variant="outline" onClick={resetPassword} disabled={reset.pending || user.status !== 'active'}>
+                  {reset.pending ? 'Sending…' : 'Reset password'}
                 </Button>
+                {user.status === 'active' && (
+                  <Button type="button" variant="destructive" onClick={() => onDeactivate?.(user)}>
+                    Deactivate
+                  </Button>
+                )}
               </div>
             )}
+            {resetSentTo && <Banner tone="success" title="Reset link sent" message={`A password reset link was emailed to ${resetSentTo}.`} />}
+            {reset.error && <Banner tone="danger" title="Couldn’t send the reset link" message={reset.error.message} />}
 
             <StatusTabs
               label="Profile sections"

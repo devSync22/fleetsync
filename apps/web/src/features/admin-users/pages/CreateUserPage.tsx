@@ -7,30 +7,26 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { SelectField } from '@/components/shared/SelectField'
 import { TextField } from '@/components/shared/TextField'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useAction } from '@/hooks/useAction'
-import { useCreateUserOptions } from '../hooks/useCreateUserOptions'
+import { licenceClasses, licenceClassLabels, type LicenceClass } from '@/lib/licenceClasses'
+import { formatDate } from '@/lib/utils'
 import { createRoleDescriptions, roleInfo } from '../roles'
-import { createUser } from '../services/adminUsersMockApi'
-import type { CreateUserInput, StaffRole } from '../types'
+import { createUser } from '../services/adminUsersApi'
+import type { CreatableRole } from '../types'
 
-const staffRoles: StaffRole[] = ['driver', 'mechanic', 'coordinator', 'fleet-administrator', 'owner']
-const isStaffRole = (value: string | null): value is StaffRole => staffRoles.includes(value as StaffRole)
+// Fleet Administrators aren't created here: an operator sets them up (DI-02), so the API refuses that role.
+const creatableRoles: CreatableRole[] = ['driver', 'mechanic', 'coordinator', 'owner']
+const isCreatableRole = (value: string | null): value is CreatableRole => creatableRoles.includes(value as CreatableRole)
 
 type Form = {
   fullName: string
   nic: string
   email: string
   mobile: string
-  depot: string
-  role: StaffRole
-  signIn: CreateUserInput['signIn']
+  role: CreatableRole
   licenceNumber: string
-  licenceClass: string
+  licenceClass: LicenceClass
   licenceExpiry: string
-  licenceFileName: string | null
 }
 
 type Errors = Partial<Record<keyof Form, string>>
@@ -46,7 +42,6 @@ function validate(form: Form): Errors {
     if (!form.licenceNumber.trim()) errors.licenceNumber = 'Enter the licence number'
     if (!form.licenceExpiry) errors.licenceExpiry = 'Pick the expiry date'
     else if (new Date(form.licenceExpiry) <= new Date()) errors.licenceExpiry = 'This licence has already expired'
-    if (!form.licenceFileName) errors.licenceFileName = 'Upload a copy of the licence'
   }
   return errors
 }
@@ -64,14 +59,17 @@ function FormSection({ title, subtitle, children }: { title: string; subtitle?: 
 }
 
 /**
- * "Admin — User accounts / Create user" (109:2970). Administrators add staff directly; customer companies
- * register themselves. `?role=driver` pre-selects a role (used by "Add driver").
+ * "Admin — User accounts / Create user" (109:2970). Administrators add staff directly; customer companies register
+ * themselves. `?role=driver` pre-selects a role (used by "Add driver").
+ *
+ * The person is emailed a setup link and chooses their own password, so the frame's "temporary password" option is
+ * left out (the administrator never sets or sees a password). The frame's Employee ID, Depot and licence copy aren't
+ * stored by the API and are left out too; the administrator checks the person's papers before creating the account.
  */
 export function CreateUserPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const presetRole = searchParams.get('role')
-  const options = useCreateUserOptions()
   const { run, pending, error } = useAction(createUser)
   const [submitted, setSubmitted] = useState(false)
   const [form, setForm] = useState<Form>({
@@ -79,19 +77,12 @@ export function CreateUserPage() {
     nic: '',
     email: '',
     mobile: '',
-    depot: '',
-    role: isStaffRole(presetRole) ? presetRole : 'driver',
-    signIn: 'setup-link',
+    role: isCreatableRole(presetRole) ? presetRole : 'driver',
     licenceNumber: '',
-    licenceClass: '',
+    licenceClass: 'heavy',
     licenceExpiry: '',
-    licenceFileName: null,
   })
 
-  const data = options.state.status === 'success' ? options.state.data : null
-  // Default selects to the first option once the options arrive.
-  const depot = form.depot || data?.depots[0] || ''
-  const licenceClass = form.licenceClass || data?.licenceClasses[0] || ''
   const errors = submitted ? validate(form) : {}
   const firstName = form.fullName.trim().split(' ')[0] || 'They'
 
@@ -108,16 +99,17 @@ export function CreateUserPage() {
       nic: form.nic,
       email: form.email,
       mobile: form.mobile,
-      depot,
       role: form.role,
-      signIn: form.signIn,
-      driver:
-        form.role === 'driver'
-          ? { licenceNumber: form.licenceNumber, licenceClass, licenceExpiry: form.licenceExpiry, licenceFileName: form.licenceFileName }
-          : null,
+      driver: form.role === 'driver' ? { licenceNumber: form.licenceNumber, licenceClass: form.licenceClass, licenceExpiry: form.licenceExpiry } : null,
     })
-    // Open the new account's profile on the list.
-    if (result) navigate(`/admin/users?user=${result.userId}`)
+    // The account appears in the list once the person opens the link, so the list says so instead of opening it.
+    if (result) {
+      navigate('/admin/users', {
+        state: {
+          notice: `A setup link was emailed to ${result.email} (valid until ${formatDate(result.activationLinkExpiresAt)}). The account appears here once they choose a password; until then it is listed under Applications as ${result.reference}.`,
+        },
+      })
+    }
   }
 
   return (
@@ -130,18 +122,6 @@ export function CreateUserPage() {
         />
       </div>
 
-      {options.state.status === 'error' && (
-        <Banner
-          tone="danger"
-          title="Couldn’t load the form"
-          message={options.state.error.message}
-          action={
-            <Button type="button" variant="outline" size="sm" onClick={options.retry}>
-              Try again
-            </Button>
-          }
-        />
-      )}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -184,31 +164,19 @@ export function CreateUserPage() {
                 invalid={!!errors.mobile}
                 helperText={errors.mobile}
               />
-              {data ? (
-                <TextField label="Employee ID" monospace value={data.nextEmployeeId} readOnly helperText="Generated automatically" />
-              ) : (
-                <Skeleton className="h-[66px] rounded-lg" />
-              )}
-              <SelectField
-                label="Depot"
-                options={(data?.depots ?? []).map((d) => ({ value: d, label: d }))}
-                value={depot}
-                onChange={(e) => set('depot', e.target.value)}
-                disabled={!data}
-              />
             </div>
           </FormSection>
 
           <FormSection title="Role" subtitle="Decides what this person can see and do">
             <fieldset className="grid gap-3 md:grid-cols-2">
               <legend className="sr-only">Role</legend>
-              {staffRoles.map((role) => (
+              {creatableRoles.map((role) => (
                 <OptionCard
                   key={role}
                   name="role"
                   value={role}
                   checked={form.role === role}
-                  onSelect={(value) => set('role', value as StaffRole)}
+                  onSelect={(value) => set('role', value as CreatableRole)}
                   title={roleInfo[role].label}
                   description={createRoleDescriptions[role]}
                 />
@@ -230,10 +198,9 @@ export function CreateUserPage() {
                 />
                 <SelectField
                   label="Licence class"
-                  options={(data?.licenceClasses ?? []).map((c) => ({ value: c, label: c }))}
-                  value={licenceClass}
-                  onChange={(e) => set('licenceClass', e.target.value)}
-                  disabled={!data}
+                  options={licenceClasses.map((c) => ({ value: c, label: licenceClassLabels[c] }))}
+                  value={form.licenceClass}
+                  onChange={(e) => set('licenceClass', e.target.value as LicenceClass)}
                 />
                 <TextField
                   label="Licence expiry"
@@ -243,20 +210,6 @@ export function CreateUserPage() {
                   invalid={!!errors.licenceExpiry}
                   helperText={errors.licenceExpiry}
                 />
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="licence-copy">Licence copy</Label>
-                  {/* TODO: upload to document storage once the endpoint exists; only the file name is sent for now. */}
-                  <Input
-                    id="licence-copy"
-                    type="file"
-                    accept=".pdf,image/*"
-                    aria-invalid={errors.licenceFileName ? true : undefined}
-                    onChange={(e) => set('licenceFileName', e.target.files?.[0]?.name ?? null)}
-                  />
-                  <p className={errors.licenceFileName ? 'text-xs text-danger' : 'text-xs text-muted-foreground'}>
-                    {errors.licenceFileName ?? (form.licenceFileName ? 'Uploaded' : 'PDF or photo, up to 5 MB')}
-                  </p>
-                </div>
               </div>
             </FormSection>
           )}
@@ -267,7 +220,7 @@ export function CreateUserPage() {
             <Button asChild variant="outline">
               <Link to="/admin/users">Cancel</Link>
             </Button>
-            <Button type="submit" disabled={pending || !data}>
+            <Button type="submit" disabled={pending}>
               {pending ? 'Creating…' : 'Create user'}
             </Button>
           </div>
@@ -275,34 +228,21 @@ export function CreateUserPage() {
 
         <div className="flex min-w-0 flex-col gap-6">
           <FormSection title="Sign-in setup">
-            <fieldset className="flex flex-col gap-3">
-              <legend className="sr-only">Sign-in setup</legend>
-              <OptionCard
-                name="sign-in"
-                value="setup-link"
-                checked={form.signIn === 'setup-link'}
-                onSelect={() => set('signIn', 'setup-link')}
-                title="Email a setup link"
-                description="They choose their own password"
-              />
-              <OptionCard
-                name="sign-in"
-                value="temporary-password"
-                checked={form.signIn === 'temporary-password'}
-                onSelect={() => set('signIn', 'temporary-password')}
-                title="Create a temporary password"
-                description="Must be changed at first sign-in"
-              />
-            </fieldset>
+            <OptionCard
+              name="sign-in"
+              value="setup-link"
+              checked
+              onSelect={() => undefined}
+              title="Email a setup link"
+              description="They choose their own password; nobody else ever sees it"
+            />
           </FormSection>
 
           <FormSection title="What happens next">
             <ol className="flex flex-col gap-3 text-[13px] leading-5">
               {[
-                `The account is created as Active with the ${roleInfo[form.role].label} role.`,
-                form.signIn === 'setup-link'
-                  ? `${firstName} gets an email with a link to set a password.`
-                  : `${firstName} signs in with the temporary password and must change it.`,
+                `${firstName} gets an email with a link to set a password.`,
+                `When they do, the account is created as Active with the ${roleInfo[form.role].label} role.`,
                 'The creation is recorded in the audit log.',
               ].map((step, i) => (
                 <li key={step} className="flex gap-3">

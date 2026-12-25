@@ -54,6 +54,7 @@ export function DriversTable({ drivers, onView, onChangeRole, onDeactivate }: Dr
                     <StatusBadge tone="pending">Expires in {driver.expiresInDays} days</StatusBadge>
                   )}
                   {driver.licenceStatus === 'expired' && <StatusBadge status="licence-expired" />}
+                  {driver.licenceStatus === 'missing' && <StatusBadge tone="pending">No expiry recorded</StatusBadge>}
                 </div>
               </td>
               <td className={t.td}>
@@ -61,7 +62,7 @@ export function DriversTable({ drivers, onView, onChangeRole, onDeactivate }: Dr
               </td>
               <td className={t.td}>
                 <div className="flex flex-col whitespace-nowrap">
-                  <span className="text-[13px]">{driver.tripsThisMonth} trips</span>
+                  <span className="text-[13px]">{driver.tripsThisMonth == null ? '–' : `${driver.tripsThisMonth} trips`}</span>
                   <span className="font-mono text-xs text-muted-foreground">
                     {driver.kmThisMonth != null ? `${driver.kmThisMonth.toLocaleString('en-LK')} km` : '–'}
                   </span>
@@ -70,7 +71,7 @@ export function DriversTable({ drivers, onView, onChangeRole, onDeactivate }: Dr
               <td className={t.td}>
                 <div className="flex items-center justify-end gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => onView(driver.userId)}>
-                    {driver.licenceStatus === 'expired' ? 'Update licence' : 'View profile'}
+                    {driver.licenceStatus === 'expired' || driver.licenceStatus === 'missing' ? 'Update licence' : 'View profile'}
                   </Button>
                   <RowActionsMenu
                     label={`More actions for ${driver.name}`}

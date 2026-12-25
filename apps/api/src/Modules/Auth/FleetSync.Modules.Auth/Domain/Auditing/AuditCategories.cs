@@ -31,7 +31,11 @@ internal static class AuditCategories
             AuditActions.ApplicationSubmitted, AuditActions.EmailVerified, AuditActions.ApplicationApproved,
             AuditActions.ApplicationRejected, AuditActions.AccountActivated,
         ],
-        [Accounts] = [AuditActions.AccountDeactivated, AuditActions.AccountReactivated],
+        [Accounts] =
+        [
+            AuditActions.AccountDeactivated, AuditActions.AccountReactivated, AuditActions.StaffAccountCreated,
+            AuditActions.RoleChanged,
+        ],
         [ProfileChanges] =
         [
             AuditActions.ProfileChangeRequested, AuditActions.ProfileChangeApproved, AuditActions.ProfileChangeRejected,

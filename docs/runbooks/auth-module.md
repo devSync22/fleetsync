@@ -144,10 +144,17 @@ All routes are under `/api/auth`. In Development, browse and try them at
 | GET    | `/users?search=&role=&isActive=&page=&pageSize=` | admin, owner | Accounts by name, with role and active state |
 | GET    | `/users/{id}`                             | admin, owner | One account                             |
 | PUT    | `/users/{id}/status`                      | admin      | `{ isActive }`; deactivating ends all sessions |
+| POST   | `/users`                                  | admin      | Create a staff account (KAN-233): `{ fullName, nic, email, mobile, role, licenceNumber?, licenceClass?, licenceExpiry? }`. Creates an application already approved by the admin and emails the activation link (201 with the application); the account appears on activation. Roles: driver, mechanic, coordinator, owner (DI-49) |
+| PUT    | `/users/{id}/role`                        | admin      | `{ role, reason, licenceNumber?, licenceClass?, licenceExpiry? }`: swap between driver, mechanic, coordinator and owner; the subtype row follows, sessions end, the reason goes in the audit log (`ROLE_CHANGED`). Not for customers, administrators or yourself |
+| POST   | `/users/{id}/password-reset`              | admin      | Email the account a reset link; 409 `user.password_reset_not_possible` if it is deactivated or not activated |
+| GET    | `/drivers?search=&licenceClass=&licenceStatus=&isActive=&page=&pageSize=` | admin, owner | Driver accounts with licence; `licenceStatus` is `valid`, `expiring` (30 days), `expired` or `missing`; plus an `attention` list |
+| GET    | `/customer-companies?search=&status=&page=&pageSize=` | admin, owner | Companies with contact counts and first contact; `status` is `active` (a contact can sign in) or `inactive` |
+| PUT    | `/customer-companies/{id}/status`         | admin      | `{ isActive }` for every contact of the company (one audit row each) |
+| GET    | `/admin-dashboard`                        | admin      | Account counts per role, oldest pending applications and profile changes (5 each, with totals), audit events today, latest 5 audit events |
 | GET    | `/audit-log?userId=&action=&category=&result=&from=&to=&search=&page=&pageSize=` | admin, owner | Security events, newest first, with the names and roles of the people involved |
 | GET    | `/audit-log/{id}`                         | admin, owner | One audit event                         |
 
-Audit `category` is `sign-in`, `applications`, `accounts` or `profile-changes`, and
+Audit `category` is `sign-in`, `applications`, `accounts` (including `STAFF_ACCOUNT_CREATED` and `ROLE_CHANGED`) or `profile-changes`, and
 `result` is `success` or `failed` (`LOGIN_FAILED`, `LOCKED_OUT` and
 `REFRESH_TOKEN_REUSE` are failures). Both are worked out from the action
 (`AuditCategories`), so nothing extra is stored.
@@ -156,8 +163,8 @@ Audit `category` is `sign-in`, `applications`, `accounts` or `profile-changes`, 
 `RequireFleetAdministrator`): account management is Fleet Administrator only
 (DI-01, DI-02), and the EER's `reviewed_by` and `approved_by` columns reference
 FLEET_ADMINISTRATOR. The read-only **Fleet Owner** may also call
-`GET /audit-log` (policy `RequireAuditTrailReader`) and `GET /users`
-(policy `RequireUserDirectoryReader`).
+`GET /audit-log` (policy `RequireAuditTrailReader`) and `GET /users`, `GET /drivers` and
+`GET /customer-companies` (policy `RequireUserDirectoryReader`).
 
 **Deny by default.** The host sets a fallback policy: every endpoint requires a
 signed-in user unless it is marked `AllowAnonymous()`. The "anyone" rows above

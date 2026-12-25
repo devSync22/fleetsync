@@ -192,4 +192,41 @@ internal static class AuthErrors
         StatusCodes.Status400BadRequest,
         "Nothing to change",
         "The new value is the same as the current one.");
+
+    /// <summary>An administrator tried to change their own role (they could lock themselves out of admin tools).</summary>
+    public static readonly AuthError CannotChangeOwnRole = new(
+        "user.cannot_change_own_role",
+        StatusCodes.Status400BadRequest,
+        "You can't change your own role",
+        "Ask another Fleet Administrator to do it.");
+
+    /// <summary>
+    /// Only staff roles (driver, mechanic, coordinator, owner) can be swapped. Customer accounts belong to a
+    /// company and Fleet Administrator accounts are created by an operator, so neither moves (DI-02).
+    /// </summary>
+    public static AuthError RoleChangeNotAllowed(string currentRole) => new(
+        "user.role_change_not_allowed",
+        StatusCodes.Status409Conflict,
+        "This account's role can't be changed",
+        $"Only driver, mechanic, coordinator and owner accounts can change role. This account is \"{currentRole}\".");
+
+    /// <summary>The account already has the requested role.</summary>
+    public static readonly AuthError RoleUnchanged = new(
+        "user.role_unchanged",
+        StatusCodes.Status400BadRequest,
+        "Nothing to change",
+        "The account already has this role.");
+
+    /// <summary>A password reset link can only go to an active account with a confirmed email.</summary>
+    public static readonly AuthError PasswordResetNotPossible = new(
+        "user.password_reset_not_possible",
+        StatusCodes.Status409Conflict,
+        "Can't send a reset link",
+        "The account is deactivated or hasn't been activated yet.");
+
+    public static readonly AuthError CompanyNotFound = new(
+        "company.not_found",
+        StatusCodes.Status404NotFound,
+        "Company not found",
+        "The customer company does not exist.");
 }

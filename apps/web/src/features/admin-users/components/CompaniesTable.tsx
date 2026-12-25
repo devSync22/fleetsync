@@ -1,4 +1,4 @@
-import { Building2, FileText } from 'lucide-react'
+import { Ban, Building2, FileText, RotateCw } from 'lucide-react'
 import { Link } from 'react-router'
 import { InitialsAvatar } from '@/components/shared/InitialsAvatar'
 import { RowActionsMenu } from '@/components/shared/RowActionsMenu'
@@ -11,16 +11,17 @@ import type { CustomerCompany } from '../types'
 type CompaniesTableProps = {
   companies: CustomerCompany[]
   onView: (company: CustomerCompany) => void
-  onReactivate: (company: CustomerCompany) => void
-  reactivatingId: string | null
+  /** Deactivates (false) or reactivates (true) every contact of the company. */
+  onSetActive: (company: CustomerCompany, isActive: boolean) => void
+  /** A change is in flight for this company. */
+  busyId: string | null
 }
 
 /**
- * "Customer companies" tab table (69:1216). The main button depends on the company:
- * a pending applicant links to its application review, a suspended company can be reactivated,
- * everyone else opens the company details.
+ * "Customer companies" tab table (69:1216). The main button depends on the company: a pending applicant links to its
+ * application review, an inactive company can be reactivated, everyone else opens the company details.
  */
-export function CompaniesTable({ companies, onView, onReactivate, reactivatingId }: CompaniesTableProps) {
+export function CompaniesTable({ companies, onView, onSetActive, busyId }: CompaniesTableProps) {
   return (
     <div className="overflow-x-auto">
       <table className={t.table}>
@@ -54,8 +55,8 @@ export function CompaniesTable({ companies, onView, onReactivate, reactivatingId
               </td>
               <td className={t.td}>
                 <div className="flex flex-col whitespace-nowrap">
-                  <span className="text-[13px]">{company.ordersThisMonth} this month</span>
-                  <span className="text-xs text-muted-foreground">{company.ordersNote}</span>
+                  <span className="text-[13px]">{company.ordersThisMonth == null ? '–' : `${company.ordersThisMonth} this month`}</span>
+                  {company.ordersNote && <span className="text-xs text-muted-foreground">{company.ordersNote}</span>}
                 </div>
               </td>
               <td className={t.td}>
@@ -79,9 +80,9 @@ export function CompaniesTable({ companies, onView, onReactivate, reactivatingId
                     <Button asChild size="sm">
                       <Link to={`/admin/applications/${company.applicationId}`}>Review application</Link>
                     </Button>
-                  ) : company.status === 'suspended' ? (
-                    <Button type="button" size="sm" disabled={reactivatingId === company.companyId} onClick={() => onReactivate(company)}>
-                      {reactivatingId === company.companyId ? 'Reactivating…' : 'Reactivate'}
+                  ) : company.status === 'inactive' ? (
+                    <Button type="button" size="sm" disabled={busyId === company.companyId} onClick={() => onSetActive(company, true)}>
+                      {busyId === company.companyId ? 'Reactivating…' : 'Reactivate'}
                     </Button>
                   ) : (
                     <Button type="button" variant="outline" size="sm" onClick={() => onView(company)}>
@@ -100,6 +101,19 @@ export function CompaniesTable({ companies, onView, onReactivate, reactivatingId
                         icon: FileText,
                         onSelect: () => void navigator.clipboard?.writeText(company.billingAddress),
                       },
+                      company.status === 'active'
+                        ? {
+                            label: 'Deactivate company',
+                            description: 'Signs out every contact and blocks sign-in',
+                            icon: Ban,
+                            onSelect: () => onSetActive(company, false),
+                          }
+                        : {
+                            label: 'Reactivate company',
+                            description: 'Every contact can sign in again',
+                            icon: RotateCw,
+                            onSelect: () => onSetActive(company, true),
+                          },
                     ]}
                   />
                 </div>

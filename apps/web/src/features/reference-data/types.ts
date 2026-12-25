@@ -26,4 +26,3 @@ export type ReferenceData = {
 }
 
 export type ServiceTypeInput = Omit<ServiceType, 'id' | 'active'>
-export type LookupItemInput = Omit<LookupItem, 'id' | 'active'>

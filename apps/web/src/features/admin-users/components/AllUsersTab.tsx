@@ -19,11 +19,13 @@ const statusOptions = [
 
 type AllUsersTabProps = {
   onView: (userId: string) => void
+  /** Left out where roles can't be changed (e.g. the read-only owner view). */
+  onChangeRole?: (user: UserAccount) => void
   onDeactivate: (user: UserAccount) => void
 }
 
 /** "All users" tab: every account, filterable by role and status. Activate works inline. */
-export function AllUsersTab({ onView, onDeactivate }: AllUsersTabProps) {
+export function AllUsersTab({ onView, onChangeRole, onDeactivate }: AllUsersTabProps) {
   const { state, retry, query, setQuery } = useUserList()
   const activate = useAction(setUserActive)
   const [activatingId, setActivatingId] = useState<string | null>(null)
@@ -55,6 +57,7 @@ export function AllUsersTab({ onView, onDeactivate }: AllUsersTabProps) {
           <AllUsersTable
             users={data.items}
             onView={(user) => onView(user.userId)}
+            onChangeRole={onChangeRole}
             onDeactivate={onDeactivate}
             onActivate={handleActivate}
             activatingId={activatingId}

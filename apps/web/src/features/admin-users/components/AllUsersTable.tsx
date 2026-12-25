@@ -10,7 +10,7 @@ import { UserAvatar } from './UserAvatar'
 type AllUsersTableProps = {
   users: UserAccount[]
   onView: (user: UserAccount) => void
-  /** Left out while the API can't change roles: the menu then has no "Change role" item. */
+  /** Left out where roles can't be changed: the menu then has no "Change role" item. */
   onChangeRole?: (user: UserAccount) => void
   onDeactivate: (user: UserAccount) => void
   onActivate: (user: UserAccount) => void

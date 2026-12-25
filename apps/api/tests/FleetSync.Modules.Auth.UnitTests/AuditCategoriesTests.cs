@@ -11,6 +11,8 @@ public sealed class AuditCategoriesTests
     [InlineData(AuditActions.ApplicationApproved, AuditCategories.Applications)]
     [InlineData(AuditActions.AccountActivated, AuditCategories.Applications)]
     [InlineData(AuditActions.AccountDeactivated, AuditCategories.Accounts)]
+    [InlineData(AuditActions.StaffAccountCreated, AuditCategories.Accounts)]
+    [InlineData(AuditActions.RoleChanged, AuditCategories.Accounts)]
     [InlineData(AuditActions.ProfileChangeRejected, AuditCategories.ProfileChanges)]
     [InlineData("TRIP_CREATED", AuditCategories.Other)]
     public void Each_action_belongs_to_one_category(string action, string category) =>

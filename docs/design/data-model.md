@@ -338,7 +338,7 @@ Types are taken from the class diagram ([class-diagram.md](class-diagram.md)); t
 
 | Entity | Attributes | Notes |
 |---|---|---|
-| VEHICLE | **vehicle_id** PK, registration_number, model, manufacture_year, capacity, current_odometer, status | DI-10, DI-11. Built first as a minimal Fleet module (plate, make, model, vehicle_type, capacity_tonnes, home_base, status, current_odometer) — [trips-availability-plan.md](trips-availability-plan.md) §2.1 |
+| VEHICLE | **vehicle_id** PK, registration_number, model, manufacture_year, capacity, current_odometer, status | DI-10, DI-11. Built first as a minimal Fleet module (plate, make, model, vehicle_type, capacity_tonnes, home_base, status, current_odometer) — [trips-availability-plan.md](trips-availability-plan.md) §2.1. KAN-233 adds model_year (the EER's manufacture_year) and chassis_number (unique when given) for the admin Manage Vehicles screens; status values are available, under-maintenance, out-of-service, retired (DI-48) |
 | ODOMETER_READING | **reading_id** PK, vehicle_id FK, value_km, recorded_at, recorded_by_user_id, source | **Not in the EER drawing yet** (DI-10): readings never decrease; current_odometer = the latest |
 | VEHICLE_ISSUE | **issue_id** PK, issue_description, severity, issue_status, reported_at, resolved_at | Reported by a driver. DI-18 |
 | MAINTENANCE_LOG | **maintenance_id** PK, service_date, description, parts_used *multivalued*, cost, odometer | DI-15, DI-16 |
