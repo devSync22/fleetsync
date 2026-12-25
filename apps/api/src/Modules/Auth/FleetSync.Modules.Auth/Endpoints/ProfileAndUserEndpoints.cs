@@ -106,7 +106,7 @@ internal static class ProfileAndUserEndpoints
         {
             if (!ApiEnum.TryParse<ProfileChangeStatus>(status, out var parsed))
             {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                return EndpointHelpers.ToValidationProblem(new Dictionary<string, string[]>
                 {
                     ["status"] = [$"Use one of: {ApiEnum.Options<ProfileChangeStatus>()}."],
                 });
@@ -200,7 +200,7 @@ internal static class ProfileAndUserEndpoints
 
         if (errors.Count > 0)
         {
-            return TypedResults.ValidationProblem(errors);
+            return EndpointHelpers.ToValidationProblem(errors);
         }
 
         var filter = new AuditLogQuery(userId, action, category, result, from, to, search, page, pageSize);

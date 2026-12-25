@@ -80,11 +80,19 @@ internal static class EndpointHelpers
             .GroupBy(e => JsonNamingPolicy.CamelCase.ConvertName(e.PropertyName))
             .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).Distinct().ToArray());
 
-        return TypedResults.ValidationProblem(
+        return ToValidationProblem(errors);
+    }
+
+    /// <summary>
+    /// A 400 with field errors (camelCase keys), always with the stable "errorCode" "validation_failed" and the same
+    /// title as every other module, so the clients handle every 400 the same way. Use this instead of a bare
+    /// TypedResults.ValidationProblem, which leaves the error code out.
+    /// </summary>
+    internal static ValidationProblem ToValidationProblem(IDictionary<string, string[]> errors) =>
+        TypedResults.ValidationProblem(
             errors,
             title: "Some fields need attention",
             extensions: new Dictionary<string, object?> { ["errorCode"] = "validation_failed" });
-    }
 }
 
 /// <summary>Endpoint filter: returns 400 with field errors when the argument is invalid.</summary>
