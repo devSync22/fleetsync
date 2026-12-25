@@ -13,9 +13,15 @@
     "dev:web": "npm run dev --workspace=apps/web",
     "build:web": "npm run build --workspace=apps/web",
     "dev:mobile": "npm run start --workspace=apps/mobile",
-    "check:mobile": "npm exec --workspace=apps/mobile -- tsc --noEmit"
+    "check:mobile": "npm exec --workspace=apps/mobile -- tsc --noEmit",
+    "pretest:postman": "node -e \"import('./apps/web/e2e/global-setup.ts').then((m) => m.default())\"",
+    "test:postman": "newman run tests/postman/FleetSync-Senuth.postman_collection.json -e tests/postman/local.postman_environment.json --working-dir tests/postman --env-var \"baseUrl=${API_PROXY_TARGET:-http://localhost:5215}\" --env-var \"password=$E2E_PASSWORD\" --env-var \"payHereSecret=$E2E_PAYHERE_SECRET\" -r cli,htmlextra --reporter-htmlextra-export tests/postman/TestResults/report.html --reporter-htmlextra-skipSensitiveData"
   },
   "engines": {
     "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "newman": "^6.2.3",
+    "newman-reporter-htmlextra": "^1.23.1"
   }
 }

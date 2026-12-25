@@ -311,6 +311,48 @@ The runner creates its own vehicle and trips, pauses the driver's other in-progr
 restores everything at the end. It starts Metro with `--no-dev`, because a development bundle lets `.env.local`
 override the API address. Screenshots of a failed step are under `~/.maestro/tests/`.
 
+### Postman API tests
+
+`tests/postman` holds a Postman collection for the driver dashboard, trip steps, proof of delivery, chat and
+notifications. 25 Dec 2026: **98 of 98 checks passed** (55 requests, about 5 s) against local `fleetsync_dev`.
+
+Each run makes its own paid order and trip through the API, including a simulated PayHere result, so the API needs a
+PayHere merchant id and secret. Use any made-up secret, the same one for the API and the tests (`local-test` below):
+
+```
+cd apps/api/src/FleetSync.Api
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5216 Drafts__Enabled=true \
+  Auth__RateLimiting__PermitLimit=10000 Payments__PayHere__MerchantId=1000000 \
+  Payments__PayHere__MerchantSecret=local-test dotnet run --no-launch-profile
+```
+
+**With Newman** (from the repo root, after `npm install`; needs a Linux or macOS shell):
+
+```
+API_PROXY_TARGET=http://localhost:5216 E2E_PASSWORD=… E2E_PAYHERE_SECRET=local-test npm run test:postman
+```
+
+It first checks that the API reads the local database, like the Playwright suite. The HTML report is
+`tests/postman/TestResults/report.html` (gitignored; request and response bodies are left out, so it holds no password).
+
+**In the Postman desktop app:**
+
+1. Import `FleetSync-Senuth.postman_collection.json` and `local.postman_environment.json`, then select the
+   **FleetSync local** environment.
+2. In the environment, set `baseUrl` to `http://localhost:5216`, and fill in `password` and `payHereSecret` as local
+   (current) values only. Never export or commit them.
+3. In Settings → General, set the working directory to `tests/postman`, so the upload requests find their photos.
+4. Run the whole collection in order: later requests use what earlier ones saved.
+
+Good to know:
+
+- Every request is refused unless `baseUrl` is localhost. Postman can't see which database that API uses, so check it is
+  `fleetsync_dev` yourself; only the npm script checks it for you.
+- Completed trips and orders can't be deleted through the API, so each run leaves one of each, adds 13 km to a
+  vehicle and marks driver@'s notifications read.
+- 401 and 403 role errors have no `errorCode` (they come from the sign-in check, not a module), so those tests check
+  the status and title instead.
+
 ### Audit findings (19 Dec 2026)
 
 A read-only review of the auth, chat, notifications and driver-trip code, plus CI. Most of it holds up well:

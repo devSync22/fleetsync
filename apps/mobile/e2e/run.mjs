@@ -70,8 +70,9 @@ function setOdometer(vehicle, km) {
 }
 
 /**
- * An Assigned trip for driver@ at 00:01 today (Sri Lanka), so it is the earliest one Home shows, plus its chat room.
- * Cloned from a seeded sample trip; the ORD-SAMPLE- prefix tells Trips there is no real order to move.
+ * An Assigned trip for driver@ at 00:01 today (Sri Lanka), so it is the earliest one Home shows, and its order,
+ * which gives it a chat room. The trip is cloned from a seeded sample trip; the ORD-SAMPLE- prefix tells Trips not to
+ * move the order along with the trip.
  */
 function createTrip(vehicle) {
   const suffix = randomUUID().slice(0, 6).toUpperCase();
@@ -88,10 +89,14 @@ function createTrip(vehicle) {
        insert into trips."Trips" select * from t;
        insert into trips."TripAssignments" ("Id", "TripId", "VehicleId", "DriverUserId", "MechanicUserId", "AssignedByUserId", "AssignedAt")
          values ('${randomUUID()}', '${trip.id}', '${vehicle.id}', '${ids.driver}', '${ids.mechanic}', '${ids.coordinator}', now());
-       insert into chat."ChatRooms" ("OrderId", "OrderNumber", "TripId", "TripNumber", "CustomerUserId", "CustomerName", "OrderStatus",
-         "TripStatus", "CoordinatorUserId", "DriverUserId", "MechanicUserId", "UpdatedAt")
-         values ('${trip.orderId}', '${trip.orderNumber}', '${trip.id}', '${trip.number}', '${ids.customer}', 'E2E Test Co', 'in-progress',
-         'assigned', '${ids.coordinator}', '${ids.driver}', '${ids.mechanic}', now());`);
+       insert into orders."TransportOrders" ("Id", "OrderNumber", "CustomerUserId", "Customer_CompanyName", "Customer_ContactName",
+         "Customer_ContactEmail", "Pickup_Address", "Pickup_City", "Destination_Address", "Destination_City", "PickupAt",
+         "Cargo_Type", "Cargo_Description", "Cargo_WeightKg", "Cargo_UnitsCount", "Status", "PaymentStatus",
+         "ReviewedByUserId", "TripId", "TripNumber", "CreatedAt", "UpdatedAt")
+         select "OrderId", "OrderNumber", '${ids.customer}', "CustomerName", 'E2E Customer', 'customer@fleetsync.local',
+         "Pickup_Address", "Pickup_City", "Destination_Address", "Destination_City", "PlannedStart",
+         'Cartons', "Cargo_Description", "Cargo_WeightKg", "Cargo_UnitsCount", 'TripScheduled', 'Paid',
+         '${ids.coordinator}', "Id", "TripNumber", now(), now() from t;`);
   return trip;
 }
 
@@ -105,7 +110,7 @@ function deleteTrip(trip) {
        delete from trips."Trips" where "Id" = '${trip.id}';
        delete from chat."ChatMessages" where "ConversationId" in (select "Id" from chat."ChatConversations" where "OrderId" = '${trip.orderId}');
        delete from chat."ChatConversations" where "OrderId" = '${trip.orderId}';
-       delete from chat."ChatRooms" where "OrderId" = '${trip.orderId}';
+       delete from orders."TransportOrders" where "Id" = '${trip.orderId}';
        delete from notifications."Notifications" where "Data"->>'tripNumber' = '${trip.number}' or "Data"->>'orderNumber' = '${trip.orderNumber}';`);
 }
 

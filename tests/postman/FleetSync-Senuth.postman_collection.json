@@ -1,0 +1,3074 @@
+{
+  "info": {
+    "name": "FleetSync - Senuth (Trips, POD, Chat, Notifications)",
+    "description": "API tests for the driver dashboard, trip steps, proof of delivery, chat and notifications. Local API and local fleetsync_dev database only. Run the whole collection in order: later requests use what earlier ones saved. How to run: docs/progress/senuth-features.md, \"Postman API tests\".",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Safety check. A script on the collection runs before every request in it, so nothing is ever sent to a hosted API.",
+          "const baseUrl = pm.variables.get('baseUrl') || '';",
+          "if (!/^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(baseUrl)) {",
+          "    pm.test('baseUrl is the local API', () => pm.expect.fail('Refusing to run against \"' + baseUrl + '\".'));",
+          "    pm.execution.setNextRequest(null); // stop the run after this request...",
+          "    pm.execution.skipRequest();        // ...and don't send this one",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "0 Auth",
+      "description": "Signs in the four dev accounts. Run this folder first: every other request uses the saved tokens.",
+      "item": [
+        {
+          "name": "Sign in as driver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test('Signed in as the driver', () => {",
+                  "    pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.user.email).to.eql(pm.environment.get('driverEmail'));",
+                  "    pm.expect(body.user.roles).to.include('driver');",
+                  "});",
+                  "",
+                  "// Save values for later requests: {{driverToken}} and {{driverId}} now work anywhere in the collection.",
+                  "pm.collectionVariables.set('driverToken', body.accessToken);",
+                  "pm.collectionVariables.set('driverId', body.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{driverEmail}}\",\n  \"password\": \"{{password}}\",\n  \"rememberMe\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Saves the access token as {{driverToken}} and the user id as {{driverId}} for the later requests."
+          }
+        },
+        {
+          "name": "Sign in as coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test('Signed in as the coordinator', () => {",
+                  "    pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.user.email).to.eql(pm.environment.get('coordinatorEmail'));",
+                  "    pm.expect(body.user.roles).to.include('coordinator');",
+                  "});",
+                  "",
+                  "// Save values for later requests: {{coordinatorToken}} and {{coordinatorId}} now work anywhere in the collection.",
+                  "pm.collectionVariables.set('coordinatorToken', body.accessToken);",
+                  "pm.collectionVariables.set('coordinatorId', body.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{password}}\",\n  \"rememberMe\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Saves the access token as {{coordinatorToken}} and the user id as {{coordinatorId}} for the later requests."
+          }
+        },
+        {
+          "name": "Sign in as customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test('Signed in as the customer', () => {",
+                  "    pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.user.email).to.eql(pm.environment.get('customerEmail'));",
+                  "    pm.expect(body.user.roles).to.include('customer');",
+                  "});",
+                  "",
+                  "// Save values for later requests: {{customerToken}} and {{customerId}} now work anywhere in the collection.",
+                  "pm.collectionVariables.set('customerToken', body.accessToken);",
+                  "pm.collectionVariables.set('customerId', body.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{password}}\",\n  \"rememberMe\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Saves the access token as {{customerToken}} and the user id as {{customerId}} for the later requests."
+          }
+        },
+        {
+          "name": "Sign in as mechanic",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test('Signed in as the mechanic', () => {",
+                  "    pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.user.email).to.eql(pm.environment.get('mechanicEmail'));",
+                  "    pm.expect(body.user.roles).to.include('mechanic');",
+                  "});",
+                  "",
+                  "// Save values for later requests: {{mechanicToken}} and {{mechanicId}} now work anywhere in the collection.",
+                  "pm.collectionVariables.set('mechanicToken', body.accessToken);",
+                  "pm.collectionVariables.set('mechanicId', body.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{mechanicEmail}}\",\n  \"password\": \"{{password}}\",\n  \"rememberMe\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Saves the access token as {{mechanicToken}} and the user id as {{mechanicId}} for the later requests."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Setup: a paid order with a draft trip",
+      "description": "A trip needs an accepted, paid order, so this folder makes a new one through the API. It uses other modules’ endpoints (Orders, Payments) only to prepare data.",
+      "item": [
+        {
+          "name": "Customer places an order",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A \"pre-request\" script runs before the request is sent. The API wants a pickup in the future,",
+                  "// so the times are calculated on every run instead of being typed in.",
+                  "const inHours = (hours) => new Date(Date.now() + hours * 3600 * 1000).toISOString();",
+                  "pm.collectionVariables.set('pickupAt', inHours(1));",
+                  "pm.collectionVariables.set('deliverBy', inHours(5));",
+                  "pm.collectionVariables.set('validUntil', inHours(24));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.collectionVariables.set('orderNumber', pm.response.json().orderNumber);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pickup\": {\n    \"address\": \"Postman warehouse, Colombo 10\",\n    \"city\": \"Colombo 10\",\n    \"contactName\": \"Postman Sender\",\n    \"contactPhone\": \"0771234567\"\n  },\n  \"pickupAt\": \"{{pickupAt}}\",\n  \"destination\": {\n    \"address\": \"Postman store, Main Street\",\n    \"city\": \"Negombo\",\n    \"contactName\": \"Postman Receiver\",\n    \"contactPhone\": \"0712345678\"\n  },\n  \"deliverBy\": \"{{deliverBy}}\",\n  \"cargo\": {\n    \"cargoType\": \"Postman test cargo\",\n    \"packing\": \"cartons\",\n    \"weightKg\": 500,\n    \"unitsCount\": 10,\n    \"handling\": [\n      \"fragile\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/customer/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customer",
+                "orders"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Coordinator sends a quotation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleType\": \"light-5\",\n  \"distanceKm\": 38,\n  \"lines\": [],\n  \"validUntil\": \"{{validUntil}}\",\n  \"message\": \"Postman API test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderNumber}}/quotation/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderNumber}}",
+                "quotation",
+                "send"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Customer accepts the quotation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customer/orders/{{orderNumber}}/quotation/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customer",
+                "orders",
+                "{{orderNumber}}",
+                "quotation",
+                "accept"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Customer starts the payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "const { merchant_id, order_id, amount, currency } = pm.response.json().checkout;",
+                  "",
+                  "// PayHere signs its result with the merchant secret. The next request plays PayHere's part on the local API,",
+                  "// so it needs the same signature: MD5(merchant + order + amount + currency + status + MD5(secret)).",
+                  "const md5 = (value) => require('crypto-js').MD5(value).toString().toUpperCase();",
+                  "const success = '2';",
+                  "pm.collectionVariables.set('payMerchantId', merchant_id);",
+                  "pm.collectionVariables.set('payOrderId', order_id);",
+                  "pm.collectionVariables.set('payAmount', amount);",
+                  "pm.collectionVariables.set('payCurrency', currency);",
+                  "pm.collectionVariables.set('paySignature',",
+                  "    md5(merchant_id + order_id + amount + currency + success + md5(pm.environment.get('payHereSecret'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customer/orders/{{orderNumber}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customer",
+                "orders",
+                "{{orderNumber}}",
+                "payments"
+              ]
+            },
+            "description": "Nothing is sent to PayHere: the API only prepares the checkout. A 503 here means the API was started without the local PayHere settings (see the how-to)."
+          }
+        },
+        {
+          "name": "Simulated PayHere result: paid",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// This endpoint answers 200 even when it rejects the call; the next request proves the order is really paid.",
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "merchant_id",
+                  "value": "{{payMerchantId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "order_id",
+                  "value": "{{payOrderId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "payhere_amount",
+                  "value": "{{payAmount}}",
+                  "type": "text"
+                },
+                {
+                  "key": "payhere_currency",
+                  "value": "{{payCurrency}}",
+                  "type": "text"
+                },
+                {
+                  "key": "status_code",
+                  "value": "2",
+                  "type": "text"
+                },
+                {
+                  "key": "md5sig",
+                  "value": "{{paySignature}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/payhere/notify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "payhere",
+                "notify"
+              ]
+            },
+            "description": "What PayHere would send after a successful card payment. No real payment happens."
+          }
+        },
+        {
+          "name": "Coordinator creates a draft trip",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "const trip = pm.response.json();",
+                  "pm.test('Trip is a draft without a driver', () => {",
+                  "    pm.expect(trip.status).to.eql('draft');",
+                  "    pm.expect(trip.driver).to.be.null;",
+                  "});",
+                  "pm.collectionVariables.set('tripNumber', trip.tripNumber);",
+                  "pm.collectionVariables.set('slotHour', 0);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderNumber\": \"{{orderNumber}}\",\n  \"note\": \"Postman API test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips"
+              ]
+            },
+            "description": "409 trips.order_not_ready means the payment above was rejected: payHereSecret isn’t the secret the API was started with."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Driver dashboard",
+      "description": "What the driver app reads: only the signed-in driver’s own trips.",
+      "item": [
+        {
+          "name": "Trip details: a trip that is not mine (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "",
+                  "pm.test('Error code is trips.not_found', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('trips.not_found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/{{tripNumber}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "{{tripNumber}}"
+              ]
+            },
+            "description": "The draft trip exists but isn’t assigned to this driver. The dev data has only one driver account, so this stands in for another driver’s trip; the API uses the same check for both."
+          }
+        },
+        {
+          "name": "Setup: find a free time today",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Midnight today in Sri Lanka (UTC+5:30), plus slotHour hours.",
+                  "const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);",
+                  "const start = new Date(today + 'T00:00:00+05:30').getTime() + Number(pm.collectionVariables.get('slotHour')) * 3600 * 1000;",
+                  "pm.collectionVariables.set('plannedStart', new Date(start).toISOString());",
+                  "pm.collectionVariables.set('plannedEnd', new Date(start + 30 * 60 * 1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const { drivers, mechanics, vehicles } = pm.response.json();",
+                  "const driverFree = drivers.some((d) => d.userId === pm.collectionVariables.get('driverId') && d.available);",
+                  "const mechanicFree = mechanics.some((m) => m.userId === pm.collectionVariables.get('mechanicId') && m.available);",
+                  "const vehicle = vehicles.find((v) => v.available);",
+                  "const hour = Number(pm.collectionVariables.get('slotHour'));",
+                  "",
+                  "if (driverFree && mechanicFree && vehicle) {",
+                  "    pm.collectionVariables.set('vehicleId', vehicle.vehicleId);",
+                  "} else if (hour < 23) {",
+                  "    // setNextRequest picks what the runner sends next: here, this same request again with the next hour.",
+                  "    pm.collectionVariables.set('slotHour', hour + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.test('A free time was found today', () => pm.expect.fail('Driver, mechanic or vehicles are booked all day.'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/candidates?plannedStart={{plannedStart}}&plannedEnd={{plannedEnd}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "candidates"
+              ],
+              "query": [
+                {
+                  "key": "plannedStart",
+                  "value": "{{plannedStart}}"
+                },
+                {
+                  "key": "plannedEnd",
+                  "value": "{{plannedEnd}}"
+                }
+              ]
+            },
+            "description": "A trip can only be started on its own day, and the driver may already have trips today. This request repeats itself, one hour later each time, until the driver, the mechanic and a vehicle are free."
+          }
+        },
+        {
+          "name": "Setup: coordinator assigns the trip",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Trip is assigned', () => pm.expect(pm.response.json().status).to.eql('assigned'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": \"{{vehicleId}}\",\n  \"driverUserId\": \"{{driverId}}\",\n  \"mechanicUserId\": \"{{mechanicId}}\",\n  \"plannedStart\": \"{{plannedStart}}\",\n  \"plannedEnd\": \"{{plannedEnd}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/assignment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "assignment"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Profile is the signed-in driver', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.userId).to.eql(pm.collectionVariables.get('driverId'));",
+                  "    pm.expect(body.email).to.eql(pm.environment.get('driverEmail'));",
+                  "    pm.expect(body).to.include.all.keys('fullName', 'isActive', 'licenceClass', 'licenceExpiry', 'licenceNumber');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "profile"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Today",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Body is a trip', () => {",
+                  "    pm.expect(pm.response.json()).to.include.all.keys('tripNumber', 'orderNumber', 'status', 'stage', 'pickup', 'destination', 'vehicle', 'cargo');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/today",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "today"
+              ]
+            },
+            "description": "The API answers 204 when there is no trip today; the setup made one, so 200 is expected."
+          }
+        },
+        {
+          "name": "Upcoming",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Body is a page of trips', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.page).to.eql(1);",
+                  "    pm.expect(body.pageSize).to.eql(5);",
+                  "    pm.expect(body.totalCount).to.be.at.least(body.items.length);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/upcoming?page=1&pageSize=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "upcoming"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Body is a page of trips', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.items).to.be.an('array');",
+                  "    pm.expect(body.page).to.eql(1);",
+                  "    pm.expect(body.pageSize).to.eql(5);",
+                  "    pm.expect(body.totalCount).to.be.at.least(body.items.length);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/history?page=1&pageSize=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Stats this week",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Body has the two weekly numbers', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.tripCount).to.be.a('number').and.at.least(0);",
+                  "    pm.expect(body.distanceKm).to.be.a('number').and.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/stats/week",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "stats",
+                "week"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Trip details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const trip = pm.response.json();",
+                  "pm.test('It is the test trip, not started yet', () => {",
+                  "    pm.expect(trip.tripNumber).to.eql(pm.collectionVariables.get('tripNumber'));",
+                  "    pm.expect(trip.orderNumber).to.eql(pm.collectionVariables.get('orderNumber'));",
+                  "    pm.expect(trip.status).to.eql('assigned');",
+                  "    pm.expect(trip.stage).to.eql('not-started');",
+                  "});",
+                  "",
+                  "// The odometer readings for the next folder come from the vehicle's real last reading.",
+                  "const last = trip.vehicle.lastOdometerKm;",
+                  "pm.collectionVariables.set('odometerTooLow', last - 1);",
+                  "pm.collectionVariables.set('startOdometer', last + 1);",
+                  "pm.collectionVariables.set('endOdometer', last + 13);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/{{tripNumber}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "{{tripNumber}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "",
+                  "// Sign-in and role checks run before the module's code, so this error has no errorCode, only the standard shape.",
+                  "pm.test('Body is a standard problem response', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(401);",
+                  "    pm.expect(body.title).to.eql('Unauthorized');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/today",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "today"
+              ]
+            }
+          }
+        },
+        {
+          "name": "As coordinator (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "",
+                  "// Sign-in and role checks run before the module's code, so this error has no errorCode, only the standard shape.",
+                  "pm.test('Body is a standard problem response', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(403);",
+                  "    pm.expect(body.title).to.eql('Forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/driver/today",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "driver",
+                "today"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Trip steps",
+      "description": "The driver works through the test trip: start, pickup, note.",
+      "item": [
+        {
+          "name": "Start with the odometer too low (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test('Error code is trips.odometer_below_last', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('trips.odometer_below_last');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startOdometerKm\": {{odometerTooLow}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "start"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Start",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const trip = pm.response.json();",
+                  "pm.test('Trip is in progress with the reading', () => {",
+                  "    pm.expect(trip.status).to.eql('in-progress');",
+                  "    pm.expect(trip.stage).to.eql('started');",
+                  "    pm.expect(trip.startOdometerKm).to.eql(Number(pm.collectionVariables.get('startOdometer')));",
+                  "});",
+                  "pm.collectionVariables.set('startedAt', trip.startedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startOdometerKm\": {{startOdometer}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "start"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pickup with a photo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Cargo is picked up', () => {",
+                  "    const trip = pm.response.json();",
+                  "    pm.expect(trip.stage).to.eql('picked-up');",
+                  "    pm.expect(trip.cargoPickedUpAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "handedOverBy",
+                  "value": "Postman Sender",
+                  "type": "text"
+                },
+                {
+                  "key": "cargoCondition",
+                  "value": "all-loaded",
+                  "type": "text"
+                },
+                {
+                  "key": "sealNumber",
+                  "value": "PM-001",
+                  "type": "text"
+                },
+                {
+                  "key": "photos",
+                  "type": "file",
+                  "src": "files/cargo.jpg"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/pickup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "pickup"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Repeat a finished step: start again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Returns the current trip and changes nothing', () => {",
+                  "    const trip = pm.response.json();",
+                  "    pm.expect(trip.stage).to.eql('picked-up');",
+                  "    pm.expect(trip.startedAt).to.eql(pm.collectionVariables.get('startedAt'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startOdometerKm\": {{startOdometer}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "start"
+              ]
+            },
+            "description": "A phone with a bad signal may send a step twice. The same reading again returns the trip as it is now."
+          }
+        },
+        {
+          "name": "Add a note",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test('Body is the saved note', () => {",
+                  "    const note = pm.response.json();",
+                  "    pm.expect(note).to.include.all.keys('id', 'createdAt');",
+                  "    pm.expect(note.text).to.eql('Postman note');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Postman note\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "notes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Complete before proof of delivery (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test('Error code is trips.pod_required', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('trips.pod_required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endOdometerKm\": {{endOdometer}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "complete"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Chat",
+      "description": "Runs while the trip is in progress, because a finished order’s room is read-only.",
+      "item": [
+        {
+          "name": "Rooms",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('The test order has an open room', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.include.all.keys('page', 'pageSize', 'totalCount');",
+                  "    pm.expect(body.items).to.have.lengthOf(1);",
+                  "    pm.expect(body.items[0].orderNumber).to.eql(pm.collectionVariables.get('orderNumber'));",
+                  "    pm.expect(body.items[0].isReadOnly).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms?search={{orderNumber}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{orderNumber}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Participants",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('A driver may message the coordinator and the mechanic, not the customer', () => {",
+                  "    const roles = pm.response.json().map((person) => person.role);",
+                  "    pm.expect(roles).to.have.members(['coordinator', 'mechanic']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms/{{orderNumber}}/participants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms",
+                "{{orderNumber}}",
+                "participants"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send a message",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The phone gives every message its own id. {{$guid}} is a random id made by Postman; it is saved so the",
+                  "// next request can send exactly the same one.",
+                  "pm.collectionVariables.set('clientMessageId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "const message = pm.response.json();",
+                  "pm.test('Body is the saved message', () => {",
+                  "    pm.expect(message.text).to.eql('Postman message');",
+                  "    pm.expect(message.senderId).to.eql(pm.collectionVariables.get('driverId'));",
+                  "    pm.expect(message.clientMessageId).to.eql(pm.collectionVariables.get('clientMessageId'));",
+                  "});",
+                  "pm.collectionVariables.set('messageId', message.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"text\": \"Postman message\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms/{{orderNumber}}/threads/{{coordinatorId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms",
+                "{{orderNumber}}",
+                "threads",
+                "{{coordinatorId}}",
+                "messages"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resend the same message",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 200, not 201: nothing new was created.",
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('It is the same message', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('messageId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{clientMessageId}}\",\n  \"text\": \"Postman message\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms/{{orderNumber}}/threads/{{coordinatorId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms",
+                "{{orderNumber}}",
+                "threads",
+                "{{coordinatorId}}",
+                "messages"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Coordinator marks it seen",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms/{{orderNumber}}/threads/{{driverId}}/seen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms",
+                "{{orderNumber}}",
+                "threads",
+                "{{driverId}}",
+                "seen"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Thread: one message, seen",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('No duplicate, and the coordinator has seen it', () => {",
+                  "    const { items } = pm.response.json();",
+                  "    pm.expect(items).to.have.lengthOf(1);",
+                  "    pm.expect(items[0].id).to.eql(pm.collectionVariables.get('messageId'));",
+                  "    pm.expect(items[0].status).to.eql('seen');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms/{{orderNumber}}/threads/{{coordinatorId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms",
+                "{{orderNumber}}",
+                "threads",
+                "{{coordinatorId}}",
+                "messages"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Driver messages the customer (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "",
+                  "pm.test('Error code is chat.participant_not_allowed', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('chat.participant_not_allowed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{$guid}}\",\n  \"text\": \"Not allowed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms/{{orderNumber}}/threads/{{customerId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms",
+                "{{orderNumber}}",
+                "threads",
+                "{{customerId}}",
+                "messages"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Proof of delivery",
+      "description": "Submit, read, then complete the trip.",
+      "item": [
+        {
+          "name": "Submit a fake image (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test('Error code is trips.invalid_photo', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('trips.invalid_photo');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "recipientName",
+                  "value": "Postman Receiver",
+                  "type": "text"
+                },
+                {
+                  "key": "cargoCondition",
+                  "value": "all-received",
+                  "type": "text"
+                },
+                {
+                  "key": "notes",
+                  "value": "Postman API test",
+                  "type": "text"
+                },
+                {
+                  "key": "signature",
+                  "value": "{\"paths\":[\"M10 20 L30 40 Q50 60 70 40\",\"M80 20 L90 30\"],\"padWidth\":320,\"padHeight\":160,\"signedAt\":\"2026-01-01T05:12:00Z\"}",
+                  "type": "text"
+                },
+                {
+                  "key": "photos",
+                  "type": "file",
+                  "src": "files/fake-image.jpg"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/proof-of-delivery",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "proof-of-delivery"
+              ]
+            },
+            "description": "The file is text renamed to .jpg. The API looks at the content, not the name."
+          }
+        },
+        {
+          "name": "Submit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test('Body has the photo and the signature', () => {",
+                  "    const pod = pm.response.json();",
+                  "    pm.expect(pod.recipientName).to.eql('Postman Receiver');",
+                  "    pm.expect(pod.photos).to.have.lengthOf(1);",
+                  "    pm.expect(pod.photos[0].contentType).to.eql('image/jpeg');",
+                  "    pm.expect(pod.signature.paths).to.have.lengthOf(2);",
+                  "    pm.expect(pod.tripStage).to.eql('delivered');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "recipientName",
+                  "value": "Postman Receiver",
+                  "type": "text"
+                },
+                {
+                  "key": "cargoCondition",
+                  "value": "all-received",
+                  "type": "text"
+                },
+                {
+                  "key": "notes",
+                  "value": "Postman API test",
+                  "type": "text"
+                },
+                {
+                  "key": "signature",
+                  "value": "{\"paths\":[\"M10 20 L30 40 Q50 60 70 40\",\"M80 20 L90 30\"],\"padWidth\":320,\"padHeight\":160,\"signedAt\":\"2026-01-01T05:12:00Z\"}",
+                  "type": "text"
+                },
+                {
+                  "key": "photos",
+                  "type": "file",
+                  "src": "files/cargo.jpg"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/proof-of-delivery",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "proof-of-delivery"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit again (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test('Error code is trips.proof_of_delivery_exists', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('trips.proof_of_delivery_exists');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "recipientName",
+                  "value": "Postman Receiver",
+                  "type": "text"
+                },
+                {
+                  "key": "cargoCondition",
+                  "value": "all-received",
+                  "type": "text"
+                },
+                {
+                  "key": "notes",
+                  "value": "Postman API test",
+                  "type": "text"
+                },
+                {
+                  "key": "signature",
+                  "value": "{\"paths\":[\"M10 20 L30 40 Q50 60 70 40\",\"M80 20 L90 30\"],\"padWidth\":320,\"padHeight\":160,\"signedAt\":\"2026-01-01T05:12:00Z\"}",
+                  "type": "text"
+                },
+                {
+                  "key": "photos",
+                  "type": "file",
+                  "src": "files/cargo.jpg"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/proof-of-delivery",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "proof-of-delivery"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Coordinator reads it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('It is the proof the driver sent', () => {",
+                  "    const pod = pm.response.json();",
+                  "    pm.expect(pod.tripNumber).to.eql(pm.collectionVariables.get('tripNumber'));",
+                  "    pm.expect(pod.submittedBy.userId).to.eql(pm.collectionVariables.get('driverId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/proof-of-delivery",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "proof-of-delivery"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Customer reads it (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "",
+                  "// Sign-in and role checks run before the module's code, so this error has no errorCode, only the standard shape.",
+                  "pm.test('Body is a standard problem response', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(403);",
+                  "    pm.expect(body.title).to.eql('Forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/proof-of-delivery",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "proof-of-delivery"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Complete the trip",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Trip is completed', () => {",
+                  "    const trip = pm.response.json();",
+                  "    pm.expect(trip.status).to.eql('completed');",
+                  "    pm.expect(trip.endOdometerKm).to.eql(Number(pm.collectionVariables.get('endOdometer')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endOdometerKm\": {{endOdometer}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "complete"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 Chat after the trip",
+      "description": "Completing the trip closed the room.",
+      "item": [
+        {
+          "name": "Send in a closed room (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test('Error code is chat.room_closed', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('chat.room_closed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{$guid}}\",\n  \"text\": \"Too late\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/rooms/{{orderNumber}}/threads/{{coordinatorId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "chat",
+                "rooms",
+                "{{orderNumber}}",
+                "threads",
+                "{{coordinatorId}}",
+                "messages"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 Notifications",
+      "description": "The driver’s inbox, switches and phone registration. Marks all of driver@’s notifications read.",
+      "item": [
+        {
+          "name": "Get preferences",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const saved = pm.response.json();",
+                  "pm.test('Body has both switches', () => {",
+                  "    pm.expect(saved.tripUpdates).to.be.a('boolean');",
+                  "    pm.expect(saved.chatMessages).to.be.a('boolean');",
+                  "});",
+                  "",
+                  "// Remember the current switches, so the last preferences request can put them back.",
+                  "pm.collectionVariables.set('savedTripUpdates', saved.tripUpdates);",
+                  "pm.collectionVariables.set('savedChatMessages', saved.chatMessages);",
+                  "pm.collectionVariables.set('flippedChatMessages', !saved.chatMessages);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "preferences"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Change preferences",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('The new switches are saved', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.tripUpdates).to.be.true;",
+                  "    pm.expect(String(body.chatMessages)).to.eql(String(pm.collectionVariables.get('flippedChatMessages')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tripUpdates\": true,\n  \"chatMessages\": {{flippedChatMessages}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "preferences"
+              ]
+            },
+            "description": "Flips the chat switch. Trip updates stay on, because the sample below is a trip update."
+          }
+        },
+        {
+          "name": "Setup: send myself a sample",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"trip-assigned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/dev/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "dev",
+                "test"
+              ]
+            },
+            "description": "Needs Drafts:Enabled (on in Development)."
+          }
+        },
+        {
+          "name": "List with unread count",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test('Newest is unread and counted', () => {",
+                  "    pm.expect(body.items[0]).to.include.all.keys('id', 'type', 'title', 'body', 'data', 'createdAt');",
+                  "    pm.expect(body.items[0].readAt).to.be.null;",
+                  "    pm.expect(body.unreadCount).to.be.at.least(1);",
+                  "});",
+                  "pm.collectionVariables.set('notificationId', body.items[0].id);",
+                  "pm.collectionVariables.set('unreadBefore', body.unreadCount);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications?page=1&pageSize=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark one read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{notificationId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unread count went down by one",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('That one is read, the others are not', () => {",
+                  "    const body = pm.response.json();",
+                  "    const item = body.items.find((n) => n.id === pm.collectionVariables.get('notificationId'));",
+                  "    pm.expect(item.readAt).to.be.a('string');",
+                  "    pm.expect(body.unreadCount).to.eql(Number(pm.collectionVariables.get('unreadBefore')) - 1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications?page=1&pageSize=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup: send another sample",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"trip-assigned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/dev/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "dev",
+                "test"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark all read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"all\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Nothing unread",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Unread list is empty', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.unreadCount).to.eql(0);",
+                  "    pm.expect(body.items).to.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications?unreadOnly=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "unreadOnly",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Put the preferences back",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Switches are as they were', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(String(body.tripUpdates)).to.eql(String(pm.collectionVariables.get('savedTripUpdates')));",
+                  "    pm.expect(String(body.chatMessages)).to.eql(String(pm.collectionVariables.get('savedChatMessages')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tripUpdates\": {{savedTripUpdates}},\n  \"chatMessages\": {{savedChatMessages}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "preferences"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register a phone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "",
+                  "const { id } = pm.response.json();",
+                  "pm.test('Body has the registration id', () => pm.expect(id).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('deviceId', id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pushToken\": \"ExponentPushToken[postman-{{$guid}}]\",\n  \"platform\": \"android\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "devices"
+              ]
+            },
+            "description": "A made-up token, new on every run."
+          }
+        },
+        {
+          "name": "Remove the phone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/devices/{{deviceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "devices",
+                "{{deviceId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Coordinator registers a phone (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "",
+                  "// Sign-in and role checks run before the module's code, so this error has no errorCode, only the standard shape.",
+                  "pm.test('Body is a standard problem response', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(403);",
+                  "    pm.expect(body.title).to.eql('Forbidden');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pushToken\": \"ExponentPushToken[postman-{{$guid}}]\",\n  \"platform\": \"android\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "devices"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 Cleanup",
+      "description": "Completed trips and orders can’t be deleted through the API, so they stay in the local database.",
+      "item": [
+        {
+          "name": "Cancel the finished trip (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "",
+                  "pm.test('Error code is trips.invalid_transition', () => {",
+                  "    pm.expect(pm.response.json().errorCode).to.eql('trips.invalid_transition');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Postman API test cleanup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/trips/{{tripNumber}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trips",
+                "{{tripNumber}}",
+                "cancel"
+              ]
+            },
+            "description": "A completed trip can’t be cancelled. If the run failed before the pickup, this does cancel the test trip (200, so this check fails too), which frees the driver for the next run."
+          }
+        }
+      ]
+    }
+  ]
+}
