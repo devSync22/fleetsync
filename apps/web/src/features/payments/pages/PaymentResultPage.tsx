@@ -4,10 +4,12 @@ import { Banner } from '@/components/shared/Banner'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useDownload } from '@/hooks/useDownload'
 import { PaymentFailedCard } from '../components/PaymentFailedCard'
 import { PaymentPendingCard } from '../components/PaymentPendingCard'
 import { PaymentSuccessCard } from '../components/PaymentSuccessCard'
 import { usePaymentResult } from '../hooks/usePaymentResult'
+import { downloadInvoice } from '../services/paymentsApi'
 
 /**
  * "Customer — Payment / Success" (161:6347) and "/ Failed" (161:6668), plus pending and still-processing states.
@@ -16,6 +18,7 @@ import { usePaymentResult } from '../hooks/usePaymentResult'
 export function PaymentResultPage() {
   const { paymentId = '' } = useParams()
   const { state, retry, stillProcessing, checkAgain } = usePaymentResult(paymentId)
+  const invoice = useDownload(downloadInvoice)
 
   if (state.status === 'loading') {
     return (
@@ -59,5 +62,12 @@ export function PaymentResultPage() {
   const result = state.data
   if (result.status === 'pending') return <PaymentPendingCard result={result} stillProcessing={stillProcessing} onCheckAgain={checkAgain} />
   if (result.status === 'failed') return <PaymentFailedCard result={result} />
-  return <PaymentSuccessCard result={result} />
+  return (
+    <PaymentSuccessCard
+      result={result}
+      onDownloadInvoice={(invoiceNumber) => void invoice.download(invoiceNumber)}
+      downloadingInvoice={invoice.downloading !== null}
+      downloadError={invoice.error}
+    />
+  )
 }

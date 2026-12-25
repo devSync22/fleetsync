@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { cn, formatLKR } from '@/lib/utils'
@@ -10,13 +11,17 @@ type PaymentHistoryTableProps = {
   rows: PaymentHistoryRow[]
   selectedInvoiceId: string | null
   onSelect: (invoiceId: string) => void
+  /** The Invoice button: downloads the row's invoice PDF. */
+  onDownload: (invoiceId: string) => void
+  /** The invoice being downloaded, if any. */
+  downloadingInvoiceId?: string | null
 }
 
 /**
- * Payment rows of "Customer — Payment history" (162:6243). Clicking a row with an invoice (or its
- * Invoice button) selects it; failed attempts have no invoice.
+ * Payment rows of "Customer — Payment history" (162:6243). Clicking a row with an invoice selects it for the preview;
+ * its Invoice button also downloads the PDF. Rows without an invoice number (failed attempts) have no button.
  */
-export function PaymentHistoryTable({ rows, selectedInvoiceId, onSelect }: PaymentHistoryTableProps) {
+export function PaymentHistoryTable({ rows, selectedInvoiceId, onSelect, onDownload, downloadingInvoiceId = null }: PaymentHistoryTableProps) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left">
@@ -75,13 +80,14 @@ export function PaymentHistoryTable({ rows, selectedInvoiceId, onSelect }: Payme
                       type="button"
                       variant="outline"
                       size="sm"
-                      aria-pressed={selected}
-                      aria-label={`Invoice for ${row.orderId}`}
+                      aria-label={`Download invoice ${invoiceId} for ${row.orderId}`}
+                      disabled={downloadingInvoiceId === invoiceId}
                       onClick={(event) => {
                         event.stopPropagation()
-                        onSelect(invoiceId)
+                        onDownload(invoiceId)
                       }}
                     >
+                      {downloadingInvoiceId === invoiceId && <Loader2 className="animate-spin" aria-hidden />}
                       Invoice
                     </Button>
                   ) : (

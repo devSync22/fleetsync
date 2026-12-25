@@ -1,6 +1,7 @@
-import { longDateTime, shortDate, shortDateTime, timeOf } from '@/lib/localTime'
+import { longDate, longDateTime, shortDate, shortDateTime, timeOf } from '@/lib/localTime'
 import { ApiError } from '@/services/apiClient'
 import type {
+  InvoicePreview,
   PaymentHistoryResult,
   PaymentHistoryRow,
   PaymentHistoryStatus,
@@ -11,8 +12,9 @@ import type {
 } from '../types'
 
 /*
- * The customer Payments API (docs/design/payments-module-plan.md "As built (slice 1)") and the order's quotation
- * (GET /api/customer/orders/{orderNumber}/quotation), turned into what the Payment pages show. Every date is shown in
+ * The customer Payments API (docs/design/payments-module-plan.md "As built (slice 1)" and "As built (invoices)") and
+ * the order's quotation and details (GET /api/customer/orders/{orderNumber}[/quotation]), turned into what the
+ * Payment pages show. Every date is shown in
  * Sri Lankan time (@/lib/localTime); amounts are LKR.
  */
 
@@ -110,6 +112,14 @@ export interface ApiQuotationForPayment {
     pickupAt: string
     destination: { city: string }
   }
+}
+
+/** The parts of the customer's Order details (GET /api/customer/orders/{orderNumber}) the invoice preview needs. */
+export interface ApiOrderForInvoice {
+  orderNumber: string
+  customer: { companyName: string }
+  pickupAt: string
+  quotation: { lines: { label: string; detail: string | null; amount: number }[] } | null
 }
 
 /* ───────────── Payment page ───────────── */
@@ -272,5 +282,41 @@ export function toPaymentHistoryResult(history: ApiPaymentHistory, now = new Dat
     pageCount: Math.max(1, Math.ceil(history.totalCount / history.pageSize)),
     kpis: toPaymentKpis(history.kpis, now),
     defaultInvoiceId: items.find((row) => row.status === 'paid' && row.invoiceId)?.invoiceId ?? null,
+  }
+}
+
+/* ───────────── Invoices ───────────── */
+
+/** "Invoice_INV-2026-000001.pdf", the name the API gives the PDF. */
+export const invoiceFileName = (invoiceNumber: string) => `Invoice_${invoiceNumber}.pdf`
+
+/** A failed invoice download, in words the customer understands. */
+export function invoiceDownloadError(invoiceNumber: string, error: ApiError): ApiError {
+  if (error.status === 404) {
+    return new ApiError(`We couldn’t find invoice ${invoiceNumber} in your account.`, 404, error.extensions)
+  }
+  return error
+}
+
+/**
+ * The invoice preview, from the payment (its invoice number, date, amount, card and our payment number) and the order
+ * (the company billed, the pickup date and the quotation lines): the same facts as the PDF.
+ */
+export function toInvoicePreview(
+  payment: ApiPaymentStatusResponse,
+  order: ApiOrderForInvoice,
+  status: InvoicePreview['status'],
+): InvoicePreview {
+  return {
+    invoiceNumber: payment.invoiceNumber ?? '',
+    issuedLabel: longDate(payment.completedAt ?? payment.createdAt),
+    billedTo: order.customer.companyName,
+    orderId: payment.orderNumber,
+    tripLabel: `${shortDate(order.pickupAt)} trip`,
+    lines: (order.quotation?.lines ?? []).map((line) => ({ label: line.label, amount: line.amount })),
+    total: payment.amount,
+    cardLast4: payment.cardLast4,
+    reference: payment.paymentNumber,
+    status,
   }
 }

@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient, ApiError } from '@/services/apiClient'
-import { getPaymentHistory, getPaymentResult, getPaymentSummary, PAYMENT_HISTORY_PAGE_SIZE, startCheckout } from './paymentsApi'
+import {
+  downloadInvoice,
+  getInvoicePreview,
+  getPaymentHistory,
+  getPaymentResult,
+  getPaymentSummary,
+  PAYMENT_HISTORY_PAGE_SIZE,
+  startCheckout,
+} from './paymentsApi'
 
 vi.mock('@/services/apiClient', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/apiClient')>()),
@@ -129,5 +137,83 @@ describe('getPaymentHistory', () => {
     })
     expect(result).toMatchObject({ page: 2, pageCount: 2, total: 7 })
     expect(result.kpis.lastPayment).toBeNull()
+  })
+})
+
+describe('invoices', () => {
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:invoice')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('downloads the PDF through apiClient and names it after the invoice', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const names: string[] = []
+    click.mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download)
+    })
+    get.mockResolvedValue({ data: new Blob(['%PDF'], { type: 'application/pdf' }) })
+
+    await downloadInvoice('INV-2026-000001')
+
+    expect(get).toHaveBeenCalledWith('/customer/invoices/INV-2026-000001/pdf', { responseType: 'blob' })
+    expect(names).toEqual(['Invoice_INV-2026-000001.pdf'])
+    click.mockRestore()
+  })
+
+  it('says clearly when the invoice isn’t found', async () => {
+    get.mockRejectedValue(new ApiError('Request failed', 404, new Blob(['{"errorCode":"payments.invoice_not_found"}']) as never))
+
+    await expect(downloadInvoice('INV-2026-000009')).rejects.toMatchObject({
+      status: 404,
+      message: 'We couldn’t find invoice INV-2026-000009 in your account.',
+    })
+  })
+
+  it('keeps the connection wording when the API can’t be reached', async () => {
+    get.mockRejectedValue(new ApiError('Check your internet connection and try again.', 0))
+
+    await expect(downloadInvoice('INV-2026-000001')).rejects.toMatchObject({
+      status: 0,
+      message: 'Check your internet connection and try again.',
+    })
+  })
+
+  it('builds the preview from the payment and its order', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.startsWith('/customer/payments/')) {
+        return {
+          data: {
+            paymentNumber: 'PAY-2026-000017',
+            orderNumber: 'ORD-1103',
+            status: 'succeeded',
+            amount: 27660,
+            currency: 'LKR',
+            method: 'VISA',
+            cardLast4: '1292',
+            reference: '320027150501',
+            failureReason: null,
+            createdAt: '2026-12-24T08:31:00Z',
+            completedAt: '2026-12-24T08:35:00Z',
+            quotationValidUntil: null,
+            invoiceNumber: 'INV-2026-000001',
+          },
+        }
+      }
+      return {
+        data: {
+          orderNumber: 'ORD-1103',
+          customer: { companyName: 'Lanka Tiles PLC' },
+          pickupAt: '2027-01-05T02:30:00Z',
+          quotation: { lines: [{ label: 'Base fare', detail: 'Colombo – Kandy', amount: 27660 }] },
+        },
+      }
+    })
+
+    const preview = await getInvoicePreview({ paymentId: 'PAY-2026-000017', orderId: 'ORD-1103', status: 'paid' })
+
+    expect(get).toHaveBeenCalledWith('/customer/payments/PAY-2026-000017')
+    expect(get).toHaveBeenCalledWith('/customer/orders/ORD-1103')
+    expect(preview).toMatchObject({ invoiceNumber: 'INV-2026-000001', billedTo: 'Lanka Tiles PLC', reference: 'PAY-2026-000017' })
   })
 })

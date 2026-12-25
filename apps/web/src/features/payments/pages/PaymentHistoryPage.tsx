@@ -6,11 +6,14 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { SectionCard } from '@/components/shared/SectionCard'
 import { TableSkeleton } from '@/components/shared/TableSkeleton'
 import { Button } from '@/components/ui/button'
+import { useDownload } from '@/hooks/useDownload'
 import { InvoicePreviewCard } from '../components/InvoicePreviewCard'
 import { PaymentHistoryTable } from '../components/PaymentHistoryTable'
 import { PaymentKpis } from '../components/PaymentKpis'
+import { useInvoicePreview } from '../hooks/useInvoicePreview'
 import { usePaymentHistory } from '../hooks/usePaymentHistory'
 import { DEFAULT_PERIOD, DEFAULT_STATUS, periodFilters, statusFilters } from '../paymentHistoryFilters'
+import { downloadInvoice } from '../services/paymentsApi'
 
 /** "Customer — Payment history" (162:6243). */
 export function PaymentHistoryPage() {
@@ -18,6 +21,17 @@ export function PaymentHistoryPage() {
   const { state, query } = history
   const result = state.status === 'success' ? state.data : null
   const filtered = query.status !== DEFAULT_STATUS || query.period !== DEFAULT_PERIOD
+  const selectedRow = result?.items.find((row) => row.invoiceId !== null && row.invoiceId === history.selectedInvoiceId) ?? null
+  const preview = useInvoicePreview(selectedRow)
+  // Two downloads, so each failure shows where it was started: the table's Invoice buttons and the preview card.
+  const rowDownload = useDownload(downloadInvoice)
+  const cardDownload = useDownload(downloadInvoice)
+
+  /** The row's Invoice button: selects it for the preview and downloads its PDF. */
+  const downloadRow = (invoiceId: string) => {
+    history.selectInvoice(invoiceId)
+    void rowDownload.download(invoiceId)
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -59,10 +73,22 @@ export function PaymentHistoryPage() {
             </div>
           )}
 
+          {rowDownload.error && (
+            <div className="border-b p-5">
+              <Banner tone="danger" title="Couldn’t download the invoice" message={rowDownload.error.message} />
+            </div>
+          )}
+
           {result &&
             (result.items.length > 0 ? (
               <>
-                <PaymentHistoryTable rows={result.items} selectedInvoiceId={history.selectedInvoiceId} onSelect={history.selectInvoice} />
+                <PaymentHistoryTable
+                  rows={result.items}
+                  selectedInvoiceId={history.selectedInvoiceId}
+                  onSelect={history.selectInvoice}
+                  onDownload={downloadRow}
+                  downloadingInvoiceId={rowDownload.downloading}
+                />
                 <nav aria-label="Pages" className="flex items-center gap-2 border-t px-5 py-3">
                   <p className="flex-1 text-xs text-muted-foreground">
                     Showing {result.items.length} of {result.total} {result.total === 1 ? 'payment' : 'payments'}
@@ -101,8 +127,15 @@ export function PaymentHistoryPage() {
             ))}
         </SectionCard>
 
-        {/* The API has no invoices yet (invoiceNumber is always null), so the rows show no Invoice button. */}
-        <InvoicePreviewCard invoice={null} unavailable />
+        <InvoicePreviewCard
+          invoice={preview.invoice}
+          loading={preview.loading}
+          error={preview.error}
+          onRetry={preview.retry}
+          onDownload={preview.invoice ? () => void cardDownload.download(preview.invoice!.invoiceNumber) : undefined}
+          downloading={cardDownload.downloading !== null}
+          downloadError={cardDownload.error}
+        />
       </div>
     </div>
   )

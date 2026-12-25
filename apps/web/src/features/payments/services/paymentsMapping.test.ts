@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/services/apiClient'
 import {
+  invoiceDownloadError,
+  invoiceFileName,
   paymentErrorMessage,
+  toInvoicePreview,
   toHistoryRow,
   toPaymentHistoryResult,
   toPaymentResult,
   toPaymentSummary,
+  type ApiOrderForInvoice,
   type ApiPaymentHistory,
   type ApiPaymentStatusResponse,
   type ApiQuotationForPayment,
@@ -209,5 +213,73 @@ describe('payment history', () => {
       failedThisMonth: 1,
       paidThisYear: { amount: 250000, orderCount: 7 },
     })
+  })
+})
+
+describe('invoices', () => {
+  const payment: ApiPaymentStatusResponse = {
+    paymentNumber: 'PAY-2026-000017',
+    orderNumber: 'ORD-1103',
+    status: 'succeeded',
+    amount: 27660,
+    currency: 'LKR',
+    method: 'VISA',
+    cardLast4: '1292',
+    reference: '320027150501',
+    failureReason: null,
+    createdAt: '2026-12-31T18:40:00Z',
+    // 00:15 on 1 Jan 2027 in Colombo.
+    completedAt: '2026-12-31T18:45:00Z',
+    quotationValidUntil: null,
+    invoiceNumber: 'INV-2027-000001',
+  }
+  const order: ApiOrderForInvoice = {
+    orderNumber: 'ORD-1103',
+    customer: { companyName: 'Lanka Tiles PLC' },
+    pickupAt: '2027-01-05T02:30:00Z',
+    quotation: {
+      lines: [
+        { label: 'Base fare', detail: 'Colombo – Kandy, 115 km', amount: 18500 },
+        { label: 'Load charge', detail: '5 t', amount: 3000 },
+        { label: 'Tolls and fees', detail: null, amount: 6160 },
+      ],
+    },
+  }
+
+  it('fills the preview like the PDF: issued on the Sri Lankan payment date, our payment number as reference', () => {
+    expect(toInvoicePreview(payment, order, 'paid')).toEqual({
+      invoiceNumber: 'INV-2027-000001',
+      issuedLabel: '1 Jan 2027',
+      billedTo: 'Lanka Tiles PLC',
+      orderId: 'ORD-1103',
+      tripLabel: '5 Jan trip',
+      lines: [
+        { label: 'Base fare', amount: 18500 },
+        { label: 'Load charge', amount: 3000 },
+        { label: 'Tolls and fees', amount: 6160 },
+      ],
+      total: 27660,
+      cardLast4: '1292',
+      reference: 'PAY-2026-000017',
+      status: 'paid',
+    })
+  })
+
+  it('copes with no card number and no quotation lines', () => {
+    const preview = toInvoicePreview({ ...payment, cardLast4: null }, { ...order, quotation: null }, 'refunded')
+
+    expect(preview).toMatchObject({ cardLast4: null, lines: [], status: 'refunded' })
+  })
+
+  it('names the file after the invoice', () => {
+    expect(invoiceFileName('INV-2026-000001')).toBe('Invoice_INV-2026-000001.pdf')
+  })
+
+  it('words a missing invoice clearly and keeps other errors', () => {
+    expect(invoiceDownloadError('INV-2026-000009', new ApiError('Request failed', 404)).message).toBe(
+      'We couldn’t find invoice INV-2026-000009 in your account.',
+    )
+    const server = new ApiError('Something broke', 500)
+    expect(invoiceDownloadError('INV-2026-000009', server)).toBe(server)
   })
 })

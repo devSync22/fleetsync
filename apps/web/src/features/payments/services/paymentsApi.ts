@@ -1,11 +1,16 @@
 import { apiClient, ApiError, toApiError } from '@/services/apiClient'
-import type { PaymentHistoryQuery, PaymentHistoryResult, PaymentResult, PaymentSummary } from '../types'
+import { downloadFile } from '@/services/fileDownload'
+import type { InvoicePreview, PaymentHistoryQuery, PaymentHistoryResult, PaymentHistoryRow, PaymentResult, PaymentSummary } from '../types'
 import {
+  invoiceDownloadError,
+  invoiceFileName,
   paymentErrorMessage,
   toPaymentHistoryResult,
   toPaymentResult,
+  toInvoicePreview,
   toPaymentSummary,
   type ApiCheckout,
+  type ApiOrderForInvoice,
   type ApiPaymentHistory,
   type ApiPaymentStatusResponse,
   type ApiQuotationForPayment,
@@ -19,9 +24,11 @@ import {
  *                           opens PayHere's window with it (payHereSdk.ts). PayHere posts the result to the API.
  *   3. getPaymentResult   → GET  /api/customer/payments/{paymentNumber}, polled by the result page while "pending"
  *   4. getPaymentHistory  → GET  /api/customer/payments?status&period&page&pageSize
+ *   5. getInvoicePreview  → GET  /api/customer/payments/{paymentNumber} + GET /api/customer/orders/{orderNumber}
+ *   6. downloadInvoice    → GET  /api/customer/invoices/{invoiceNumber}/pdf, saved as Invoice_INV-….pdf
  *
- * docs/design/payments-module-plan.md "As built (slice 1)". Everything is scoped to the customer's company by the API.
- * Invoices are not built yet (invoiceNumber is always null).
+ * docs/design/payments-module-plan.md "As built (slice 1)" and "As built (invoices)". Everything is scoped to the
+ * customer's company by the API.
  */
 
 /** Rows per Payment history page (the Figma frame shows six). */
@@ -85,4 +92,24 @@ export async function getPaymentHistory(query: PaymentHistoryQuery): Promise<Pay
     params: { status: query.status, period: query.period, page: query.page, pageSize: PAYMENT_HISTORY_PAGE_SIZE },
   })
   return toPaymentHistoryResult(data)
+}
+
+/** The invoice preview of a paid history row (one with an invoice number). */
+export async function getInvoicePreview(
+  row: Pick<PaymentHistoryRow, 'paymentId' | 'orderId'> & { status: InvoicePreview['status'] },
+): Promise<InvoicePreview> {
+  const [payment, order] = await Promise.all([
+    apiClient.get<ApiPaymentStatusResponse>(`/customer/payments/${encodeURIComponent(row.paymentId)}`),
+    apiClient.get<ApiOrderForInvoice>(orderPath(row.orderId)),
+  ])
+  return toInvoicePreview(payment.data, order.data, row.status)
+}
+
+/** Downloads the invoice PDF and saves it as "Invoice_INV-2026-000001.pdf"; a clear ApiError when it fails. */
+export async function downloadInvoice(invoiceNumber: string): Promise<void> {
+  try {
+    await downloadFile(`/customer/invoices/${encodeURIComponent(invoiceNumber)}/pdf`, invoiceFileName(invoiceNumber))
+  } catch (caught) {
+    throw invoiceDownloadError(invoiceNumber, toApiError(caught))
+  }
 }
