@@ -1,9 +1,6 @@
 import { apiClient, ApiError, toApiError } from '@/services/apiClient'
-import { downloadFile } from '@/services/fileDownload'
 import type { InvoicePreview, PaymentHistoryQuery, PaymentHistoryResult, PaymentHistoryRow, PaymentResult, PaymentSummary } from '../types'
 import {
-  invoiceDownloadError,
-  invoiceFileName,
   paymentErrorMessage,
   toPaymentHistoryResult,
   toPaymentResult,
@@ -25,7 +22,7 @@ import {
  *   3. getPaymentResult   → GET  /api/customer/payments/{paymentNumber}, polled by the result page while "pending"
  *   4. getPaymentHistory  → GET  /api/customer/payments?status&period&page&pageSize
  *   5. getInvoicePreview  → GET  /api/customer/payments/{paymentNumber} + GET /api/customer/orders/{orderNumber}
- *   6. downloadInvoice    → GET  /api/customer/invoices/{invoiceNumber}/pdf, saved as Invoice_INV-….pdf
+ *   6. downloadInvoice    → GET  /api/customer/invoices/{invoiceNumber}/pdf (shared: @/services/invoiceDownload)
  *
  * docs/design/payments-module-plan.md "As built (slice 1)" and "As built (invoices)". Everything is scoped to the
  * customer's company by the API.
@@ -103,13 +100,4 @@ export async function getInvoicePreview(
     apiClient.get<ApiOrderForInvoice>(orderPath(row.orderId)),
   ])
   return toInvoicePreview(payment.data, order.data, row.status)
-}
-
-/** Downloads the invoice PDF and saves it as "Invoice_INV-2026-000001.pdf"; a clear ApiError when it fails. */
-export async function downloadInvoice(invoiceNumber: string): Promise<void> {
-  try {
-    await downloadFile(`/customer/invoices/${encodeURIComponent(invoiceNumber)}/pdf`, invoiceFileName(invoiceNumber))
-  } catch (caught) {
-    throw invoiceDownloadError(invoiceNumber, toApiError(caught))
-  }
 }

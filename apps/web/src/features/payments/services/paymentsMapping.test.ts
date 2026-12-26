@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/services/apiClient'
 import {
-  invoiceDownloadError,
-  invoiceFileName,
   paymentErrorMessage,
   toInvoicePreview,
   toHistoryRow,
@@ -269,17 +267,5 @@ describe('invoices', () => {
     const preview = toInvoicePreview({ ...payment, cardLast4: null }, { ...order, quotation: null }, 'refunded')
 
     expect(preview).toMatchObject({ cardLast4: null, lines: [], status: 'refunded' })
-  })
-
-  it('names the file after the invoice', () => {
-    expect(invoiceFileName('INV-2026-000001')).toBe('Invoice_INV-2026-000001.pdf')
-  })
-
-  it('words a missing invoice clearly and keeps other errors', () => {
-    expect(invoiceDownloadError('INV-2026-000009', new ApiError('Request failed', 404)).message).toBe(
-      'We couldn’t find invoice INV-2026-000009 in your account.',
-    )
-    const server = new ApiError('Something broke', 500)
-    expect(invoiceDownloadError('INV-2026-000009', server)).toBe(server)
   })
 })

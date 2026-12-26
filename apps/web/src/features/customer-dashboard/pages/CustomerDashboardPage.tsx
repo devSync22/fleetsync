@@ -12,7 +12,7 @@ import { QuotationBanner } from '../components/QuotationBanner'
 import { RecentPaymentsCard } from '../components/RecentPaymentsCard'
 import { dashboardSubtitle, greeting } from '../format'
 import { useCustomerDashboard } from '../hooks/useCustomerDashboard'
-import { downloadInvoice } from '../services/customerDashboardApi'
+import { downloadInvoice } from '@/services/invoiceDownload'
 
 /** "Customer — Dashboard" (150:5292). */
 export function CustomerDashboardPage() {

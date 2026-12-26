@@ -287,17 +287,6 @@ export function toPaymentHistoryResult(history: ApiPaymentHistory, now = new Dat
 
 /* ───────────── Invoices ───────────── */
 
-/** "Invoice_INV-2026-000001.pdf", the name the API gives the PDF. */
-export const invoiceFileName = (invoiceNumber: string) => `Invoice_${invoiceNumber}.pdf`
-
-/** A failed invoice download, in words the customer understands. */
-export function invoiceDownloadError(invoiceNumber: string, error: ApiError): ApiError {
-  if (error.status === 404) {
-    return new ApiError(`We couldn’t find invoice ${invoiceNumber} in your account.`, 404, error.extensions)
-  }
-  return error
-}
-
 /**
  * The invoice preview, from the payment (its invoice number, date, amount, card and our payment number) and the order
  * (the company billed, the pickup date and the quotation lines): the same facts as the PDF.

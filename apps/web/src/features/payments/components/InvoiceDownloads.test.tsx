@@ -133,6 +133,14 @@ describe('InvoicePreviewCard', () => {
     expect(onDownload).toHaveBeenCalledOnce()
   })
 
+  it('shows line amounts and the total with two decimals, like the PDF', () => {
+    render(<InvoicePreviewCard invoice={{ ...invoice, lines: [{ label: 'Base fare', amount: 18500.5 }, { label: 'Load charge', amount: 9160 }], total: 27660.5 }} />)
+
+    expect(screen.getByText('18,500.50')).toBeInTheDocument()
+    expect(screen.getByText('9,160.00')).toBeInTheDocument()
+    expect(screen.getByText('LKR 27,660.50')).toBeInTheDocument()
+  })
+
   it('leaves out the card when PayHere sent none', () => {
     render(<InvoicePreviewCard invoice={{ ...invoice, cardLast4: null }} />)
 

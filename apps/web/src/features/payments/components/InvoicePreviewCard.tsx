@@ -6,11 +6,11 @@ import { KeyValueRow } from '@/components/shared/KeyValueRow'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatLKR } from '@/lib/utils'
 import type { ApiError } from '@/services/apiClient'
 import type { InvoicePreview } from '../types'
 
-const amount = new Intl.NumberFormat('en-LK', { maximumFractionDigits: 0 })
+/** Two decimals, like the invoice PDF: 20160 → "20,160.00". */
+const amount = new Intl.NumberFormat('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 type InvoicePreviewCardProps = {
   /** null while loading or when nothing is selected. */
@@ -104,7 +104,7 @@ export function InvoicePreviewCard({
           <hr className="border-border" />
           <div className="flex items-center">
             <p className="flex-1 text-sm font-semibold">Total paid</p>
-            <p className="font-mono text-base font-medium whitespace-nowrap">{formatLKR(invoice.total)}</p>
+            <p className="font-mono text-base font-medium whitespace-nowrap">LKR {amount.format(invoice.total)}</p>
           </div>
           <p className="text-xs text-muted-foreground">
             {invoice.cardLast4 ? `Card ending ${invoice.cardLast4} · ` : ''}ref {invoice.reference}

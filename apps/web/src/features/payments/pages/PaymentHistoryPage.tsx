@@ -13,7 +13,7 @@ import { PaymentKpis } from '../components/PaymentKpis'
 import { useInvoicePreview } from '../hooks/useInvoicePreview'
 import { usePaymentHistory } from '../hooks/usePaymentHistory'
 import { DEFAULT_PERIOD, DEFAULT_STATUS, periodFilters, statusFilters } from '../paymentHistoryFilters'
-import { downloadInvoice } from '../services/paymentsApi'
+import { downloadInvoice } from '@/services/invoiceDownload'
 
 /** "Customer — Payment history" (162:6243). */
 export function PaymentHistoryPage() {
@@ -23,6 +23,7 @@ export function PaymentHistoryPage() {
   const filtered = query.status !== DEFAULT_STATUS || query.period !== DEFAULT_PERIOD
   const selectedRow = result?.items.find((row) => row.invoiceId !== null && row.invoiceId === history.selectedInvoiceId) ?? null
   const preview = useInvoicePreview(selectedRow)
+  const previewInvoice = preview.invoice
   // Two downloads, so each failure shows where it was started: the table's Invoice buttons and the preview card.
   const rowDownload = useDownload(downloadInvoice)
   const cardDownload = useDownload(downloadInvoice)
@@ -128,11 +129,11 @@ export function PaymentHistoryPage() {
         </SectionCard>
 
         <InvoicePreviewCard
-          invoice={preview.invoice}
+          invoice={previewInvoice}
           loading={preview.loading}
           error={preview.error}
           onRetry={preview.retry}
-          onDownload={preview.invoice ? () => void cardDownload.download(preview.invoice!.invoiceNumber) : undefined}
+          onDownload={previewInvoice ? () => void cardDownload.download(previewInvoice.invoiceNumber) : undefined}
           downloading={cardDownload.downloading !== null}
           downloadError={cardDownload.error}
         />

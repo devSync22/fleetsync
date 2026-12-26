@@ -9,7 +9,7 @@ import { PaymentFailedCard } from '../components/PaymentFailedCard'
 import { PaymentPendingCard } from '../components/PaymentPendingCard'
 import { PaymentSuccessCard } from '../components/PaymentSuccessCard'
 import { usePaymentResult } from '../hooks/usePaymentResult'
-import { downloadInvoice } from '../services/paymentsApi'
+import { downloadInvoice } from '@/services/invoiceDownload'
 
 /**
  * "Customer — Payment / Success" (161:6347) and "/ Failed" (161:6668), plus pending and still-processing states.
