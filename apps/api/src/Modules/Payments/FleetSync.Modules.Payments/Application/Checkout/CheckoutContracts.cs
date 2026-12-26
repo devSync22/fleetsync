@@ -45,13 +45,19 @@ internal sealed record PayHereCheckout(
 /// <summary>The checkout rules, as pure functions (plan §5.1 and §5.3; unit-tested on their own).</summary>
 internal static class CheckoutRules
 {
+    /// <summary>PayHere needs a billing country; every FleetSync customer is in Sri Lanka.</summary>
+    public const string BillingCountry = "Sri Lanka";
+
+    /// <summary>First and last name sent to PayHere when the account's name is blank.</summary>
+    public const string FallbackName = "Customer";
+
     /// <summary>
     /// Why the order can't be paid now, or null when it can: already paid; not accepted and waiting for a payment;
     /// or the accepted quotation is past its validity (DI-47, proposed default).
     /// </summary>
     public static PaymentError? Check(PayableOrder order, DateTimeOffset now)
     {
-        if (order.PaymentStatus == "paid")
+        if (order.IsPaid)
         {
             return PaymentErrors.AlreadyPaid(order.OrderNumber);
         }
@@ -82,7 +88,7 @@ internal static class CheckoutRules
         var parts = fullName.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return parts.Length switch
         {
-            0 => ("Customer", "Customer"),
+            0 => (FallbackName, FallbackName),
             1 => (parts[0], parts[0]),
             _ => (parts[0], parts[1]),
         };
@@ -123,7 +129,7 @@ internal static class CheckoutRules
             Phone(customer.Phone ?? order.ContactPhone),
             order.PickupAddress,
             order.PickupCity,
-            "Sri Lanka",
+            BillingCountry,
             attempt.OrderNumber);
     }
 }

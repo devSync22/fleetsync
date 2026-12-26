@@ -13,7 +13,7 @@ public class CheckoutRulesTests
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 4, 11, 0, TimeSpan.Zero);
 
     private static readonly PayableOrder Payable = new(
-        Guid.CreateVersion7(), "ORD-1103", "accepted", "awaiting-payment", IsPayable: true,
+        Guid.CreateVersion7(), "ORD-1103", "accepted", "awaiting-payment", IsPaid: false, IsPayable: true,
         Amount: 3750m, "LKR", "QT-2026-0042", Now.AddDays(7),
         "No. 215, Nawala Road", "Nugegoda", "Kurunegala", "077 214 5590");
 
@@ -27,7 +27,7 @@ public class CheckoutRulesTests
     [Fact]
     public void A_paid_order_is_already_paid()
     {
-        var error = CheckoutRules.Check(Payable with { PaymentStatus = "paid", IsPayable = false }, Now);
+        var error = CheckoutRules.Check(Payable with { PaymentStatus = "paid", IsPaid = true, IsPayable = false }, Now);
 
         Assert.Equal(("payments.already_paid", 409), (error?.Code, error?.StatusCode));
     }

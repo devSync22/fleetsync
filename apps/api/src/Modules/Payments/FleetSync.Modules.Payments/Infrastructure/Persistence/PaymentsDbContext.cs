@@ -75,11 +75,11 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.Currency).HasMaxLength(3).IsRequired();
 
         // One PayHere payment can't be attached to two attempts.
-        builder.Property(p => p.PayHerePaymentId).HasMaxLength(30);
+        builder.Property(p => p.PayHerePaymentId).HasMaxLength(PaymentFieldLengths.PayHerePaymentId);
         builder.HasIndex(p => p.PayHerePaymentId).IsUnique().HasFilter("\"PayHerePaymentId\" IS NOT NULL");
 
-        builder.Property(p => p.StatusMessage).HasMaxLength(200);
-        builder.Property(p => p.Method).HasMaxLength(20);
+        builder.Property(p => p.StatusMessage).HasMaxLength(PaymentFieldLengths.StatusMessage);
+        builder.Property(p => p.Method).HasMaxLength(PaymentFieldLengths.Method);
         builder.Property(p => p.CardLast4).HasMaxLength(4);
 
         builder.Property(p => p.Version).IsRowVersion();
@@ -94,12 +94,12 @@ internal sealed class PaymentNotificationConfiguration : IEntityTypeConfiguratio
         builder.HasKey(n => n.Id);
         builder.Property(n => n.Id).ValueGeneratedNever();
 
-        builder.Property(n => n.PayHereOrderId).HasMaxLength(50);
-        builder.Property(n => n.PayHerePaymentId).HasMaxLength(50);
-        builder.Property(n => n.StatusCode).HasMaxLength(10);
-        builder.Property(n => n.Amount).HasMaxLength(30);
-        builder.Property(n => n.Currency).HasMaxLength(10);
-        builder.Property(n => n.Reason).HasMaxLength(200);
+        builder.Property(n => n.PayHereOrderId).HasMaxLength(PaymentFieldLengths.NotifiedId);
+        builder.Property(n => n.PayHerePaymentId).HasMaxLength(PaymentFieldLengths.NotifiedId);
+        builder.Property(n => n.StatusCode).HasMaxLength(PaymentFieldLengths.NotifiedCode);
+        builder.Property(n => n.Amount).HasMaxLength(PaymentFieldLengths.NotifiedAmount);
+        builder.Property(n => n.Currency).HasMaxLength(PaymentFieldLengths.NotifiedCode);
+        builder.Property(n => n.Reason).HasMaxLength(PaymentFieldLengths.Reason);
 
         builder.HasIndex(n => n.PaymentId);
         builder.HasIndex(n => n.ReceivedAt);
