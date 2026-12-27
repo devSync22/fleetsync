@@ -138,6 +138,17 @@ public sealed class PaymentsApiTests(AuthApiFactory factory)
     }
 
     [Fact]
+    public async Task Checkout_UnknownOrder_Is404()
+    {
+        var customer = await CreateCustomerAsync(factory);
+
+        var response = await ClientFor(factory, customer).PostAsync(Checkout("ORD-999999"), null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("orders.not_found", (await JsonAsync(response)).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
     public async Task Checkout_CustomerWithoutACompany_Is403()
     {
         var customer = await CreateCustomerAsync(factory, withCompany: false);
@@ -385,7 +396,40 @@ public sealed class PaymentsApiTests(AuthApiFactory factory)
         Assert.Equal("payments.not_found", (await JsonAsync(seenByStranger)).GetProperty("errorCode").GetString());
     }
 
+    [Fact]
+    public async Task Status_UnknownPaymentNumber_Is404()
+    {
+        var customer = await CreateCustomerAsync(factory);
+
+        var response = await ClientFor(factory, customer).GetAsync("/api/customer/payments/PAY-2026-999999");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("payments.not_found", (await JsonAsync(response)).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Status_WithoutAToken_Is401()
+    {
+        var owner = await CreateCustomerAsync(factory);
+        var payment = await StartCheckoutAsync(ClientFor(factory, owner), await AcceptedOrderAsync(factory, owner));
+
+        var response = await factory.CreateClient().GetAsync($"/api/customer/payments/{payment}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     // ───────────── History ─────────────
+
+    [Fact]
+    public async Task History_CustomerWithoutACompany_Is403()
+    {
+        var customer = await CreateCustomerAsync(factory, withCompany: false);
+
+        var response = await ClientFor(factory, customer).GetAsync("/api/customer/payments");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("orders.customer_profile_missing", (await JsonAsync(response)).GetProperty("errorCode").GetString());
+    }
 
     [Fact]
     public async Task History_ListsPaidAndFailed_NotPending_WithKpis_AndFilters()

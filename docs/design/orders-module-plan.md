@@ -142,8 +142,9 @@ KAN-261 (customer side, Dissanayake; also the API contracts of KAN-259). The coo
   request; another company's order is a **404 `orders.not_found`**, like an unknown one.
 - **Snapshot** (§6, decision 5): company name + the placing user's own name, phone and email.
 - **Placing**: the request is in API shape (ISO UTC `pickupAt` / `deliverBy`, numbers) and is validated like the web
-  wizard (`newOrderValidation.ts`): required stops and contacts, Sri Lankan phones (`^0\d{9}$`, spaces and dashes
-  ignored), pickup in the future, deliver-by after pickup, weight > 0, whole unit count > 0, packing one of `pallets`,
+  wizard (`newOrderValidation.ts`): required stops and contacts (addresses ≤ 300, names ≤ 150, "Keep it to N
+  characters (now M)."), Sri Lankan mobile or landline phones (`0[1-9]` + 8 digits or `+94[1-9]` + 8 digits, spaces and
+  dashes ignored, saved as `0XXXXXXXXX`), pickup in the future, deliver-by after pickup, weight > 0, whole unit count > 0, packing one of `pallets`,
   `cartons`, `bags`, `loose-items` (→ `CargoType`), only the six handling ids (`fragile`, `keep-upright`,
   `covered-truck`, `forklift-pickup`, `forklift-destination`, `loading-help`) without duplicates. The time rules are
   checked again with the same clock right before `TransportOrder.Submit`, so a pickup that passes in between is a 400,

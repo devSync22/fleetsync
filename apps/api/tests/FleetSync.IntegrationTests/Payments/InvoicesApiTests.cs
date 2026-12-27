@@ -157,6 +157,17 @@ public sealed class InvoicesApiTests(AuthApiFactory factory)
     }
 
     [Fact]
+    public async Task A_customer_without_a_company_is_403()
+    {
+        var customer = await CreateCustomerAsync(factory, withCompany: false);
+
+        var response = await ClientFor(factory, customer).GetAsync(Pdf("INV-2026-000001"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("orders.customer_profile_missing", (await JsonAsync(response)).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
     public async Task Only_customers_may_download_invoices()
     {
         var anonymous = factory.CreateClient();

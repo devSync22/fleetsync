@@ -7,11 +7,22 @@ import type { NewOrderDraft, NewOrderErrors, NewOrderStep } from './types'
  * field → message for every problem it finds (empty object when the step is fine).
  */
 
-const PHONE_HINT = 'Enter a 10-digit number starting with 0, e.g. 077 214 5590.'
+export const PHONE_HINT = 'Enter a Sri Lankan phone number, like 077 123 4567 or 011 234 5678.'
 
-/** Sri Lankan phone: 10 digits starting with 0; spaces and dashes are ignored. */
+/**
+ * A Sri Lankan mobile or landline number in the one form the API saves, "0771234567"; null when it isn't one.
+ * Spaces and dashes are ignored. Accepted: 0, a non-zero digit and 8 more digits ("077 123 4567", "011 234 5678"),
+ * or +94, a non-zero digit and 8 more ("+94 77 123 4567" → "0771234567"). Same rule as the API's PlaceOrderContracts.cs.
+ */
+export function normalizeSriLankanPhone(value: string): string | null {
+  const compact = value.replace(/[\s-]/g, '')
+  if (/^0[1-9]\d{8}$/.test(compact)) return compact
+  if (/^\+94[1-9]\d{8}$/.test(compact)) return `0${compact.slice(3)}`
+  return null
+}
+
 export function isSriLankanPhone(value: string) {
-  return /^0\d{9}$/.test(value.replace(/[\s-]/g, ''))
+  return normalizeSriLankanPhone(value) !== null
 }
 
 function phoneError(value: string) {
@@ -27,6 +38,13 @@ const tooLong = (value: string, max = DESCRIPTION_MAX) =>
 /** The API's limit for the unit size (it is copied onto the trip, which keeps 100 characters). */
 export const UNIT_SIZE_MAX = 100
 
+/** The API's limits for a pickup or destination address and for a contact or receiver name (PlaceOrderContracts.cs). */
+export const ADDRESS_MAX = 300
+export const CONTACT_NAME_MAX = 150
+
+/** Required text within a length limit: the missing message first, then "Keep it to N characters (now M).". */
+const requiredText = (value: string, message: string, max: number) => required(value, message) ?? tooLong(value, max)
+
 /** Drops fields without a message so `Object.keys(errors).length` counts real errors. */
 function clean(errors: NewOrderErrors): NewOrderErrors {
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message)) as NewOrderErrors
@@ -35,15 +53,15 @@ function clean(errors: NewOrderErrors): NewOrderErrors {
 /** Step 1 — pickup and destination. `now` is a parameter so the rules can be tested. */
 export function validateRoute({ pickup, destination }: NewOrderDraft, now = new Date()): NewOrderErrors {
   const errors: NewOrderErrors = {
-    'pickup.address': required(pickup.address, 'Enter the pickup address.'),
+    'pickup.address': requiredText(pickup.address, 'Enter the pickup address.', ADDRESS_MAX),
     'pickup.city': required(pickup.city, 'Choose the pickup city.'),
     'pickup.date': required(pickup.date, 'Choose a pickup date.'),
     'pickup.time': required(pickup.time, 'Choose a pickup time.'),
-    'pickup.contactName': required(pickup.contactName, 'Enter the contact person’s name.'),
+    'pickup.contactName': requiredText(pickup.contactName, 'Enter the contact person’s name.', CONTACT_NAME_MAX),
     'pickup.contactPhone': phoneError(pickup.contactPhone),
-    'destination.address': required(destination.address, 'Enter the destination address.'),
+    'destination.address': requiredText(destination.address, 'Enter the destination address.', ADDRESS_MAX),
     'destination.city': required(destination.city, 'Choose the destination city.'),
-    'destination.receiverName': required(destination.receiverName, 'Enter the receiver’s name.'),
+    'destination.receiverName': requiredText(destination.receiverName, 'Enter the receiver’s name.', CONTACT_NAME_MAX),
     'destination.receiverPhone': phoneError(destination.receiverPhone),
   }
 

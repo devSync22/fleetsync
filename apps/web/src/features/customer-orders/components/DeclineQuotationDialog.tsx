@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Textarea } from '@/components/ui/textarea'
 import { formatLKR } from '@/lib/utils'
 import type { ApiError } from '@/services/apiClient'
-import { DECLINE_REASON_MAX } from '../quotationStatus'
+import { DECLINE_REASON_MAX, DECLINE_REASON_REQUIRED } from '../quotationStatus'
 
 type DeclineQuotationDialogProps = {
   open: boolean
@@ -21,10 +21,16 @@ type DeclineQuotationDialogProps = {
 /** Not in Figma: confirms declining, with the reason the coordinator needs (required by the API, 1–500 characters). */
 export function DeclineQuotationDialog({ open, orderId, total, pending, error, onClose, onDecline }: DeclineQuotationDialogProps) {
   const [reason, setReason] = useState('')
-  // The API's 400 field error goes under the box; anything else in the banner.
-  const reasonError = error?.fieldError('reason')
+  // An empty reason is caught here, without calling the API; it clears as soon as the customer types.
+  const [missingReason, setMissingReason] = useState(false)
+  // That error, or the API's 400 field error, goes under the box; anything else in the banner.
+  const reasonError = missingReason ? DECLINE_REASON_REQUIRED : error?.fieldError('reason')
 
   async function decline() {
+    if (!reason.trim()) {
+      setMissingReason(true)
+      return
+    }
     if (await onDecline(reason)) {
       setReason('')
       onClose()
@@ -47,7 +53,10 @@ export function DeclineQuotationDialog({ open, orderId, total, pending, error, o
           <Textarea
             id="decline-reason"
             value={reason}
-            onChange={(event) => setReason(event.target.value)}
+            onChange={(event) => {
+              setReason(event.target.value)
+              setMissingReason(false)
+            }}
             maxLength={DECLINE_REASON_MAX}
             placeholder="Tell the coordinator why, e.g. the price is above our budget."
             className="h-[110px]"
@@ -63,7 +72,7 @@ export function DeclineQuotationDialog({ open, orderId, total, pending, error, o
               {reason.length}/{DECLINE_REASON_MAX}
             </p>
           </div>
-          {error && !reasonError && <Banner tone="danger" title="Couldn’t decline the quotation" message={error.message} />}
+          {error && !error.fieldError('reason') && !missingReason && <Banner tone="danger" title="Couldn’t decline the quotation" message={error.message} />}
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" className="text-brand hover:text-brand" onClick={onClose} disabled={pending}>

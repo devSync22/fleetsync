@@ -1,4 +1,5 @@
-import { dayLabel, dayTime, localDay, shortDate, shortDateTime, timeOf } from '@/lib/localTime'
+import { dayTime, localDay, shortDate, shortDateTime, timeOf } from '@/lib/localTime'
+import { placedLabel, weightLabel } from '@/lib/format'
 import { formatLKR } from '@/lib/utils'
 import type { ActiveTrip, CustomerDashboard, DashboardOrderRow, DashboardOrderStatus, QuotationBannerData, RecentPayment } from '../types'
 
@@ -55,19 +56,8 @@ export interface ApiCustomerDashboard {
 
 const route = (from: string, to: string) => `${from} → ${to}`
 
-const weightFormat = new Intl.NumberFormat('en-LK', { maximumFractionDigits: 1 })
-
-/** 8000 → "8 t", 6200 → "6.2 t", 800 → "800 kg" (as My orders). */
-const weightLabel = (kg: number) => (kg >= 1000 ? `${weightFormat.format(kg / 1000)} t` : `${weightFormat.format(kg)} kg`)
-
 /** "8 t · tiles" */
 export const cargoSummary = (cargoType: string, weightKg: number) => `${weightLabel(weightKg)} · ${cargoType.toLowerCase()}`
-
-/** "Today, 09:12" / "Yesterday, 16:40" for recent orders, "17 Oct" for older ones (as My orders). */
-export function placedLabel(createdAt: string) {
-  const day = dayLabel(createdAt)
-  return day === 'Today' || day === 'Yesterday' ? `${day}, ${timeOf(createdAt)}` : shortDate(createdAt)
-}
 
 /** "08:00 – 13:00" today, "23 Oct, 08:00 – 13:00" another day, both dates when it crosses midnight; null if unknown. */
 export function tripWindow(start: string | null, end: string | null, now = new Date()): string | null {

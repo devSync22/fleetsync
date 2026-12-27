@@ -3,13 +3,11 @@ import { emptyDraft } from '../newOrderOptions'
 import type { NewOrderDraft } from '../types'
 import {
   colomboToIso,
-  placedLabel,
   toMyOrdersResult,
   toOrderDetail,
   toOrderRow,
   toPlaceOrderRequest,
   toWizardErrors,
-  weightLabel,
   type ApiCustomerOrderDetail,
   type ApiCustomerOrderListItem,
 } from './customerOrdersMapping'
@@ -88,27 +86,12 @@ describe('My orders', () => {
     })
   })
 
-  it('shows today and yesterday with the time, in Sri Lankan time', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date(colombo('2026-10-20', '12:00')))
-
-    expect(placedLabel(colombo('2026-10-20', '09:12'))).toBe('Today, 09:12')
-    expect(placedLabel(colombo('2026-10-19', '16:40'))).toBe('Yesterday, 16:40')
-    expect(placedLabel(colombo('2026-10-17', '10:42'))).toBe('17 Oct')
-  })
-
   it('works out the page count from the total and page size', () => {
     const counts = { all: 15, 'pending-review': 2, quoted: 1, 'in-progress': 0, completed: 12, declined: 0 }
     const result = toMyOrdersResult({ items: [listItem], page: 2, pageSize: 7, totalCount: 15, tabCounts: counts })
 
     expect(result).toMatchObject({ total: 15, page: 2, pageCount: 3, tabCounts: counts })
     expect(toMyOrdersResult({ items: [], page: 1, pageSize: 7, totalCount: 0, tabCounts: counts }).pageCount).toBe(1)
-  })
-
-  it('formats weights in tonnes from 1,000 kg', () => {
-    expect(weightLabel(8000)).toBe('8 t')
-    expect(weightLabel(6200)).toBe('6.2 t')
-    expect(weightLabel(800)).toBe('800 kg')
   })
 })
 
@@ -255,9 +238,9 @@ describe('New order request', () => {
 
   it('maps the wizard to the API request', () => {
     expect(toPlaceOrderRequest(draft)).toEqual({
-      pickup: { address: 'No. 82, Aluthmawatha Road', city: 'Colombo 15', contactName: 'Dilini Perera', contactPhone: '077 214 5590' },
+      pickup: { address: 'No. 82, Aluthmawatha Road', city: 'Colombo 15', contactName: 'Dilini Perera', contactPhone: '0772145590' },
       pickupAt: '2026-12-20T02:30:00.000Z',
-      destination: { address: 'Wakwella Road', city: 'Galle', contactName: 'Nadeesha Fernando', contactPhone: '091 222 4410' },
+      destination: { address: 'Wakwella Road', city: 'Galle', contactName: 'Nadeesha Fernando', contactPhone: '0912224410' },
       // A time without a date is on the pickup day.
       deliverBy: '2026-12-20T09:30:00.000Z',
       cargo: {
@@ -271,6 +254,14 @@ describe('New order request', () => {
         note: 'Call before arriving.',
       },
     })
+  })
+
+  it('sends phones in the one form the API saves, and anything invalid as typed', () => {
+    const international = { ...draft, pickup: { ...draft.pickup, contactPhone: '+94 77 123 4567' } }
+    const invalid = { ...draft, destination: { ...draft.destination, receiverPhone: ' 12345 ' } }
+
+    expect(toPlaceOrderRequest(international).pickup.contactPhone).toBe('0771234567')
+    expect(toPlaceOrderRequest(invalid).destination.contactPhone).toBe('12345')
   })
 
   it('sends no deadline when none was given, and the end of the day for a date alone', () => {
@@ -292,18 +283,18 @@ describe('New order request', () => {
   it('puts the API’s field errors on the wizard fields and keeps the rest apart', () => {
     const { fields, other } = toWizardErrors({
       pickupAt: ['The pickup time has already passed. Choose a later time.'],
-      'destination.contactPhone': ['Enter a 10-digit number starting with 0, e.g. 077 214 5590.'],
+      'destination.contactPhone': ['Enter a Sri Lankan phone number, like 077 123 4567 or 011 234 5678.'],
       'cargo.unitsCount': ['Enter a whole number above 0.'],
-      'cargo.unitsDetail': ['The length must be 100 characters or fewer.'],
+      'cargo.unitsDetail': ['Keep it to 100 characters (now 101).'],
       'cargo.note': ['Too long.'],
       'cargo.handling[1]': ['Use only: fragile, keep-upright…'],
     })
 
     expect(fields).toEqual({
       'pickup.time': 'The pickup time has already passed. Choose a later time.',
-      'destination.receiverPhone': 'Enter a 10-digit number starting with 0, e.g. 077 214 5590.',
+      'destination.receiverPhone': 'Enter a Sri Lankan phone number, like 077 123 4567 or 011 234 5678.',
       'cargo.quantity': 'Enter a whole number above 0.',
-      'cargo.unitSize': 'The length must be 100 characters or fewer.',
+      'cargo.unitSize': 'Keep it to 100 characters (now 101).',
       'cargo.noteForCoordinator': 'Too long.',
     })
     expect(other).toEqual(['Use only: fragile, keep-upright…'])

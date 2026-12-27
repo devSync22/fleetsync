@@ -40,7 +40,7 @@ public sealed class CustomerOrderTests
         ["Pickup.ContactName #1"] = ("Pickup.ContactName", r => r with { Pickup = r.Pickup! with { ContactName = "" } }),
         ["Pickup.ContactPhone #1"] = ("Pickup.ContactPhone", r => r with { Pickup = r.Pickup! with { ContactPhone = "" } }),
         ["Pickup.ContactPhone #2"] = ("Pickup.ContactPhone", r => r with { Pickup = r.Pickup! with { ContactPhone = "77 214 5590" } }),
-        ["Pickup.ContactPhone #3"] = ("Pickup.ContactPhone", r => r with { Pickup = r.Pickup! with { ContactPhone = "+94772145590" } }),
+        ["Pickup.ContactPhone #3"] = ("Pickup.ContactPhone", r => r with { Pickup = r.Pickup! with { ContactPhone = "0094772145590" } }),
         ["Pickup.Address #2"] = ("Pickup.Address", r => r with { Pickup = r.Pickup! with { Address = new string('a', 301) } }),
         ["Destination #1"] = ("Destination", r => r with { Destination = null }),
         ["Destination.Address #1"] = ("Destination.Address", r => r with { Destination = r.Destination! with { Address = "" } }),
@@ -101,6 +101,58 @@ public sealed class CustomerOrderTests
     public void SriLankanPhones_IgnoreSpacesAndDashes(string phone)
     {
         Assert.True(PlaceOrderRequestValidator.IsSriLankanPhone(phone));
+    }
+
+    [Theory]
+    [InlineData("077 123 4567", "0771234567")] // mobile
+    [InlineData("011 234 5678", "0112345678")] // landline
+    [InlineData("+94 77 123 4567", "0771234567")] // +94 mobile
+    [InlineData("+94-11-234-5678", "0112345678")] // +94 landline
+    public void SriLankanPhones_AreSavedAs0XXXXXXXXX(string phone, string saved)
+    {
+        Assert.True(PlaceOrderRequestValidator.IsSriLankanPhone(phone));
+        Assert.Equal(saved, PlaceOrderRequestValidator.NormalizeSriLankanPhone(phone));
+    }
+
+    [Theory]
+    [InlineData("077 123 456")] // too short
+    [InlineData("077 123 45678")] // too long
+    [InlineData("+94 77 123 456")] // +94, too short
+    [InlineData("+94 77 123 45678")] // +94, too long
+    [InlineData("0094 77 123 4567")] // starts with 00
+    [InlineData("0012345678")] // 0 then 0
+    [InlineData("+94 077 123 4567")] // +94 then 0
+    [InlineData("077 123 45G7")] // letters
+    [InlineData("phone")] // letters
+    [InlineData("94 77 123 4567")] // no + and no leading 0
+    public void OtherPhones_AreRejected_WithTheHint(string phone)
+    {
+        Assert.False(PlaceOrderRequestValidator.IsSriLankanPhone(phone));
+        Assert.Null(PlaceOrderRequestValidator.NormalizeSriLankanPhone(phone));
+
+        var error = Assert.Single(Validator().Validate(Valid() with { Pickup = Valid().Pickup! with { ContactPhone = phone } }).Errors);
+        Assert.Equal(PlaceOrderRequestValidator.PhoneHint, error.ErrorMessage);
+        Assert.Equal("Enter a Sri Lankan phone number, like 077 123 4567 or 011 234 5678.", error.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("Pickup.Address", 300)]
+    [InlineData("Destination.ContactName", 150)]
+    [InlineData("Cargo.Note", 500)]
+    public void TooLongText_UsesTheWebWording(string field, int max)
+    {
+        var tooLong = new string('a', max + 1);
+        var request = field switch
+        {
+            "Pickup.Address" => Valid() with { Pickup = Valid().Pickup! with { Address = tooLong } },
+            "Destination.ContactName" => Valid() with { Destination = Valid().Destination! with { ContactName = tooLong } },
+            _ => Valid() with { Cargo = Valid().Cargo! with { Note = tooLong } },
+        };
+
+        var error = Assert.Single(Validator().Validate(request).Errors);
+
+        Assert.Equal(field, error.PropertyName);
+        Assert.Equal($"Keep it to {max} characters (now {max + 1}).", error.ErrorMessage);
     }
 
     [Fact]
@@ -169,11 +221,13 @@ public sealed class CustomerOrderTests
     }
 
     [Fact]
-    public void Stops_AreTrimmed()
+    public void Stops_AreTrimmed_AndThePhoneIsSavedAs0XXXXXXXXX()
     {
         var location = PlaceOrderMapping.ToLocation(new OrderStopRequest(" No. 5 ", " Galle ", " Nadeesha ", " 091 222 4410 "));
+        var international = PlaceOrderMapping.ToLocation(new OrderStopRequest("No. 5", "Galle", "Nadeesha", "+94 77 123 4567"));
 
-        Assert.Equal(new Location("No. 5", "Galle", "Nadeesha", "091 222 4410"), location);
+        Assert.Equal(new Location("No. 5", "Galle", "Nadeesha", "0912224410"), location);
+        Assert.Equal("0771234567", international.ContactPhone);
     }
 
     // ───────────── Customer scope ─────────────
