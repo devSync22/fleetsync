@@ -61,6 +61,11 @@ export function shortDateTime(value: string | Date): string {
   return `${shortDate(value)}, ${timeOf(value)}`
 }
 
+/** "21 Oct 2026". */
+export function longDate(value: string | Date): string {
+  return fixMonth(longDateFormat.format(new Date(value)))
+}
+
 /** "21 Oct 2026, 08:00". */
 export function longDateTime(value: string | Date): string {
   return `${fixMonth(longDateFormat.format(new Date(value)))}, ${timeOf(value)}`

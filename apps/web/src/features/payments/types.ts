@@ -33,7 +33,7 @@ export interface PaymentResult {
   failureReason: string | null
   /** "20 Oct, 18:00" — shown on a failed payment so the customer knows how long they can retry; null when unknown. */
   validUntilLabel: string | null
-  /** "INV-2026-1049" for a successful payment; null otherwise (always null until invoices are built). */
+  /** "INV-2026-000001" once the payment's invoice is issued; null otherwise. */
   invoiceId: string | null
 }
 
@@ -96,20 +96,24 @@ export interface PaymentHistoryResult {
   defaultInvoiceId: string | null
 }
 
-/** The "Invoice preview" card (a tax invoice for one paid order). */
+/** The "Invoice preview" card (the invoice for one paid order, as the PDF shows it). */
 export interface InvoicePreview {
-  /** "INV-2026-1049" */
+  /** "INV-2026-000001" */
   invoiceNumber: string
-  /** "19 Oct 2026" */
+  /** "24 Dec 2026": the payment's date (Sri Lankan), the invoice's issued date. */
   issuedLabel: string
+  /** The customer company. */
   billedTo: string
   orderId: string
-  /** "21 Oct trip" */
+  /** "5 Jan trip" (the pickup date). */
   tripLabel: string
+  /** The accepted quotation's lines. */
   lines: { label: string; amount: number }[]
-  /** LKR */
+  /** LKR paid. */
   total: number
-  cardLast4: string
+  /** null when PayHere sent no card number. */
+  cardLast4: string | null
+  /** Our payment number ("PAY-2026-000017"), the PDF's reference. */
   reference: string
   /** The payment's status, for the badge (a refunded order keeps its invoice). */
   status: Exclude<PaymentHistoryStatus, 'failed'>
