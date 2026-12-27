@@ -77,6 +77,20 @@ describe('usePaymentResult', () => {
     expect(hook.current.state).toMatchObject({ status: 'success', data: { status: 'failed' } })
   })
 
+  it('doesn’t poll at all when the first answer is already final', async () => {
+    fetchResult.mockResolvedValue(result('success'))
+    const { result: hook } = renderHook(() => usePaymentResult('PAY-2026-000123'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    await nextPoll()
+    await nextPoll()
+
+    expect(fetchResult).toHaveBeenCalledOnce()
+    expect(hook.current).toMatchObject({ stillProcessing: false, state: { status: 'success', data: { status: 'success' } } })
+  })
+
   it('counts a failed poll and tries again', async () => {
     fetchResult
       .mockResolvedValueOnce(result('pending'))
