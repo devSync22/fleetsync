@@ -1,8 +1,4 @@
 import { apiClient, ApiError, toApiError } from '@/services/apiClient'
-import { registerMockOrderStore } from '@/services/mockOrderStore'
-import { MOCK_NOW, myOrdersMock } from '../mocks/myOrdersMock'
-import { orderDetailsMock } from '../mocks/orderDetailsMock'
-import { quotationsMock } from '../mocks/quotationsMock'
 import type {
   CreatedOrder,
   CustomerOrderDetail,
@@ -35,9 +31,6 @@ import {
  * call the customer quotation API (/api/customer/orders/{orderNumber}/quotation, /api/customer/quotations,
  * "As built (customer slice 2)"). customerOrdersMapping.ts and quotationMapping.ts turn their values into the labels
  * the components show. Everything is scoped to the signed-in customer's company by the API.
- *
- * The in-memory mocks below remain only for the shared mock store (registerMockOrderStore), which the still-mocked
- * customer dashboard reads (KAN-254).
  */
 
 /** Rows per My orders page (the Figma frame shows seven). */
@@ -118,57 +111,3 @@ export async function getMyQuotations(query: QuotationListQuery): Promise<Quotat
   })
   return toQuotationListResult(data)
 }
-
-/* ───────────── Used only by the mock store below ───────────── */
-
-/**
- * "Now" on the mock calendar, for the mocked customer dashboard (through the mock store).
- * Remove together with services/mockOrderStore.ts once those use the API.
- */
-export function currentTime() {
-  return new Date(MOCK_NOW)
-}
-
-/* ───────────── Mock store read by the customer dashboard ───────────── */
-
-// Lets the customer dashboard's mock read these in-memory orders without importing this feature.
-// Remove together with services/mockOrderStore.ts once the API exists.
-registerMockOrderStore({
-  now: currentTime,
-
-  // Read-only view for the customer dashboard. Copies, so its React state never shares these objects.
-  listOrders() {
-    const listed = new Set(myOrdersMock.map((o) => o.orderId))
-    const rows = [
-      ...myOrdersMock,
-      ...orderDetailsMock.filter((d) => !listed.has(d.orderId)).map((d) => ({ ...d, cargo: d.cargoSummary })),
-    ]
-    return rows.map((row) => {
-      const detail = orderDetailsMock.find((d) => d.orderId === row.orderId)
-      const quotation = quotationsMock.find((q) => q.orderId === row.orderId)
-      const payment = detail?.payment
-      return structuredClone({
-        orderId: row.orderId,
-        inMyOrders: listed.has(row.orderId),
-        placedLabel: row.placedLabel,
-        route: row.route,
-        cargo: row.cargo,
-        status: row.status,
-        quotation: quotation ? { status: quotation.status, total: quotation.total, validUntil: quotation.validUntil } : null,
-        // Mock trips always have a vehicle, driver and window; only API orders may lack them.
-        trip: detail?.trip
-          ? { ...detail.trip, vehicle: detail.trip.vehicle ?? '—', driver: detail.trip.driver ?? '—', window: detail.trip.window ?? '—' }
-          : null,
-        steps: detail?.progress.map((step) => ({ id: step.id, caption: step.caption })) ?? [],
-        payment: payment
-          ? {
-              status: payment.status,
-              amount: payment.quotationAmount,
-              paidOnLabel: payment.paidOn,
-              invoiceId: payment.invoiceId ?? null,
-            }
-          : null,
-      })
-    })
-  },
-})
