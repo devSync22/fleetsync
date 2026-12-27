@@ -63,6 +63,9 @@ internal sealed record CustomerOrderListQuery(string? Tab, string? Search, strin
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
 
+    /// <summary>Longest search text accepted (an order number or a city name is far shorter).</summary>
+    public const int MaxSearchLength = 100;
+
     public string TabOrDefault => string.IsNullOrWhiteSpace(Tab) ? CustomerOrderTabs.All : Tab;
 
     public string PeriodOrDefault => string.IsNullOrWhiteSpace(Period) ? CustomerOrderPeriods.AllTime : Period;
@@ -86,7 +89,7 @@ internal sealed class CustomerOrderListQueryValidator : AbstractValidator<Custom
             .WithMessage($"Use one of: {string.Join(", ", CustomerOrderPeriods.Ids)}.")
             .OverridePropertyName(nameof(CustomerOrderListQuery.Period));
 
-        RuleFor(q => q.Search).MaximumLength(100);
+        RuleFor(q => q.Search).MaximumLength(CustomerOrderListQuery.MaxSearchLength);
         RuleFor(q => q.Page).GreaterThanOrEqualTo(1);
         RuleFor(q => q.PageSize).InclusiveBetween(1, CustomerOrderListQuery.MaxPageSize);
     }

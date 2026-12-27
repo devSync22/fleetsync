@@ -43,7 +43,8 @@ public interface IOrdersForPayments
 /// An order as checkout sees it. <see cref="OrderStatus"/> and <see cref="PaymentStatus"/> are the Orders API values
 /// (<c>accepted</c>, <c>awaiting-payment</c>…). <see cref="IsPayable"/> is the order's side of the rule: accepted and
 /// waiting for a payment (<c>awaiting-payment</c> or <c>payment-failed</c>); the quotation's validity (DI-47) is left
-/// to the caller, which has its own error for it. Amount, quotation number and validity are the accepted quotation's,
+/// to the caller, which has its own error for it. <see cref="IsPaid"/> is true once the order's payment is <c>paid</c>,
+/// so callers never compare the status text. Amount, quotation number and validity are the accepted quotation's,
 /// null when there is none.
 /// </summary>
 public sealed record PayableOrder(
@@ -51,6 +52,7 @@ public sealed record PayableOrder(
     string OrderNumber,
     string OrderStatus,
     string PaymentStatus,
+    bool IsPaid,
     bool IsPayable,
     decimal? Amount,
     string Currency,
