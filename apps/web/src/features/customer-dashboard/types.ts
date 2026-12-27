@@ -72,7 +72,7 @@ export interface RecentPayment {
   paidLabel: string
   /** LKR */
   amount: number
-  /** "INV-2026-1040"; null until the Payments module issues invoices (the Invoice button is hidden). */
+  /** The invoice number, "INV-2026-000001"; null while the payment has none (the Invoice button is hidden). */
   invoiceId: string | null
 }
 

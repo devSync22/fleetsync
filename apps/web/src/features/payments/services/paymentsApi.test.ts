@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient, ApiError } from '@/services/apiClient'
-import { getPaymentHistory, getPaymentResult, getPaymentSummary, PAYMENT_HISTORY_PAGE_SIZE, startCheckout } from './paymentsApi'
+import {
+  getInvoicePreview,
+  getPaymentHistory,
+  getPaymentResult,
+  getPaymentSummary,
+  PAYMENT_HISTORY_PAGE_SIZE,
+  startCheckout,
+} from './paymentsApi'
 
 vi.mock('@/services/apiClient', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/apiClient')>()),
@@ -129,5 +136,45 @@ describe('getPaymentHistory', () => {
     })
     expect(result).toMatchObject({ page: 2, pageCount: 2, total: 7 })
     expect(result.kpis.lastPayment).toBeNull()
+  })
+})
+
+describe('getInvoicePreview', () => {
+  it('builds the preview from the payment and its order', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.startsWith('/customer/payments/')) {
+        return {
+          data: {
+            paymentNumber: 'PAY-2026-000017',
+            orderNumber: 'ORD-1103',
+            status: 'succeeded',
+            amount: 27660,
+            currency: 'LKR',
+            method: 'VISA',
+            cardLast4: '1292',
+            reference: '320027150501',
+            failureReason: null,
+            createdAt: '2026-12-24T08:31:00Z',
+            completedAt: '2026-12-24T08:35:00Z',
+            quotationValidUntil: null,
+            invoiceNumber: 'INV-2026-000001',
+          },
+        }
+      }
+      return {
+        data: {
+          orderNumber: 'ORD-1103',
+          customer: { companyName: 'Lanka Tiles PLC' },
+          pickupAt: '2027-01-05T02:30:00Z',
+          quotation: { lines: [{ label: 'Base fare', detail: 'Colombo – Kandy', amount: 27660 }] },
+        },
+      }
+    })
+
+    const preview = await getInvoicePreview({ paymentId: 'PAY-2026-000017', orderId: 'ORD-1103', status: 'paid' })
+
+    expect(get).toHaveBeenCalledWith('/customer/payments/PAY-2026-000017')
+    expect(get).toHaveBeenCalledWith('/customer/orders/ORD-1103')
+    expect(preview).toMatchObject({ invoiceNumber: 'INV-2026-000001', billedTo: 'Lanka Tiles PLC', reference: 'PAY-2026-000017' })
   })
 })
