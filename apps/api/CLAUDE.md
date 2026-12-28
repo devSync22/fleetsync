@@ -102,7 +102,8 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 | `Trips` | Trips, assignment, driver trip execution, trip notes, proof of delivery | M05, M06 | Idusara, Welihena |
 | `Availability` | Vehicle and driver availability | M07 | Idusara |
 | `Maintenance` | Maintenance logs, schedules, vehicle issues | M08 | Arawindi |
-| `Notifications` | Email, in-app and push notifications | M09 | Welihena, Arawindi |
+| `Notifications` | In-app and push notifications (email goes through `Email`) | M09 | Welihena, Arawindi |
+| `Email` | Transactional email to external addresses: delivery log, retries, attachments | M09 | Arawindi |
 | `Chat` | Conversations and messages | team extension | Welihena |
 | `Mail` | Internal mail | team extension | — |
 | `Documents` | File upload, storage, verification | M10 | Arawindi |
@@ -114,8 +115,109 @@ vendor SDK directly. Everything except `<Name>Module` is `internal`.
 (`Modules/Auth/FleetSync.Modules.Auth`, schema `identity`, routes under `/api/auth`). It also holds
 `CustomerCompanies`, which the table assigns to `Customers`. Whether to rename or split it is an open decision.
 
-`Orders` is planned in `docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer
-side by Dissanayake.
+Other modules read staff accounts through `FleetSync.Modules.Auth.Contracts` (`IStaffDirectory`: active drivers with
+licence class and expiry, active mechanics, names and roles by id). It is read-only; a missing licence expiry counts as
+not valid. Customers are read
+through `ICustomerDirectory` (the account with its company, active or not); the Orders customer endpoints
+(`/api/customer/orders`) use it to scope every query to the caller's company. The customer Dashboard
+(`GET /api/customer/dashboard`, `CustomerDashboardService`, customer slice 3) is in the Orders module too: read-only
+counts and lists for the caller's company, with recent payments taken from the orders' `PaymentReceived` history and
+their invoice numbers from the Payments module (`IInvoiceLookup`).
+
+`Orders` (`Modules/Orders/FleetSync.Modules.Orders`, schema `orders`, routes under `/api/orders`) is being built from
+`docs/design/orders-module-plan.md` (agreed by the team): coordinator side by Thamod, customer side by Dissanayake.
+
+`Fleet` (`Modules/Fleet/FleetSync.Modules.Fleet`, schema `fleet`) is a **minimal** version built by Thamod until a
+Fleet owner is named (`docs/design/trips-availability-plan.md` §2.1): vehicles and odometer readings, a read-only
+`GET /api/fleet/vehicles` for coordinators, and `FleetSync.Modules.Fleet.Contracts` (`IVehicleDirectory`,
+`IOdometerRecorder`) for the Trips module. The Fleet Administrator's Manage Vehicles endpoints extend it later.
+
+`Trips` (`Modules/Trips/FleetSync.Modules.Trips`, schema `trips`, routes under `/api/trips`) is being built from
+`docs/design/trips-availability-plan.md` (coordinator side and availability, Thamod) and
+`docs/design/trips-driver-module-plan.md` (driver endpoints, Welihena, inside the same module). It talks to Orders
+through `FleetSync.Modules.Orders.Contracts` (`IOrdersForTrips`) and to Fleet through `Fleet.Contracts`. A trip change
+and the matching order change (or odometer reading) run in **one database transaction**: use `TripTransactions` and
+pass its `DbTransaction` to the contract method; never save them separately. `Trips.Contracts` holds the trip events
+other modules handle (`ITripEventHandler<T>`). `VehicleType` is the Fleet contract's enum everywhere (Orders imports it
+as a global alias). Coordinator endpoints so far (slices 2 and 3): `GET /api/trips/ready-orders`,
+`GET /api/trips/candidates`, `POST /api/trips`, `GET /api/trips` (list, search, status counts),
+`GET /api/trips/attention`, `GET /api/trips/{tripNumber}`, `GET /api/trips/{tripNumber}/candidates` (Change
+assignment: who is free in the trip's window or new times, leaving the trip's own booking out),
+`PUT /api/trips/{tripNumber}/assignment` (assign a draft,
+reassign or reschedule; a reason is required once assigned) and `POST /api/trips/{tripNumber}/cancel` (DI-06: refused
+once cargo is picked up), and `POST /api/trips/{tripNumber}/mark-completed` (KAN-294: the coordinator completes the
+trip for the driver after the proof of delivery, with the ending odometer and a reason; plan §7.1). Availability page (slice 4, `RequireOperations`): `GET /api/availability/day?date=` — every
+vehicle, active driver and active mechanic with their trips on one Sri Lankan day (UTC instants plus `HH:mm` clipped
+to the day), the mechanic's peak overlapping trips, and an all-day `service` block for a vehicle under maintenance or
+out of service from today on (`AvailabilityDayService`). Driver reads (KAN-309, `RequireDriver`):
+`GET /api/trips/driver/{today,upcoming,history,stats/week,profile,{tripNumber}}`. Driver steps (KAN-310,
+`RequireDriver`): `POST /api/trips/{tripNumber}/{start,pickup,complete}`, checked by the state machine
+`Trip.Allows(DriverStep)`; a repeat of a finished step returns the trip unchanged. Pickup takes 0–3 loading photos
+(`trips.TripPickupPhotos`, DI-43). Notes: `POST /api/trips/{tripNumber}/notes` while in progress (`trips.TripNotes`). Proof of delivery (KAN-315/317/318):
+`POST /api/trips/{tripNumber}/proof-of-delivery` (driver, multipart) and `GET …/proof-of-delivery[/photos/{photoId}]`
+(driver of the trip or coordinator); `complete` needs it. Photos go through `ITripEvidenceStore` (draft behind `Drafts:Enabled`, DI-44). Availability rules live in
+`Application/Availability` (`AvailabilityRules` for the fixed checks, `TripBookings` for overlaps with the turnaround
+buffer and the `pg_advisory_xact_lock` per vehicle, driver and mechanic, `AssignmentChecker` for the shared
+assign/reassign checks); any new assign or reassign path must go through `AssignmentChecker.LockAndFindClashAsync`
+inside `TripTransactions`. Trip notifications go through `TripNotifier`.
+
+The customer's Order details read the order's trip (vehicle plate, driver name, planned window, step times) through
+`ITripsForCustomers` (Trips.Contracts, read-only; the Orders module references `Trips.Contracts`, which references nothing).
+
+Chat reads who is on an order through `IOrdersForChat` (Orders.Contracts) and `ITripsForChat` (Trips.Contracts), both
+read-only (DI-45). Orders publishes `OrderStatusChanged` (`IOrderEventHandler<T>`) after commit for its own status
+changes, from `OrderStatusInterceptor` on the DI-registered `OrdersDbContext`; changes saved in the Trips transaction are
+announced by the trip events instead. A room's coordinator before a trip is the order's `ReviewedByUserId`, after it
+`TripNotifier.CoordinatorOf` (the latest assignment's).
+
+`Reports` (`Modules/Reports/FleetSync.Modules.Reports`, schema `reports`, routes under `/api/reports`,
+`RequireOperations`) is built by Thamod from `docs/design/reports-plan.md` (KAN-370, Generate Operational Reports +
+Export Report). It owns only `reports.ReportExports` (the stored PDF/Excel files); report figures are computed on
+request from the other modules through `IOrdersForReports` (Orders.Contracts), `ITripsForReports` (Trips.Contracts),
+`IVehicleDirectory` and `IStaffDirectory`. Endpoints: `GET /api/reports/options` (bases and customers for the filters),
+`GET /api/reports/{trip-summary|vehicle-utilisation|driver-activity|orders-payments}?from=&to=&base=&customerId=`,
+`POST /api/reports/exports` (`format` `pdf`|`excel`, 201), `GET /api/reports/exports?limit=` and
+`GET /api/reports/exports/{id}/file`. PDFs use QuestPDF (Community licence), Excel files ClosedXML.
+
+`Payments` (`Modules/Payments/FleetSync.Modules.Payments`, schema `payments`) is built by Dissanayake from
+`docs/design/payments-module-plan.md` (KAN-266/267/269/270/393; see its "As built (slice 1)"). Customer endpoints
+(`RequireCustomer`, company from the token): `POST /api/customer/orders/{orderNumber}/payments` (start a PayHere
+checkout: 201 with the signed payload for the JS SDK, 200 when an open attempt is reused), `GET /api/customer/payments`
+(history with KPIs) and `GET /api/customer/payments/{paymentNumber}` (result page). PayHere posts results to
+`POST /api/payments/payhere/notify` (`AllowAnonymous`, form-encoded, checked by `md5sig` and the amount; rate limit
+`payments-notify`): 400 only for an unreadable form or a missing signed field, 200 for everything else, rejected calls
+recorded in `payments.PaymentNotifications` and logged. The order is updated through `IOrdersForPayments`
+(Orders.Contracts) inside `PaymentTransactions` (same pattern as `TripTransactions`); after commit Payments publishes
+`PaymentSucceeded` / `PaymentFailed` (`IPaymentEventHandler<T>`, Payments.Contracts). A success that can't be recorded on
+the order keeps `OrderRecorded = false` and logs a warning for a manual refund. Invoices (see the plan's "As built
+(invoices)"): one per paid order in `payments.Invoices` / `InvoiceLines`, numbered `INV-{year}-{000001}` from
+`payments.invoice_number_seq` and dated at the payment, issued by `InvoiceIssuer` from the `PaymentSucceeded` handler
+and backfilled at startup (`InvoiceBackfill`, repeatable); idempotent through unique indexes on `PaymentId` and
+`OrderId`. The order's details are copied on issue via `IOrdersForPayments.GetInvoiceDetailsAsync`.
+`GET /api/customer/invoices/{invoiceNumber}/pdf` returns the PDF (QuestPDF, logo embedded from the web's
+`logo-icon.svg`, company details from `Payments:Invoice:*`); other modules read invoice numbers through `IInvoiceLookup`
+(Payments.Contracts; Orders uses it for the dashboard's recent payments). Refunds are not built yet.
+The merchant secret lives only in user secrets / the VM `.env` (`Payments__PayHere__*`), never in git, the web app or
+logs. Without the merchant id and secret the API still starts (Production too) with Payments disabled: checkout
+answers 503 `payments.gateway_unavailable` and one warning is logged at startup. Settings that are given are validated
+strictly (both or neither, digits-only id, an https `NotifyUrl` in Production) and a mistake stops the API.
+
+`Email` (`Modules/Email/FleetSync.Modules.Email`, schema `email`, routes under `/api/emails`,
+`RequireFleetAdministrator`) is built by Arawindi from `docs/design/email-module-plan.md` (KAN-354/355/357). It is
+**transactional email to outside addresses**, not the internal staff Mail module (DI-25). Other modules will call
+`IEmailService` (`FleetSync.Modules.Email.Contracts`); none does yet (Auth and Orders still use their own pickup
+senders). Sends are queued as `email."EmailLogs"` rows and delivered by `EmailDispatchWorker` (retries with backoff,
+`IdempotencyKey` dedupe, attachments spooled to disk, bodies of token emails redacted with `RedactBodyInLog`).
+Admin endpoints: list/get the log, send (JSON or multipart), retry, cancel, and `POST /api/emails/test`.
+`Email:Transport` is `Pickup` in every environment (`.eml` files in `Email:PickupDirectory`) until a server sets
+`Email__Transport=smtp` with `Email__Smtp__*`; SMTP without a host stops the API at startup. The integration tests turn
+the worker off (`Email:WorkerEnabled=false`) and run it themselves.
+
+Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
+`FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy
+there only when the team has agreed its role list. Today: `RequireOperations` = `coordinator`, `RequireDriver` = `driver`, `RequireCustomer` = `customer`,
+`RequireFleetAdministrator` = `fleet-administrator` (account management in Auth, DI-01/DI-02, and email delivery
+management in Email). Modules use these names and never register a policy of the same name themselves.
 
 Per ADR-0002, each module owns its own `DbContext`, PostgreSQL schema and migrations history table. Schema names must
 not clash with the schemas Supabase reserves (`auth`, `storage`, `realtime`, `extensions`, `graphql`, `vault`, …).
@@ -189,8 +291,15 @@ docker compose up -d                                   # optional local PostgreS
 dotnet build apps/api/FleetSync.slnx
 dotnet test apps/api/tests/FleetSync.UnitTests
 dotnet test apps/api/tests/FleetSync.Modules.Auth.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Payments.UnitTests
+dotnet test apps/api/tests/FleetSync.Modules.Email.UnitTests
 dotnet test apps/api/tests/FleetSync.IntegrationTests  # needs a local fleetsync_test database; otherwise runs in CI
 dotnet run --project apps/api/src/FleetSync.Api
+npm run dev:api                                        # same, from the repo root
+npm run dev:api:lan                                    # also listens on the LAN (port 5215) for the mobile app on a phone
 ```
 
 ## Working with the developer

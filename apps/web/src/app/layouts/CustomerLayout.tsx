@@ -35,7 +35,7 @@ export function CustomerLayout() {
           userRole={currentUser.roleLabel}
           initials={currentUser.initials}
           searchPlaceholder="Search your orders…"
-          notifications={<NotificationsBell />}
+          notifications={<NotificationsBell role="customer" />}
         />
         <main className="flex-1 px-8 pt-7 pb-10">
           <Outlet />

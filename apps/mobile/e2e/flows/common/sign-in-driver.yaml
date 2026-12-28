@@ -1,0 +1,20 @@
+# Opens the app signed out and signs in as driver@ (password from MAESTRO_E2E_PASSWORD).
+appId: host.exp.exponent
+---
+- runFlow: open-app.yaml
+- tapOn: "Email address"
+- inputText: "driver@fleetsync.local"
+- tapOn: "Password"
+- inputText: ${MAESTRO_E2E_PASSWORD}
+- hideKeyboard
+# The screen also has a "Sign in" heading; the button sits below the checkbox.
+- tapOn:
+    text: "Sign in"
+    below: "Keep me signed in"
+# Android asks once whether the app may send notifications.
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000

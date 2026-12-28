@@ -24,22 +24,22 @@ function tap(type: NotificationType, user: AuthUser, data: NotificationTap['data
 
 describe('notification tap routing (driver)', () => {
   it('opens the trip for "trip assigned"', () => {
-    openTap(tap('trip_assigned', driver), driver);
+    openTap(tap('trip-assigned', driver), driver);
     expect(router.navigate).toHaveBeenCalledWith({ pathname: '/driver/trip/[tripId]', params: { tripId: 'TRP-2208' } });
   });
 
   it('opens the trip for "trip updated"', () => {
-    openTap(tap('trip_updated', driver), driver);
+    openTap(tap('trip-updated', driver), driver);
     expect(router.navigate).toHaveBeenCalledWith({ pathname: '/driver/trip/[tripId]', params: { tripId: 'TRP-2208' } });
   });
 
   it('opens Home for "trip cancelled"', () => {
-    openTap(tap('trip_cancelled', driver), driver);
+    openTap(tap('trip-cancelled', driver), driver);
     expect(router.navigate).toHaveBeenCalledWith('/driver/home');
   });
 
   it('opens the sender’s thread in the chat room for a chat message', () => {
-    openTap(tap('chat_message', driver, chatData), driver);
+    openTap(tap('chat-message', driver, chatData), driver);
     expect(router.navigate).toHaveBeenCalledWith({
       pathname: '/driver/chat/[roomId]',
       params: { roomId: 'ORD-1053', with: 'usr-crd-003' },
@@ -49,14 +49,14 @@ describe('notification tap routing (driver)', () => {
 
 describe('notification tap routing (mechanic)', () => {
   it('opens the mechanic chat room for a chat message', () => {
-    openTap(tap('chat_message', mechanic, chatData), mechanic);
+    openTap(tap('chat-message', mechanic, chatData), mechanic);
     expect(router.navigate).toHaveBeenCalledWith({
       pathname: '/mechanic/chat/[roomId]',
       params: { roomId: 'ORD-1053', with: 'usr-crd-003' },
     });
   });
 
-  it.each<NotificationType>(['trip_assigned', 'trip_updated', 'trip_cancelled'])(
+  it.each<NotificationType>(['trip-assigned', 'trip-updated', 'trip-cancelled'])(
     'opens nothing for %s (trip screens are driver-only)',
     (type) => {
       openTap(tap(type, mechanic), mechanic);
@@ -67,12 +67,12 @@ describe('notification tap routing (mechanic)', () => {
 
 describe('notification tap safety', () => {
   it('opens nothing when the tap was for a different user', () => {
-    openTap(tap('trip_assigned', mechanic), driver);
+    openTap(tap('trip-assigned', mechanic), driver);
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('opens nothing for a chat message without a room', () => {
-    openTap(tap('chat_message', driver, {}), driver);
+    openTap(tap('chat-message', driver, {}), driver);
     expect(router.navigate).not.toHaveBeenCalled();
   });
 });

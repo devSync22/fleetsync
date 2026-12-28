@@ -101,6 +101,30 @@ jobs:
       - name: Run Auth module unit tests
         run: dotnet test apps/api/tests/FleetSync.Modules.Auth.UnitTests/FleetSync.Modules.Auth.UnitTests.csproj --configuration Release --no-build
 
+      - name: Run Notifications module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Notifications.UnitTests/FleetSync.Modules.Notifications.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Chat module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Chat.UnitTests/FleetSync.Modules.Chat.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Orders module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Orders.UnitTests/FleetSync.Modules.Orders.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Fleet module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Fleet.UnitTests/FleetSync.Modules.Fleet.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Trips module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Trips.UnitTests/FleetSync.Modules.Trips.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Reports module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Reports.UnitTests/FleetSync.Modules.Reports.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Payments module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Payments.UnitTests/FleetSync.Modules.Payments.UnitTests.csproj --configuration Release --no-build
+
+      - name: Run Email module unit tests
+        run: dotnet test apps/api/tests/FleetSync.Modules.Email.UnitTests/FleetSync.Modules.Email.UnitTests.csproj --configuration Release --no-build
+
 
   database:
     name: database
@@ -151,4 +175,22 @@ jobs:
 
       - name: Check for missing Auth module migrations
         run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Auth/FleetSync.Modules.Auth --startup-project apps/api/src/FleetSync.Api --context AuthDbContext
+
+      - name: Check for missing Notifications module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
+
+      - name: Check for missing Chat module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
+
+      - name: Check for missing Orders module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Orders/FleetSync.Modules.Orders --startup-project apps/api/src/FleetSync.Api --context OrdersDbContext
+
+      - name: Check for missing Fleet module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Fleet/FleetSync.Modules.Fleet --startup-project apps/api/src/FleetSync.Api --context FleetDbContext
+
+      - name: Check for missing Trips module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Trips/FleetSync.Modules.Trips --startup-project apps/api/src/FleetSync.Api --context TripsDbContext
+
+      - name: Check for missing Reports module migrations
+        run: dotnet ef migrations has-pending-model-changes --project apps/api/src/Modules/Reports/FleetSync.Modules.Reports --startup-project apps/api/src/FleetSync.Api --context ReportsDbContext
 

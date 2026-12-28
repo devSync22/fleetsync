@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { fixMonth } from './localTime'
 
 /** shadcn's class-name helper: joins classes and merges Tailwind conflicts (later ones win). */
 export function cn(...inputs: ClassValue[]) {
@@ -15,7 +16,7 @@ export function formatLKR(amount: number) {
 
 /** "2026-10-26" or a Date → "26 Oct 2026", the date style used across the designs. */
 export function formatDate(value: string | Date): string {
-  return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return fixMonth(new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))
 }
 
 /** A Date → "09:05" (24-hour clock). */

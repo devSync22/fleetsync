@@ -1,0 +1,102 @@
+# Slice 2: Create trip (ready orders, candidates, create). VS Code REST Client / Rider / Visual Studio.
+# Run the API first:  dotnet run --project apps/api/src/FleetSync.Api --launch-profile http
+# Uses the seeded Development data: paid orders ORD-1044, 1045, 1035, 1032, 1031, the 19 vehicles, and the
+# test accounts (coordinator / driver / mechanic @fleetsync.local). Run the requests top to bottom.
+# Creating a trip changes the database: ORD-1035 becomes trip-scheduled and ORD-1032 gets a draft.
+
+@host = http://localhost:5215
+@password = paste-the-test-account-password
+
+### 1. Sign in as the test coordinator
+# @name coordinator
+POST {{host}}/api/auth/login
+Content-Type: application/json
+X-Client-Type: mobile
+
+{ "email": "coordinator@fleetsync.local", "password": "{{password}}", "rememberMe": false }
+
+### 2. Ready orders: accepted, paid, no trip yet (each with the window a trip gets)
+GET {{host}}/api/trips/ready-orders
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+
+### 3. Candidates for ORD-1035 (heavy-9, 8 t): available first, others with their reasons
+# @name candidates
+GET {{host}}/api/trips/candidates?orderNumber=ORD-1035
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+
+### 4. Create an assigned trip: first available vehicle, the test driver and mechanic → 201, order becomes trip-scheduled
+# @name created
+POST {{host}}/api/trips
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "orderNumber": "ORD-1035",
+  "vehicleId": "{{candidates.response.body.$.vehicles[0].vehicleId}}",
+  "driverUserId": "{{candidates.response.body.$.drivers[0].userId}}",
+  "mechanicUserId": "{{candidates.response.body.$.mechanics[0].userId}}",
+  "note": "Fragile tiles: keep the pallets upright."
+}
+
+### 5. Ready orders again: ORD-1035 is gone
+GET {{host}}/api/trips/ready-orders
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+
+### 6. Candidates for ORD-1031, planned over the same hours as the new trip: vehicle and driver show "booked" + the trip number
+# Use step 4's plannedStart / plannedEnd here, written with "Z" (a "+" in a URL is read as a space).
+@overlapStart = 2026-11-21T03:00:00Z
+@overlapEnd = 2026-11-21T08:00:00Z
+# @name overlap
+GET {{host}}/api/trips/candidates?orderNumber=ORD-1031&plannedStart={{overlapStart}}&plannedEnd={{overlapEnd}}
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+
+### 7. Double booking: same driver, overlapping window, another vehicle → 409 trips.driver_unavailable
+POST {{host}}/api/trips
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "orderNumber": "ORD-1031",
+  "plannedStart": "{{overlapStart}}",
+  "plannedEnd": "{{overlapEnd}}",
+  "vehicleId": "{{overlap.response.body.$.vehicles[0].vehicleId}}",
+  "driverUserId": "{{candidates.response.body.$.drivers[0].userId}}",
+  "mechanicUserId": "{{candidates.response.body.$.mechanics[0].userId}}"
+}
+
+### 8. A second trip for ORD-1035 → 409 trips.order_not_ready
+POST {{host}}/api/trips
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+Content-Type: application/json
+
+{ "orderNumber": "ORD-1035" }
+
+### 9. Draft: no vehicle/driver/mechanic → 201 with status "draft"; the order stays accepted but leaves the ready list
+POST {{host}}/api/trips
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+Content-Type: application/json
+
+{ "orderNumber": "ORD-1032" }
+
+### 10. Only some of the team → 400 validation_failed (vehicleId)
+POST {{host}}/api/trips
+Authorization: Bearer {{coordinator.response.body.accessToken}}
+Content-Type: application/json
+
+{ "orderNumber": "ORD-1031", "vehicleId": "{{candidates.response.body.$.vehicles[0].vehicleId}}" }
+
+### 11. Sign in as the test driver
+# @name driver
+POST {{host}}/api/auth/login
+Content-Type: application/json
+X-Client-Type: mobile
+
+{ "email": "driver@fleetsync.local", "password": "{{password}}", "rememberMe": false }
+
+### 12. The driver's inbox: "New trip assigned · TRP-…"
+GET {{host}}/api/notifications
+Authorization: Bearer {{driver.response.body.accessToken}}
+
+### 13. A driver can't use the coordinator endpoints → 403
+GET {{host}}/api/trips/ready-orders
+Authorization: Bearer {{driver.response.body.accessToken}}

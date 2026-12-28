@@ -17,12 +17,16 @@ function nextStep(order: OrderDetail): string {
       return order.payment === 'paid'
         ? 'The customer has paid. Create a trip to assign a vehicle and driver.'
         : 'The customer accepted, but the card payment failed. They can retry from their account — remind them in the order’s chat.'
-    case 'trip-created':
-      return `Trip ${order.tripId} is assigned. Follow it from Trips.`
+    case 'trip-scheduled':
+      return `Trip ${order.tripId} is scheduled. Follow it from Trips.`
+    case 'in-progress':
+      return `Trip ${order.tripId} is on its way. Follow it from Trips.`
     case 'completed':
       return 'The order is delivered and closed.'
-    case 'trip-cancelled':
-      return 'The trip was cancelled and the customer was refunded in full.'
+    case 'cancelled':
+      return order.payment === 'refunded'
+        ? 'The order was cancelled and the customer was refunded in full.'
+        : 'The order was cancelled.'
     case 'quotation-expired':
       return 'The customer didn’t answer before the quotation expired. They can submit the order again.'
     case 'declined':
@@ -50,7 +54,9 @@ export function OrderStatusCard({ order }: { order: OrderDetail }) {
               <KeyValueRow label="Quotation total" mono>
                 {formatLKR(order.quotation.amount)}
               </KeyValueRow>
-              <KeyValueRow label="Vehicle type">{vehicleClassOf(order.estimate.vehicleClass).label}</KeyValueRow>
+              <KeyValueRow label="Vehicle type">
+                {vehicleClassOf(order.quotation.vehicleClass ?? order.estimate.vehicleClass).label}
+              </KeyValueRow>
               {order.status === 'quoted' && <KeyValueRow label="Customer">{order.quotation.openedLabel}</KeyValueRow>}
             </>
           )}

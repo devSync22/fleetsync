@@ -1,0 +1,22 @@
+# Starts Expo Go from a clean state (signed out) and loads the app from Metro on the computer.
+appId: host.exp.exponent
+---
+- launchApp:
+    clearState: true
+- openLink: exp://10.0.2.2:8081
+# The first bundle can take a while. Expo Go's one-time developer menu tip may cover the sign-in form.
+- extendedWaitUntil:
+    visible: "Keep me signed in|This is the developer menu.*"
+    timeout: 300000
+- tapOn:
+    text: "Continue"
+    optional: true
+# After the tip, Expo Go opens its full developer menu; Back closes it.
+- runFlow:
+    when:
+      visible: "Go home"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Keep me signed in"
+    timeout: 10000

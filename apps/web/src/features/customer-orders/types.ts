@@ -78,15 +78,18 @@ export interface OrderProgressStep {
   caption: string
 }
 
-/** The trip that carries the order, as the customer sees it. */
+/**
+ * The trip that carries the order, as the customer sees it. The customer orders API sends the trip number only
+ * for now, so vehicle, driver and window are null until the Trips module offers them.
+ */
 export interface CustomerOrderTrip {
   tripId: string
   status: 'scheduled' | 'in-progress' | 'completed' | 'trip-cancelled'
   /** Plate, e.g. "WP LC-4410". */
-  vehicle: string
-  driver: string
+  vehicle: string | null
+  driver: string | null
   /** "Today, 08:00 – 13:00". */
-  window: string
+  window: string | null
   /** "08:15", or null before the driver starts the trip. */
   started: string | null
 }
@@ -107,8 +110,8 @@ export interface OrderStop {
   address: string
   /** "Today, 08:00" or "Before 13:00". */
   when: string
-  /** Contact person at the stop. */
-  contact: string
+  /** Contact person at the stop; left out where the screen shows only the time (Fare quotation). */
+  contact?: string
 }
 
 export interface OrderCargo {
@@ -132,6 +135,8 @@ export interface OrderPayment {
   /** "PAY-58213"; null while awaiting payment. */
   reference: string | null
   status: 'awaiting-payment' | 'paid' | 'refunded'
+  /** "INV-2026-1040" once paid; opens the invoice on the Payments page. */
+  invoiceId?: string
 }
 
 /** Everything "Customer — Order details" (158:5805) shows for one order. */
@@ -219,4 +224,97 @@ export type NewOrderStep = 1 | 2 | 3
 
 export interface CreatedOrder {
   orderId: string
+}
+
+/* ───────────── Fare quotation (/customer/quotations/:orderId) ───────────── */
+
+/** "expired" is also what the page shows for an "awaiting" quotation whose validUntil has passed. */
+export type QuotationStatus = 'awaiting' | 'accepted' | 'declined' | 'expired'
+
+export interface QuotationLine {
+  /** "Distance charge" */
+  label: string
+  /** "96 km × LKR 210" */
+  detail: string
+  /** LKR */
+  amount: number
+}
+
+/** A coordinator's fare quotation for one order, as the customer sees it. */
+export interface CustomerQuotation {
+  orderId: string
+  status: QuotationStatus
+  /** The coordinator's name; null when the API can't find their account. */
+  sentBy: string | null
+  /** "Operational Coordinator"; null with `sentBy`. */
+  sentByRole: string | null
+  /** ISO date-time the coordinator sent it (for sorting). */
+  sentAt: string
+  /** "today at 11:20" */
+  sentAtLabel: string
+  /** ISO date-time the quotation stops being valid. */
+  validUntil: string
+  /** "Mon, 20 Oct 2026 at 18:00" */
+  validUntilLabel: string
+  /** "Heavy truck · up to 9 t" */
+  vehicleLabel: string
+  lines: QuotationLine[]
+  /** LKR; the sum of `lines`. */
+  total: number
+  coordinatorMessage: string
+  /** "Nimal Perera · today, 11:20" */
+  messageMeta: string
+  /** What was quoted for (the Your order card). */
+  order: {
+    pickup: OrderStop
+    destination: OrderStop
+    cargo: OrderCargo
+  }
+  /** When the customer accepted or declined, e.g. "Today, 12:05". */
+  decidedAtLabel?: string
+  /** The customer's reason, when they declined and gave one. */
+  declineReason?: string
+  /** True while an accepted quotation still has to be paid (shows "Go to payment"). */
+  paymentDue: boolean
+}
+
+/* ───────────── Quotations list (/customer/quotations) ───────────── */
+
+/** Tabs of the Quotations page; also the `?tab=` URL value. */
+export type QuotationListTab = 'awaiting' | 'accepted' | 'declined' | 'expired' | 'all'
+
+/** One row of the Quotations table. */
+export interface QuotationListRow {
+  orderId: string
+  /** "Nugegoda → Kurunegala" */
+  route: string
+  /** "today at 11:20", shown as "Sent today at 11:20". */
+  sentAtLabel: string
+  /** "20 Oct, 18:00" */
+  validUntilLabel: string
+  /** LKR */
+  amount: number
+  /** As shown: an "awaiting" quotation past its validUntil is "expired". */
+  status: QuotationStatus
+  /** The order has been paid (accepted quotations show "Paid"). */
+  paid: boolean
+}
+
+export interface QuotationListQuery {
+  tab: QuotationListTab
+  /** 1-based. */
+  page: number
+}
+
+export interface QuotationListResult {
+  /** The rows on the requested page. */
+  items: QuotationListRow[]
+  /** Quotations in the active tab. */
+  total: number
+  /** The page actually returned (clamped to 1…pageCount). */
+  page: number
+  pageCount: number
+  tabCounts: Record<QuotationListTab, number>
+  /** The awaiting quotation that expires first, for the banner; null when none are awaiting. */
+  soonestAwaiting: { orderId: string; validUntilLabel: string } | null
 }

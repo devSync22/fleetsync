@@ -21,6 +21,8 @@ import { ChatPage } from '@/features/chat/pages/ChatPage'
 import { CoordinatorDashboardPage } from '@/features/coordinator-dashboard/pages/CoordinatorDashboardPage'
 import { CustomerDashboardPage } from '@/features/customer-dashboard/pages/CustomerDashboardPage'
 import { CustomerOrderDetailsPage } from '@/features/customer-orders/pages/CustomerOrderDetailsPage'
+import { CustomerQuotationsPage } from '@/features/customer-orders/pages/CustomerQuotationsPage'
+import { EmailManagementPage } from '@/features/email-management/pages/EmailManagementPage'
 import { FareQuotationPage } from '@/features/customer-orders/pages/FareQuotationPage'
 import { MyOrdersPage } from '@/features/customer-orders/pages/MyOrdersPage'
 import { NewOrderPage } from '@/features/customer-orders/pages/NewOrderPage'
@@ -33,6 +35,7 @@ import { PaymentPage } from '@/features/payments/pages/PaymentPage'
 import { PaymentResultPage } from '@/features/payments/pages/PaymentResultPage'
 import { ProfileSettingsPage } from '@/features/profile/pages/ProfileSettingsPage'
 import { ReportsPage } from '@/features/reports/pages/ReportsPage'
+import { ChangeAssignmentPage } from '@/features/trips/pages/ChangeAssignmentPage'
 import { CreateTripPage } from '@/features/trips/pages/CreateTripPage'
 import { TripCancelledPage } from '@/features/trips/pages/TripCancelledPage'
 import { TripCreatedPage } from '@/features/trips/pages/TripCreatedPage'
@@ -92,6 +95,7 @@ export const router = createBrowserRouter([
           { path: 'trips/:tripId/cancel?', element: <TripDetailsPage /> },
           { path: 'trips/:tripId/cancelled', element: <TripCancelledPage /> },
           { path: 'trips/:tripId/created', element: <TripCreatedPage /> },
+          { path: 'trips/:tripId/assignment', element: <ChangeAssignmentPage /> },
           { path: 'availability', element: <AvailabilityPage /> },
           { path: 'chat/:orderId?', element: <ChatPage /> },
           { path: 'mail', element: <MailPage /> },
@@ -114,10 +118,12 @@ export const router = createBrowserRouter([
           { path: 'orders', element: <MyOrdersPage /> },
           { path: 'new-order', element: <NewOrderPage /> },
           { path: 'orders/:orderId', element: <CustomerOrderDetailsPage /> },
-          { path: 'orders/:orderId/pay', element: <PaymentPage /> },
+          { path: 'quotations/:orderId/pay', element: <PaymentPage /> },
+          { path: 'quotations', element: <CustomerQuotationsPage /> },
           { path: 'quotations/:orderId', element: <FareQuotationPage /> },
           { path: 'payments', element: <PaymentHistoryPage /> },
           { path: 'payments/:paymentId', element: <PaymentResultPage /> },
+          { path: 'chat/:orderId?', element: <ChatPage viewer="customer" /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
@@ -125,24 +131,32 @@ export const router = createBrowserRouter([
   },
   {
     path: '/admin',
-    element: <AdminLayout />,
+    // Only Fleet Administrators reach /admin/*; other signed-in roles are sent to their own area.
+    element: <RequireAuth roles={['fleet-administrator']} />,
     children: [
-      { index: true, element: <AdminDashboardPage /> },
-      // Tabs (?tab=drivers) and the open profile (?user=USR-0142) are query values on one route.
-      { path: 'users', element: <UserAccountsPage /> },
-      { path: 'users/new', element: <CreateUserPage /> },
-      { path: 'applications', element: <ApplicationsPage /> },
-      { path: 'applications/:applicationId', element: <ApplicationReviewPage /> },
-      { path: 'vehicles', element: <VehiclesPage /> },
-      { path: 'vehicles/new', element: <AddVehiclePage /> },
-      { path: 'vehicles/:plate/edit', element: <EditVehiclePage /> },
-      { path: 'reference-data', element: <ReferenceDataPage /> },
-      { path: 'change-approvals', element: <ChangeApprovalsPage /> },
-      { path: 'audit-log', element: <AuditLogPage /> },
-      { path: 'mail', element: <MailPage role="admin" /> },
-      // One route for both tabs so switching between them keeps the loaded profile.
-      { path: 'profile/security?', element: <ProfileSettingsPage role="admin" /> },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        element: <AdminLayout />,
+        children: [
+          { index: true, element: <AdminDashboardPage /> },
+          // Tabs (?tab=drivers) and the open profile (?user=USR-0142) are query values on one route.
+          { path: 'users', element: <UserAccountsPage /> },
+          { path: 'users/new', element: <CreateUserPage /> },
+          { path: 'applications', element: <ApplicationsPage /> },
+          { path: 'applications/:applicationId', element: <ApplicationReviewPage /> },
+          { path: 'vehicles', element: <VehiclesPage /> },
+          { path: 'vehicles/new', element: <AddVehiclePage /> },
+          { path: 'vehicles/:plate/edit', element: <EditVehiclePage /> },
+          { path: 'reference-data', element: <ReferenceDataPage /> },
+          { path: 'change-approvals', element: <ChangeApprovalsPage /> },
+          { path: 'audit-log', element: <AuditLogPage /> },
+          { path: 'mail', element: <MailPage role="admin" /> },
+          // Outgoing email log from the Email module (KAN-356), connected to the API.
+          { path: 'emails', element: <EmailManagementPage /> },
+          // One route for both tabs so switching between them keeps the loaded profile.
+          { path: 'profile/security?', element: <ProfileSettingsPage role="admin" /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
   // Short links used in emails (verify / reset) and old bookmarks.

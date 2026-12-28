@@ -36,11 +36,11 @@ export function ReportsPage() {
         // Below xl the columns stack as settings → report → recent exports, so the report sits right under Generate.
         <div className="grid items-start gap-6 xl:grid-cols-[340px_minmax(0,1fr)] xl:gap-x-6 xl:gap-y-5">
           <div className="xl:col-start-1 xl:row-start-1">
-            <ReportSettingsCard generating={reports.generating} onGenerate={reports.generate} />
+            <ReportSettingsCard options={reports.options} generating={reports.generating} onGenerate={reports.generate} />
           </div>
           <div className="max-xl:order-last xl:col-start-1 xl:row-start-2">
             {reports.state.status === 'success' ? (
-              <RecentExportsCard exports={reports.exports} />
+              <RecentExportsCard exports={reports.exports} onDownload={reports.download} />
             ) : (
               <Skeleton className="h-[220px] w-full rounded-xl" />
             )}

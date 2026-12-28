@@ -8,13 +8,14 @@ function userWith(role: UserRole): AuthUser {
 }
 
 describe('homePathFor', () => {
-  it('sends coordinators and customers to their own area', () => {
+  it('sends coordinators, customers and fleet administrators to their own area', () => {
     expect(homePathFor(userWith('coordinator'))).toBe('/coordinator')
     expect(homePathFor(userWith('customer'))).toBe('/customer')
+    expect(homePathFor(userWith('fleet-administrator'))).toBe('/admin')
   })
 
   it('sends roles without a web area to the signed-in page', () => {
-    for (const role of ['owner', 'fleet-administrator', 'driver', 'mechanic'] as const) {
+    for (const role of ['owner', 'driver', 'mechanic'] as const) {
       expect(homePathFor(userWith(role))).toBe('/')
     }
   })

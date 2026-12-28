@@ -49,7 +49,7 @@ export type RenewalErrors = { photos?: string; expiry?: string };
 export function validateRenewal(
   photos: PickedPhoto[],
   typedExpiry: string,
-  currentExpiresOn: string,
+  currentExpiresOn: string | null,
   now = new Date(),
 ): RenewalErrors {
   const newExpiresOn = parseTypedDate(typedExpiry);
@@ -57,7 +57,7 @@ export function validateRenewal(
   if (!typedExpiry.trim()) expiry = 'Enter the expiry date from your new licence';
   else if (!newExpiresOn) expiry = 'Enter a real date as DD/MM/YYYY, e.g. 18/11/2034';
   else if (daysUntil(newExpiresOn, now) <= 0) expiry = 'The expiry date must be in the future';
-  else if (newExpiresOn <= currentExpiresOn)
+  else if (currentExpiresOn && newExpiresOn <= currentExpiresOn)
     expiry = `Must be later than your current expiry (${formatFullDate(parseIsoDate(currentExpiresOn))})`;
 
   return {

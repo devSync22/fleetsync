@@ -3,10 +3,13 @@ using FleetSync.Modules.Auth.Application.Abstractions;
 using FleetSync.Modules.Auth.Application.Activation;
 using FleetSync.Modules.Auth.Application.Applications;
 using FleetSync.Modules.Auth.Application.Common;
+using FleetSync.Modules.Auth.Application.Customers;
 using FleetSync.Modules.Auth.Application.Passwords;
 using FleetSync.Modules.Auth.Application.Registration;
 using FleetSync.Modules.Auth.Application.ProfileChanges;
 using FleetSync.Modules.Auth.Application.Sessions;
+using FleetSync.Modules.Auth.Application.Staff;
+using FleetSync.Modules.Auth.Contracts;
 using FleetSync.Modules.Auth.Application.Users;
 using FleetSync.Modules.Auth.Domain;
 using FleetSync.Modules.Auth.Endpoints;
@@ -60,9 +63,9 @@ public static class AuthModule
         AddJwtAuthentication(services);
         AddRateLimits(services);
 
+        // Account management uses the shared FleetSyncPolicies.RequireFleetAdministrator, which the host registers
+        // (FleetSync.Api/Security/SharedPolicies.cs). Only the module's own policy is registered here.
         services.AddAuthorizationBuilder()
-            .AddPolicy(AuthPolicies.FleetAdministrator, policy =>
-                policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator))
             .AddPolicy(AuthPolicies.AuditTrailReader, policy =>
                 policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator, AuthRoles.Owner));
 
@@ -97,6 +100,10 @@ public static class AuthModule
         services.AddScoped<PasswordResetService>();
         services.AddScoped<ProfileChangeService>();
         services.AddScoped<UserAdministrationService>();
+
+        // Public contracts for other modules: read-only staff lookups (Trips) and customer lookups (Orders).
+        services.AddScoped<IStaffDirectory, StaffDirectory>();
+        services.AddScoped<ICustomerDirectory, CustomerDirectory>();
 
         services.AddHostedService<DevAdminSeeder>();
         // Development only and opt-in: one sign-in account per role for manual testing.

@@ -3,7 +3,13 @@ import { SectionCard } from '@/components/shared/SectionCard'
 import { Button } from '@/components/ui/button'
 import type { ReportExport } from '../types'
 
-export function RecentExportsCard({ exports }: { exports: ReportExport[] }) {
+type RecentExportsCardProps = {
+  exports: ReportExport[]
+  onDownload: (item: ReportExport) => void
+}
+
+/** The last five exported files, newest first; each can be downloaded again. */
+export function RecentExportsCard({ exports, onDownload }: RecentExportsCardProps) {
   return (
     <SectionCard title="Recent exports">
       {exports.length === 0 ? (
@@ -21,8 +27,14 @@ export function RecentExportsCard({ exports }: { exports: ReportExport[] }) {
                   {item.format} · {item.by} · {item.dateLabel}
                 </span>
               </span>
-              {/* TODO: download the file once the reports endpoint returns one */}
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={`Download ${item.title}`} className="text-brand">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Download ${item.title}`}
+                className="text-brand"
+                onClick={() => onDownload(item)}
+              >
                 <Download className="size-4" aria-hidden />
               </Button>
             </li>

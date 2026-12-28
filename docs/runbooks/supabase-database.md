@@ -10,12 +10,26 @@ by the FleetSync Auth module, not by Supabase Auth.
 The API only needs a different connection string. No code changes are needed
 to switch between local PostgreSQL and Supabase.
 
+> New to the project, or want a Supabase database of your own to experiment with? Follow the step-by-step
+> beginner guide [local-setup-own-supabase.md](local-setup-own-supabase.md).
+
 ## Schemas
 
 | Schema     | Owner                  | Contents                                             |
 | ---------- | ---------------------- | ---------------------------------------------------- |
 | `public`   | `FleetSyncDbContext`   | Shared baseline migration history                    |
 | `identity` | Auth module            | Users, role subtypes, applications, profile changes, audit log, sessions, tokens |
+| `orders`   | Orders module          | Transport orders, fare quotations, order history (tables arrive with the module's first migration) |
+| `payments` | Payments module        | PayHere payment attempts (`Payments`), notify log (`PaymentNotifications`), payment-number sequence |
+| `fleet`    | Fleet module           | Vehicles, odometer readings                          |
+| `trips`    | Trips module           | Trips, assignments, trip notes, pickup photos, proofs of delivery |
+| `reports`  | Reports module         | Stored report exports (`ReportExports`)              |
+| `notifications` | Notifications module | In-app notifications, notification preferences, device push tokens |
+| `chat`     | Chat module            | Conversations and messages                           |
+| `email`    | Email module           | Transactional email delivery log (`EmailLogs`, `EmailAttachments`) |
+
+Every module schema must be owned by the API's database user: apply migrations with the API's own connection string
+(see "Apply as the API's database user" in [database-migrations.md](database-migrations.md)).
 
 Supabase reserves several schemas for its own services, including `auth`,
 `storage`, `realtime`, `extensions`, `graphql`, `vault` and `cron`. Never
@@ -76,6 +90,22 @@ export ConnectionStrings__FleetSyncDatabase="<same connection string as above>"
 dotnet ef database update --project apps/api/src/FleetSync.Infrastructure --startup-project apps/api/src/FleetSync.Api --context FleetSyncDbContext
 
 dotnet ef database update --project apps/api/src/Modules/Auth/FleetSync.Modules.Auth --startup-project apps/api/src/FleetSync.Api --context AuthDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Orders/FleetSync.Modules.Orders --startup-project apps/api/src/FleetSync.Api --context OrdersDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Fleet/FleetSync.Modules.Fleet --startup-project apps/api/src/FleetSync.Api --context FleetDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Trips/FleetSync.Modules.Trips --startup-project apps/api/src/FleetSync.Api --context TripsDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Reports/FleetSync.Modules.Reports --startup-project apps/api/src/FleetSync.Api --context ReportsDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Notifications/FleetSync.Modules.Notifications --startup-project apps/api/src/FleetSync.Api --context NotificationsDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Chat/FleetSync.Modules.Chat --startup-project apps/api/src/FleetSync.Api --context ChatDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Payments/FleetSync.Modules.Payments --startup-project apps/api/src/FleetSync.Api --context PaymentsDbContext
+
+dotnet ef database update --project apps/api/src/Modules/Email/FleetSync.Modules.Email --startup-project apps/api/src/FleetSync.Api --context EmailDbContext
 
 unset ConnectionStrings__FleetSyncDatabase
 ```

@@ -1,22 +1,24 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { notificationsMock } from '../mocks/notificationsMock'
-import { resetNotificationsMockForTests } from '../services/notificationsApi'
+import { resetNotificationsMockForTests } from '../mocks/notificationsApiMock'
 import type { NotificationKind, NotificationRole } from '../types'
 import { NotificationsBell } from './NotificationsBell'
+
+vi.mock('../services/notificationsApi', () => import('../mocks/notificationsApiMock'))
 
 // TypeScript fails here if a kind is added to NotificationKind but not to this list.
 const allKinds = Object.keys({
   'new-order': true,
   payment: true,
   'vehicle-issue': true,
-  'trip-update': true,
+  'trip-updated': true,
   mail: true,
   quotation: true,
   'trip-started': true,
-  message: true,
+  'chat-message': true,
   'payment-received': true,
   'account-application': true,
   'profile-change': true,
@@ -115,7 +117,7 @@ describe('NotificationsBell', () => {
 
     await user.click(within(panel).getByRole('button', { name: new RegExp(item.title) }))
 
-    expect(screen.getByRole('status', { name: 'Current location' })).toHaveTextContent(item.to)
+    expect(screen.getByRole('status', { name: 'Current location' })).toHaveTextContent(item.to!)
     expect(screen.getByRole('button', { name: `Notifications, ${coordinatorUnread - 1} unread` })).toBeInTheDocument()
   })
 

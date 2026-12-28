@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+import { ApiError } from '@/services/apiClient';
+
 import { useChat } from '../ChatProvider';
 import { chatService } from '../services/chatService';
 import type { Message } from '../types';
@@ -10,10 +12,26 @@ export type ThreadState =
   | { kind: 'error'; message: string }
   | { kind: 'loaded'; threadId: string; messages: Message[] };
 
+/** Refusals a retry can't fix: the person left the order, the room closed, or no coordinator yet. */
+const REFUSED = ['chat.participant_not_allowed', 'chat.room_closed', 'chat.no_coordinator'];
+
+/** The optimistic copy, the POST answer and the hub echo of one message share its clientMessageId. */
+const keyOf = (message: Message) => message.clientMessageId ?? message.id;
+
 function upsert(messages: Message[], message: Message): Message[] {
-  return messages.some((existing) => existing.id === message.id)
-    ? messages.map((existing) => (existing.id === message.id ? message : existing))
-    : [...messages, message];
+  const index = messages.findIndex((existing) => keyOf(existing) === keyOf(message));
+  if (index === -1) return [...messages, message];
+  // A late "sent" (the POST answer arriving after MessagesSeen) never undoes "seen".
+  const status = messages[index].status === 'seen' ? 'seen' : message.status;
+  return messages.map((existing, i) => (i === index ? { ...message, status } : existing));
+}
+
+// shortcut: Math.random UUID v4 — fine as a retry key (the server only matches it against your own messages), not for secrets.
+function newClientMessageId() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    return (char === 'x' ? random : (random % 4) + 8).toString(16);
+  });
 }
 
 /**
@@ -25,6 +43,8 @@ export function useThread(roomId: string, participantId: string) {
   const userId = user?.id;
   const [state, setState] = useState<ThreadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  /** Why the server refused the last send (shown above the composer). */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const threadId = state.kind === 'loaded' ? state.threadId : null;
 
@@ -34,7 +54,11 @@ export function useThread(roomId: string, participantId: string) {
       .getThread(roomId, participantId)
       .then((thread) => {
         if (cancelled) return;
-        setState({ kind: 'loaded', ...thread });
+        // A reload (after a reconnect) keeps messages still sending or failed on this phone.
+        setState((current) => {
+          const local = current.kind === 'loaded' ? current.messages.filter((m) => m.status === 'sending' || m.status === 'failed') : [];
+          return { kind: 'loaded', threadId: thread.threadId, messages: local.reduce(upsert, thread.messages) };
+        });
         return chatService.markSeen(roomId, participantId).then(refresh);
       })
       .catch((error: unknown) => {
@@ -46,6 +70,9 @@ export function useThread(roomId: string, participantId: string) {
       cancelled = true;
     };
   }, [roomId, participantId, attempt, refresh]);
+
+  // Messages may have been missed while the live connection was down.
+  useEffect(() => chatService.onReconnected(() => setAttempt((count) => count + 1)), []);
 
   // Live messages and status changes for this thread. Their messages are read straight away.
   useEffect(() => {
@@ -65,18 +92,25 @@ export function useThread(roomId: string, participantId: string) {
 
   function deliver(message: Message) {
     update({ ...message, status: 'sending' });
+    setNotice(null);
     chatService
-      .sendMessage(roomId, participantId, message.text, message.id)
+      .sendMessage(roomId, participantId, message.text, keyOf(message))
       .then(update)
-      .catch(() => update({ ...message, status: 'failed' }))
+      .catch((error: unknown) => {
+        update({ ...message, status: 'failed' });
+        // The reload after it (refresh) drops the person or makes the room read-only.
+        if (error instanceof ApiError && error.code && REFUSED.includes(error.code)) setNotice(error.message);
+      })
       .finally(refresh);
   }
 
   /** Returns false when the text can't be sent (blank or too long). */
   function send(text: string): boolean {
     if (!threadId || !userId || validateMessage(text)) return false;
+    const clientMessageId = newClientMessageId();
     deliver({
-      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: clientMessageId,
+      clientMessageId,
       roomId,
       threadId,
       senderId: userId,
@@ -92,5 +126,5 @@ export function useThread(roomId: string, participantId: string) {
     setAttempt((count) => count + 1);
   }
 
-  return { state, send, resend: deliver, retry };
+  return { state, notice, send, resend: deliver, retry };
 }

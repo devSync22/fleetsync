@@ -23,24 +23,24 @@ export function PeopleFreeCard({ title, subtitle, noun, people, window, initialC
   return (
     <SectionCard title={title} subtitle={subtitle}>
       {people.length === 0 ? (
-        <p className="px-5 py-4 text-[13px] text-muted-foreground">No {noun} on shift this day.</p>
+        <p className="px-5 py-4 text-[13px] text-muted-foreground">No active {noun}.</p>
       ) : (
         <ul>
           {visible.map((person) => {
             const label = personLabel(person, window)
+            const tone = person.blocked
+              ? 'text-danger'
+              : label === 'Free all day' || label === 'Free in window'
+                ? 'text-success'
+                : 'text-muted-foreground'
             return (
-              <li key={person.name} className="flex items-center gap-2.5 border-b px-5 py-2.5 last:border-b-0">
+              <li key={person.id} className="flex items-center gap-2.5 border-b px-5 py-2.5 last:border-b-0">
                 <InitialsAvatar initials={person.initials} size={32} />
                 <div className="flex min-w-0 flex-1 flex-col gap-px">
                   <span className="truncate text-sm font-medium">{person.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{person.detail}</span>
                 </div>
-                <span
-                  className={cn(
-                    'shrink-0 text-xs font-medium whitespace-nowrap',
-                    label === 'Free all day' ? 'text-success' : 'text-muted-foreground',
-                  )}
-                >
+                <span className={cn('shrink-0 text-xs font-medium whitespace-nowrap', tone)}>
                   {label}
                 </span>
               </li>

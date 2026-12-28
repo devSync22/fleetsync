@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using FleetSync.Modules.Auth.Application.Abstractions;
 using FleetSync.Modules.Auth.Infrastructure.Persistence;
+using FleetSync.Modules.Chat.Infrastructure.Persistence;
+using FleetSync.Modules.Notifications.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -22,6 +24,15 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
 
     internal CapturingEmailSender Emails { get; } = new();
 
+    /// <summary>Emails sent by the Orders module (quotations).</summary>
+    internal Orders.CapturingOrderEmailSender OrderEmails { get; } = new();
+
+    /// <summary>Pushes the delivery worker hands to Expo, captured instead of sent.</summary>
+    internal Notifications.CapturingPushClient Pushes { get; } = new();
+
+    /// <summary>Where the Email module's Pickup transport writes its .eml files during tests.</summary>
+    internal string EmailPickupPath => Path.Combine(_documentsPath, "emails");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Fails before the host starts if the database isn't a disposable one.
@@ -33,11 +44,38 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Auth:Documents:StoragePath", _documentsPath);
         // Tests send many requests from one "IP"; keep the limiter out of the way.
         builder.UseSetting("Auth:RateLimiting:PermitLimit", "100000");
+        // Never call Expo from tests, even if the fake below were removed.
+        builder.UseSetting("Push:Enabled", "false");
+        // Pickup is already the default; pinned here so a machine-level Email__Transport=smtp never makes tests send mail.
+        builder.UseSetting("Email:Transport", "Pickup");
+        // .eml files and the attachment spool go to the temp folder, never App_Data under the API project.
+        builder.UseSetting("Email:PickupDirectory", EmailPickupPath);
+        builder.UseSetting("Email:AttachmentSpoolPath", Path.Combine(_documentsPath, "email-spool"));
+        // The Email tests run the dispatch worker themselves (EmailTestHelpers.DispatchDueAsync), never on a timer,
+        // so a queued email stays queued until a test sends it.
+        builder.UseSetting("Email:WorkerEnabled", "false");
+        // The tests run the quotation expiry job themselves (QuotationExpiryRunner), never on a timer.
+        builder.UseSetting("Orders:QuotationExpiry:Enabled", "false");
+        // PayHere sandbox-style test values (not a real merchant); notify tests sign their forms with them.
+        builder.UseSetting("Payments:PayHere:MerchantId", Payments.PaymentTestHelpers.MerchantId);
+        builder.UseSetting("Payments:PayHere:MerchantSecret", Payments.PaymentTestHelpers.MerchantSecret);
+        builder.UseSetting("Payments:NotifyPermitLimit", "100000");
+        // The invoice tests run the backfill themselves (InvoiceIssuer.IssueMissingAsync), not at startup during migration.
+        builder.UseSetting("Payments:Invoice:BackfillOnStartup", "false");
+        builder.UseSetting("Payments:Invoice:CompanyName", "FleetSync Test Logistics");
 
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(Emails);
+            services.RemoveAll<Modules.Orders.Application.Abstractions.IOrderEmailSender>();
+            services.AddSingleton<Modules.Orders.Application.Abstractions.IOrderEmailSender>(OrderEmails);
+            services.RemoveAll<Modules.Notifications.Infrastructure.Push.IExpoPushClient>();
+            services.AddSingleton<Modules.Notifications.Infrastructure.Push.IExpoPushClient>(Pushes);
+            // Delivery photos go to the temp folder (outside Development the real draft store refuses, DI-44).
+            services.RemoveAll<Modules.Trips.Application.ProofsOfDelivery.ITripEvidenceStore>();
+            services.AddSingleton<Modules.Trips.Application.ProofsOfDelivery.ITripEvidenceStore>(
+                new Modules.Trips.Infrastructure.Drafts.DraftTripEvidenceStore(Path.Combine(_documentsPath, "trip-evidence"), isAvailable: true));
         });
     }
 
@@ -69,8 +107,18 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
 
     public async Task InitializeAsync()
     {
+        // Each module has its own DbContext, schema and migrations history (ADR-0002), so each is migrated here.
         await using var scope = Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Database.MigrateAsync();
+        // Every module's tables, so module tests can share this one fixture.
+        await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<ChatDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Orders.Infrastructure.Persistence.OrdersDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Fleet.Infrastructure.Persistence.FleetDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Trips.Infrastructure.Persistence.TripsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Email.Infrastructure.Persistence.EmailDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Reports.Infrastructure.Persistence.ReportsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<Modules.Payments.Infrastructure.Persistence.PaymentsDbContext>().Database.MigrateAsync();
     }
 
     async Task IAsyncLifetime.DisposeAsync()

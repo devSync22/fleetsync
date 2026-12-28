@@ -20,10 +20,15 @@ export function LifecycleStepper({ steps }: { steps: LifecycleStep[] }) {
             >
               {step.state === 'done' ? <Check className="size-3.5" aria-label="Done" /> : i + 1}
             </span>
-            <div className="flex flex-col gap-px whitespace-nowrap">
-              <p className={cn('text-sm font-semibold', step.state === 'upcoming' && 'text-muted-foreground')}>{step.label}</p>
-              <p className="text-xs text-muted-foreground">{step.detail}</p>
-              <p className="font-mono text-xs text-faint">{step.time ?? '—'}</p>
+            {/* min-w-0 lets the text shrink to its step's width, so a long detail wraps instead of running under the next step. */}
+            <div className="flex min-w-0 flex-col gap-px">
+              <p className={cn('truncate text-sm font-semibold', step.state === 'upcoming' && 'text-muted-foreground')}>
+                {step.label}
+              </p>
+              <p className="line-clamp-2 text-xs break-words text-muted-foreground" title={step.detail}>
+                {step.detail}
+              </p>
+              <p className="font-mono text-xs whitespace-nowrap text-faint">{step.time ?? '—'}</p>
             </div>
             {next && (
               <span

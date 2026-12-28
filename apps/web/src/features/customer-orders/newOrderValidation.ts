@@ -21,8 +21,11 @@ function phoneError(value: string) {
 
 const required = (value: string, message: string) => (value.trim() ? undefined : message)
 
-const tooLong = (value: string) =>
-  value.length > DESCRIPTION_MAX ? `Keep it to ${DESCRIPTION_MAX} characters (now ${value.length}).` : undefined
+const tooLong = (value: string, max = DESCRIPTION_MAX) =>
+  value.length > max ? `Keep it to ${max} characters (now ${value.length}).` : undefined
+
+/** The API's limit for the unit size (it is copied onto the trip, which keeps 100 characters). */
+export const UNIT_SIZE_MAX = 100
 
 /** Drops fields without a message so `Object.keys(errors).length` counts real errors. */
 function clean(errors: NewOrderErrors): NewOrderErrors {
@@ -88,6 +91,7 @@ export function validateCargo({ cargo }: NewOrderDraft): NewOrderErrors {
       : Number.isInteger(quantity) && quantity > 0
         ? undefined
         : 'Enter a whole number above 0.',
+    'cargo.unitSize': tooLong(cargo.unitSize, UNIT_SIZE_MAX),
     'cargo.description': tooLong(cargo.description),
     'cargo.noteForCoordinator': tooLong(cargo.noteForCoordinator),
   })

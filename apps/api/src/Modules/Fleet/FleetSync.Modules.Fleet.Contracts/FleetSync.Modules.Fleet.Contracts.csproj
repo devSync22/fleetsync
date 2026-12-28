@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Public contract of the Fleet module (ADR-0002, trips-availability-plan.md §2.1). Other modules (Trips) reference
+    only this project: they read vehicles through IVehicleDirectory and record odometer readings through
+    IOdometerRecorder; they never touch the fleet tables. No dependencies, so any module can use it.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FleetSync.Modules.Fleet.Contracts</RootNamespace>
+  </PropertyGroup>
+
+</Project>

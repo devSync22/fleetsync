@@ -13,9 +13,6 @@ import { MyOrdersTable } from '../components/MyOrdersTable'
 import { useMyOrders } from '../hooks/useMyOrders'
 import { myOrdersPeriods, myOrdersTabs } from '../myOrdersTabs'
 
-// TODO: read the company name from AuthContext once sign-in exists
-const COMPANY_NAME = 'Lanka Tiles PLC'
-
 function NewOrderButton() {
   return (
     <Button asChild>
@@ -37,7 +34,8 @@ export function MyOrdersPage() {
       <PageHeader
         className="items-end"
         title="My orders"
-        description={`Every transport order ${COMPANY_NAME} has placed, with its current status.`}
+        // No API gives the customer's company name to the web yet (the signed-in user has none), so say "your company".
+        description="Every transport order your company has placed, with its current status."
         actions={<NewOrderButton />}
       />
 

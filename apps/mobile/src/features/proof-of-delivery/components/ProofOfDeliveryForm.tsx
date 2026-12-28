@@ -133,13 +133,19 @@ export function ProofOfDeliveryForm({ trip, onCancelled }: ProofOfDeliveryFormPr
         disabled={!canContinue}
         loading={isSubmitting}
         hint={
-          canContinue
-            ? 'Sends the proof of delivery. Next, enter the ending odometer to complete the trip.'
-            : 'Enter who received the cargo to continue.'
+          submitState.kind === 'submitting'
+            ? uploadHint(submitState.progress)
+            : canContinue
+              ? 'Sends the proof of delivery. Next, enter the ending odometer to complete the trip.'
+              : 'Enter who received the cargo to continue.'
         }
       />
     </View>
   );
+}
+
+function uploadHint(progress: number | null): string {
+  return progress === null ? 'Preparing photos…' : `Sending the proof of delivery… ${Math.round(progress * 100)}%`;
 }
 
 const styles = StyleSheet.create({

@@ -1,0 +1,13 @@
+# Allowlist: send Docker only what the API image needs, so .env, secrets and other apps never reach a build.
+*
+!global.json
+!Directory.*
+!apps/api/Directory.*
+!apps/api/src
+
+# Build output, local uploads and development settings stay out even inside the API source.
+**/bin
+**/obj
+**/App_Data
+**/appsettings.Development.json
+**/*.user

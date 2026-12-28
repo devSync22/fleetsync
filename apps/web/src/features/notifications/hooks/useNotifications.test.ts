@@ -1,9 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { notificationsMock } from '../mocks/notificationsMock'
-import { resetNotificationsMockForTests } from '../services/notificationsApi'
+import { resetNotificationsMockForTests } from '../mocks/notificationsApiMock'
 import type { NotificationRole } from '../types'
 import { useNotifications } from './useNotifications'
+
+vi.mock('../services/notificationsApi', () => import('../mocks/notificationsApiMock'))
 
 const roles: NotificationRole[] = ['coordinator', 'customer', 'admin', 'owner']
 

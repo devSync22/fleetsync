@@ -1,3 +1,4 @@
+import { InfoNote } from '@/components/shared/InfoNote'
 import { SectionCard } from '@/components/shared/SectionCard'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,7 @@ export function ReportPreviewCard({ report, exporting, onExport }: ReportPreview
       }
     >
       <div className="flex flex-col gap-5 px-5 py-[18px]">
+        {report.scopeNote && <InfoNote>{report.scopeNote}</InfoNote>}
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           {report.stats.map((stat) => (
             <div key={stat.label} className="flex flex-col gap-1 rounded-[10px] bg-background px-3.5 py-3">
@@ -60,6 +62,13 @@ export function ReportPreviewCard({ report, exporting, onExport }: ReportPreview
               </tr>
             </thead>
             <tbody>
+              {report.table.rows.length === 0 && (
+                <tr>
+                  <td colSpan={report.table.columns.length} className="px-4 py-6 text-center text-muted-foreground">
+                    Nothing to show for this period.
+                  </td>
+                </tr>
+              )}
               {report.table.rows.map((row) => (
                 <tr key={row[0]} className="border-b last:border-b-0">
                   {row.map((value, i) =>

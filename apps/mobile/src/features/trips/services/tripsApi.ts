@@ -1,176 +1,125 @@
-import { formatDistance } from '@/lib/format';
-import { ApiError } from '@/services/apiClient';
+import { ApiError, apiClient } from '@/services/apiClient';
+import { compressPhoto, PHOTO_UPLOAD_TIMEOUT_MS } from '@/services/photoUpload';
 
-import {
-  MOCK_CANCEL_AFTER_MS,
-  MOCK_SCENARIO,
-  applyMockTripUpdates,
-  createMockTrips,
-  mockWeeklyStats,
-  saveMockTripUpdate,
-} from '../mocks/tripMocks';
-import { canStartTrip, isActiveTrip, isHeadingToDestination, isSameDay } from '../tripStatus';
-import type { Trip, TripCompletion, TripLogNote, TripPickup, TripStart, TripStatus, WeeklyStats } from '../types';
-import { validateHandedOverBy, validateSealNumber, validateStartOdometer, validateTripNote } from '../validation';
+import { findMockTrip as findTrip, requireStatus, saveAndReturn } from '../mocks/tripsApiMock';
+import { isActiveTrip } from '../tripStatus';
+import type { PickupCargoCondition, Trip, TripCompletion, TripLogNote, TripPickup, TripStart, WeeklyStats } from '../types';
+import { toTrip, type ApiPage, type ApiTrip } from './apiTrip';
+import { TripCancelledError, TripNotFoundError } from './tripErrors';
+
+export { TripCancelledError, TripNotFoundError };
 
 /**
- * Trips service for the signed-in driver. Every function returns mock data behind the async
- * signature the real API will use, so switching to the backend only changes this file:
- * - GET  /driver/trips/today, /driver/trips/upcoming, /driver/trips/history, /driver/stats/week, /trips/{id}
- * - POST /trips/{id}/start        { startOdometerKm, startedAt }               → Started
- * - POST /trips/{id}/pickup       multipart: fields + loading photos           → Picked up
- * - POST /trips/{id}/notes        { text }
- * - POST /trips/{id}/complete     { endOdometerKm, completedAt }               → Completed
+ * Trips service for the signed-in driver.
+ * Reads use the FleetSync API (driver only, own trips only):
+ * - GET /trips/driver/today (204 = none), /trips/driver/upcoming, /trips/driver/history, /trips/driver/stats/week,
+ *   /trips/driver/{tripNumber}
+ * - POST /trips/{tripNumber}/start    { startOdometerKm }                               → Started
+ * - POST /trips/{tripNumber}/pickup   multipart: handedOverBy, cargoCondition, sealNumber?, photos 0–3 → Picked up
+ * - POST /trips/{tripNumber}/notes    { text } (while the trip is in progress)            → the note
+ * - POST /trips/{tripNumber}/complete { endOdometerKm } → Completed (KAN-318: only after the proof of delivery)
+ * The API checks the step order, the day and the odometer; its messages are shown as they are.
+ * The vehicle issue count (recordTripIssue) is still a mock until Maintenance reports issues (DI-41).
  * (Delivered is set by POST /trips/{id}/proof-of-delivery in the proof-of-delivery feature.)
  * Every status change is rejected with 409 once the coordinator has cancelled the trip.
+ * Tests swap the reads and steps for `mocks/tripsApiMock.ts` (jest.setup.ts).
  */
 
-/** The trip ID doesn't exist or isn't assigned to this driver. */
-export class TripNotFoundError extends ApiError {
-  constructor() {
-    super('This trip doesn’t exist or isn’t assigned to you.', 404);
-    this.name = 'TripNotFoundError';
-  }
+// shortcut: one page of 100 (the API maximum) instead of paging; add "load more" when a driver has more trips.
+const LIST_PARAMS = { page: 1, pageSize: 100 };
+
+async function getTripPage(path: string): Promise<Trip[]> {
+  const { data } = await apiClient.get<ApiPage<ApiTrip>>(path, { params: LIST_PARAMS });
+  return data.items.map(toTrip);
 }
-
-/** The coordinator cancelled the trip; no further actions are allowed. */
-export class TripCancelledError extends ApiError {
-  constructor() {
-    super('The coordinator cancelled this trip.', 409);
-    this.name = 'TripCancelledError';
-  }
-}
-
-const MOCK_LATENCY_MS = 600;
-
-async function mockRequest() {
-  await new Promise<void>((resolve) => setTimeout(resolve, MOCK_LATENCY_MS));
-  if (MOCK_SCENARIO === 'error') {
-    throw new ApiError('Check your connection and try again.');
-  }
-}
-
-function driverTrips(now: Date): Trip[] {
-  const trips = applyMockTripUpdates(createMockTrips(now));
-  if (MOCK_SCENARIO === 'noTripToday') {
-    return trips.filter((trip) => !isSameDay(trip.scheduledStart, now));
-  }
-  return trips;
-}
-
-function findTrip(tripId: string): Trip {
-  const trip = driverTrips(new Date()).find((candidate) => candidate.id === tripId);
-  if (!trip) throw new TripNotFoundError();
-  return trip;
-}
-
-/** Server-side status check for a change: cancelled → 409 TripCancelledError, wrong step → 409. */
-function requireStatus(trip: Trip, allowed: (trip: Trip) => boolean, message: string) {
-  if (trip.status === 'Cancelled') throw new TripCancelledError();
-  if (!allowed(trip)) throw new ApiError(message, 409);
-}
-
-function saveAndReturn(trip: Trip, update: Partial<Trip>): Trip {
-  saveMockTripUpdate(trip.id, update);
-  return { ...trip, ...update };
-}
-
-const isOpen = (trip: Trip) => trip.status === 'Assigned' || isActiveTrip(trip);
-const byStart = (a: Trip, b: Trip) => a.scheduledStart.localeCompare(b.scheduledStart);
-/** Open trips first, then by start time — so a trip completed earlier today doesn't hide the next one. */
-const openFirst = (a: Trip, b: Trip) => Number(isOpen(b)) - Number(isOpen(a)) || byStart(a, b);
 
 /**
- * Today's trip: the open one (Assigned or mid-trip) if there is one, otherwise the trip completed
- * today (shown with its Completed badge). Cancelled trips are left out. Null when there is none.
+ * Today's trip: one in progress, otherwise the one assigned today, otherwise the one completed today (shown with
+ * its Completed badge). Cancelled trips are left out. Null when there is none (204).
  */
 export async function getTodayTrip(): Promise<Trip | null> {
-  await mockRequest();
-  const now = new Date();
-  return (
-    driverTrips(now)
-      .filter((trip) => trip.status !== 'Cancelled' && isSameDay(trip.scheduledStart, now))
-      .sort(openFirst)[0] ?? null
-  );
+  const response = await apiClient.get<ApiTrip | ''>('/trips/driver/today');
+  return response.status === 204 || !response.data ? null : toTrip(response.data);
 }
 
 /** Assigned trips on later days, soonest first. */
-export async function getUpcomingTrips(): Promise<Trip[]> {
-  await mockRequest();
-  const now = new Date();
-  const endOfToday = new Date(now);
-  endOfToday.setHours(23, 59, 59, 999);
-  return driverTrips(now)
-    .filter((trip) => trip.status === 'Assigned' && new Date(trip.scheduledStart) > endOfToday)
-    .sort(byStart);
+export function getUpcomingTrips(): Promise<Trip[]> {
+  return getTripPage('/trips/driver/upcoming');
 }
 
-/** Trip history: Completed and Cancelled trips, newest first (trips finished in the trip flow included). */
-export async function getTripHistory(): Promise<Trip[]> {
-  await mockRequest();
-  return driverTrips(new Date())
-    .filter((trip) => trip.status === 'Completed' || trip.status === 'Cancelled')
-    .sort((a, b) => byStart(b, a));
+/** Trip history: Completed and Cancelled trips, newest first. */
+export function getTripHistory(): Promise<Trip[]> {
+  return getTripPage('/trips/driver/history');
 }
 
+/** Trips completed since Monday and the distance driven. */
 export async function getWeeklyStats(): Promise<WeeklyStats> {
-  await mockRequest();
-  return mockWeeklyStats;
+  const { data } = await apiClient.get<WeeklyStats>('/trips/driver/stats/week');
+  return data;
 }
 
+/** One of the driver's trips by number; TripNotFoundError when it isn't theirs or doesn't exist. */
 export async function getTrip(tripId: string): Promise<Trip> {
-  await mockRequest();
-  return findTrip(tripId);
-}
-
-/** Start trip: Assigned (today) → Started, with the starting odometer. */
-export async function startTrip(tripId: string, start: TripStart): Promise<Trip> {
-  await mockRequest();
-  const trip = findTrip(tripId);
-  requireStatus(trip, (t) => canStartTrip(t, new Date()), 'This trip can’t be started now.');
-  const odometerError = validateStartOdometer(String(start.startOdometerKm), trip.vehicle.lastOdometerKm);
-  if (odometerError) throw new ApiError(odometerError, 422);
-
-  if (MOCK_SCENARIO === 'cancelMidTrip') {
-    // Mock only: stands in for the coordinator cancelling from the web app.
-    setTimeout(
-      () => saveMockTripUpdate(tripId, { status: 'Cancelled', cancelledAt: new Date().toISOString() }),
-      MOCK_CANCEL_AFTER_MS,
-    );
+  if (!tripId) throw new TripNotFoundError();
+  try {
+    const { data } = await apiClient.get<ApiTrip>(`/trips/driver/${encodeURIComponent(tripId)}`);
+    return toTrip(data);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) throw new TripNotFoundError();
+    throw error;
   }
-  return saveAndReturn(trip, { status: 'Started', ...start });
 }
 
-/** Cargo picked up: Started → Picked up. */
+/** The API values of the "Cargo loaded" answer. */
+const PICKUP_CONDITIONS: Record<PickupCargoCondition, string> = {
+  'All loaded': 'all-loaded',
+  'Fewer than ordered': 'fewer-than-ordered',
+  Damaged: 'damaged',
+};
+
+/** Start trip: Assigned (today) → Started, with the starting odometer (≥ the vehicle's last reading, checked by the API). */
+export async function startTrip(tripId: string, start: TripStart): Promise<Trip> {
+  try {
+    const { data } = await apiClient.post<ApiTrip>(`/trips/${encodeURIComponent(tripId)}/start`, {
+      startOdometerKm: start.startOdometerKm,
+    });
+    return toTrip(data);
+  } catch (error) {
+    throw toStepError(error);
+  }
+}
+
+/** Cargo picked up: Started → Picked up. Locks cancellation (DI-06). */
 export async function confirmPickup(tripId: string, pickup: TripPickup): Promise<Trip> {
-  await mockRequest();
-  const trip = findTrip(tripId);
-  requireStatus(trip, (t) => t.status === 'Started', 'The cargo has already been picked up.');
-  const fieldError = validateHandedOverBy(pickup.handedOverBy) ?? validateSealNumber(pickup.sealNumber ?? '');
-  if (fieldError) throw new ApiError(fieldError, 422);
-  return saveAndReturn(trip, { status: 'Picked up', pickedUpAt: pickup.pickedUpAt });
+  const form = new FormData();
+  form.append('handedOverBy', pickup.handedOverBy.trim());
+  form.append('cargoCondition', PICKUP_CONDITIONS[pickup.cargoCondition]);
+  if (pickup.sealNumber?.trim()) form.append('sealNumber', pickup.sealNumber.trim());
+  const photos = await Promise.all(
+    pickup.photos.map((photo, index) => compressPhoto(photo, `loading-photo-${index + 1}.jpg`)),
+  );
+  // React Native uploads a { uri, name, type } part as the file at that URI.
+  photos.forEach((photo) => form.append('photos', photo as unknown as Blob));
+  try {
+    const { data } = await apiClient.post<ApiTrip>(`/trips/${encodeURIComponent(tripId)}/pickup`, form, {
+      // Replaces the client's JSON default; React Native adds the boundary.
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: PHOTO_UPLOAD_TIMEOUT_MS,
+    });
+    return toTrip(data);
+  } catch (error) {
+    throw toStepError(error);
+  }
 }
 
-/** Adds a trip note (seen by the coordinator) while the trip is active. */
+/** Adds a trip note (seen by the coordinator) while the trip is in progress. */
 export async function addTripNote(tripId: string, text: string): Promise<TripLogNote> {
-  await mockRequest();
-  const trip = findTrip(tripId);
-  requireStatus(trip, isActiveTrip, 'Notes can only be added during the trip.');
-  const error = validateTripNote(text);
-  if (error) throw new ApiError(error, 422);
-  const note: TripLogNote = { id: `note-${Date.now()}`, text: text.trim(), createdAt: new Date().toISOString() };
-  saveMockTripUpdate(tripId, { notes: [...trip.notes, note] });
-  return note;
-}
-
-/**
- * Mock only: marks the trip Delivered when the proof-of-delivery service accepts a submission. With the
- * real API the backend does this itself, so this function is removed and screens just reload the trip.
- */
-export async function recordTripDelivered(tripId: string, deliveredAt: string): Promise<TripStatus> {
-  const trip = findTrip(tripId);
-  requireStatus(trip, isHeadingToDestination, 'Proof of delivery can only be sent after the cargo is picked up.');
-  return saveAndReturn(trip, { status: 'Delivered', deliveredAt }).status;
+  try {
+    const { data } = await apiClient.post<TripLogNote>(`/trips/${encodeURIComponent(tripId)}/notes`, { text: text.trim() });
+    return data;
+  } catch (error) {
+    throw toStepError(error);
+  }
 }
 
 /**
@@ -183,13 +132,29 @@ export async function recordTripIssue(tripId: string): Promise<Trip> {
   return saveAndReturn(trip, { issueCount: trip.issueCount + 1 });
 }
 
-/** Complete trip: Delivered → Completed, with an ending odometer above the starting one. */
+/** What the driver sees for these `errorCode`s; others show the server's own message. */
+const STEP_ERRORS: Record<string, string> = {
+  'trips.pod_required': 'Send the proof of delivery before completing the trip.',
+  'trips.storage_unavailable': 'Photos can’t be saved right now. Remove the photos and confirm the pickup without them.',
+};
+
+/** A step's API error as the screens expect it: cancelled and not-found get their own types (useTripAction). */
+function toStepError(error: unknown): unknown {
+  if (!(error instanceof ApiError)) return error;
+  if (error.code === 'trips.cancelled') return new TripCancelledError();
+  if (error.code === 'trips.not_found') return new TripNotFoundError();
+  const message = error.code ? STEP_ERRORS[error.code] : undefined;
+  return message ? new ApiError(message, error.status, error.code, error.extensions) : error;
+}
+
+/** Complete trip: Delivered → Completed, with an ending odometer above the starting one (checked by the API). */
 export async function completeTrip(tripId: string, completion: TripCompletion): Promise<Trip> {
-  await mockRequest();
-  const trip = findTrip(tripId);
-  requireStatus(trip, (t) => t.status === 'Delivered', 'Send the proof of delivery before completing the trip.');
-  if (trip.startOdometerKm !== undefined && completion.endOdometerKm <= trip.startOdometerKm) {
-    throw new ApiError(`The ending odometer must be more than ${formatDistance(trip.startOdometerKm)}.`, 422);
+  try {
+    const { data } = await apiClient.post<ApiTrip>(`/trips/${encodeURIComponent(tripId)}/complete`, {
+      endOdometerKm: completion.endOdometerKm,
+    });
+    return toTrip(data);
+  } catch (error) {
+    throw toStepError(error);
   }
-  return saveAndReturn(trip, { status: 'Completed', ...completion });
 }

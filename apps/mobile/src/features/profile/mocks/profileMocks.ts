@@ -30,7 +30,7 @@ export function createMockProfiles(): DriverProfile[] {
       licence: { number: 'B3318772', className: 'Heavy vehicle', expiresOn: '2028-08-14' },
       pendingRenewal: null,
       changeRequests: [{ id: 'chg-0042', title: 'Mobile number change', sentAt: '2026-10-15', status: 'Approved' }],
-      lastSignIn: { at: todayAt(7, 52), device: 'this phone' },
+      lastSignInAt: todayAt(7, 52),
     },
     {
       userId: 'usr-drv-021',
@@ -41,7 +41,7 @@ export function createMockProfiles(): DriverProfile[] {
       licence: { number: 'B4471209', className: 'Heavy vehicle', expiresOn: inDays(24) },
       pendingRenewal: null,
       changeRequests: [],
-      lastSignIn: { at: todayAt(7, 40), device: 'this phone' },
+      lastSignInAt: todayAt(7, 40),
     },
   ];
 }

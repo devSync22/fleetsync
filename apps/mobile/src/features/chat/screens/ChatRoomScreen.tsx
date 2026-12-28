@@ -11,15 +11,15 @@ import { useChat } from '../ChatProvider';
 import { ParticipantChip } from '../components/ParticipantChip';
 import { RoomHeader } from '../components/RoomHeader';
 import { ThreadView } from '../components/ThreadView';
-import { isRoomReadOnly } from '../permissions';
 import { chatListHref } from '../routes';
 import type { ChatRoom } from '../types';
 import { setVisibleThread } from '../visibleThread';
 
 function readOnlyReason(room: ChatRoom) {
-  if (!isRoomReadOnly(room.tripStatus)) return null;
-  const state = room.tripStatus === 'Cancelled' ? 'cancelled' : 'completed';
-  return `This trip is ${state}. Chat is read-only.`;
+  if (!room.isReadOnly) return null;
+  // The server also closes the room when the order is finished (completed, cancelled, declined, expired).
+  if (room.tripStatus === 'Cancelled') return 'This trip is cancelled. Chat is read-only.';
+  return room.tripStatus === 'Completed' ? 'This trip is completed. Chat is read-only.' : 'This order is closed. Chat is read-only.';
 }
 
 /**

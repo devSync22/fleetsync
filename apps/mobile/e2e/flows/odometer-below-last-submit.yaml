@@ -1,0 +1,23 @@
+# Part 2 of 2 (no relaunch: the app is still on Start trip). 100,100 passes the phone's check (last shown 100,000)
+# but is below the server's 100,500, so the server refuses and its own message is shown.
+appId: host.exp.exponent
+name: Odometer below last reading (submit)
+---
+- tapOn:
+    id: "keypad-1"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-1"
+- tapOn:
+    id: "keypad-0"
+- tapOn:
+    id: "keypad-0"
+- tapOn: "Confirm and start trip"
+- extendedWaitUntil:
+    visible: "Couldn’t start the trip"
+    timeout: 20000
+- assertVisible: "The reading must be at least 100,500 km, the vehicle's last recorded reading."
+- assertVisible: "Try again"

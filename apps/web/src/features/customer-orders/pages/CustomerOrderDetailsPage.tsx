@@ -27,12 +27,12 @@ function HeaderActions({ order }: { order: CustomerOrderDetail }) {
     order.status === 'quoted'
       ? { label: 'Review quote', to: `/customer/quotations/${order.orderId}` }
       : order.payment?.status === 'awaiting-payment'
-        ? { label: 'Pay now', to: `/customer/orders/${order.orderId}/pay` }
+        ? { label: 'Pay now', to: `/customer/quotations/${order.orderId}/pay` }
         : null
 
   return (
     <>
-      {order.payment?.status === 'paid' && <DownloadInvoiceButton />}
+      {order.payment?.status === 'paid' && order.payment.invoiceId && <DownloadInvoiceButton invoiceId={order.payment.invoiceId} />}
       <Button asChild variant={next ? 'outline' : 'default'}>
         <Link to={chat}>Open chat</Link>
       </Button>
@@ -49,6 +49,7 @@ function HeaderActions({ order }: { order: CustomerOrderDetail }) {
 export function CustomerOrderDetailsPage() {
   const { orderId = '' } = useParams()
   const { state, retry } = useOrderDetail(orderId)
+  // A one-off message from the page that sent the customer here (e.g. "Quotation accepted…").
 
   if (state.status === 'loading') return <OrderDetailsSkeleton />
 
@@ -102,6 +103,7 @@ export function CustomerOrderDetailsPage() {
         description={`Placed ${order.placedLabel} · ${order.route} · ${order.cargoSummary}`}
         actions={<HeaderActions order={order} />}
       />
+
 
       <OrderProgressStepper steps={order.progress} />
 

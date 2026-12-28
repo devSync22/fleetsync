@@ -1,6 +1,6 @@
 import type { ChatService } from '../types';
 
-import { mockChatService } from './mockChatService';
+import { apiChatService } from './apiChatService';
 
-/** The chat connection used by the app. Swap for the SignalR implementation when the hub exists. */
-export const chatService: ChatService = mockChatService;
+/** The chat connection used by the app: the FleetSync API and its SignalR hub. Tests swap in `mockChatService`. */
+export const chatService: ChatService = apiChatService;

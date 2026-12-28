@@ -2,12 +2,24 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FleetSync.Api.OpenApi;
+using FleetSync.Api.Security;
+using FleetSync.Application.Drafts;
 using FleetSync.Infrastructure;
 using FleetSync.Infrastructure.Persistence;
 using FleetSync.Modules.Auth;
+using FleetSync.Modules.Chat;
+using FleetSync.Modules.Email;
+using FleetSync.Modules.Fleet;
+using FleetSync.Modules.Notifications;
+using FleetSync.Modules.Orders;
+using FleetSync.Modules.Payments;
+using FleetSync.Modules.Reports;
+using FleetSync.Modules.Trips;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,15 +43,29 @@ if (string.IsNullOrWhiteSpace(connectionString))
 // Register EF Core and PostgreSQL
 builder.Services.AddInfrastructure(connectionString);
 
+// Drafts: stand-ins for other modules' missing contracts, read by Trips, Chat and Notifications.
+// Off unless Drafts:Enabled is true (appsettings.Development.json, or Drafts__Enabled on a demo host).
+builder.Services.AddOptions<DraftsOptions>().BindConfiguration(DraftsOptions.SectionName);
+
 // Modules (modular monolith): each module registers its own
 // database context, services and endpoints.
 builder.Services.AddAuthModule(builder.Configuration, connectionString);
+builder.Services.AddNotificationsModule(connectionString);
+builder.Services.AddChatModule(connectionString);
+builder.Services.AddEmailModule(connectionString);
+builder.Services.AddOrdersModule(builder.Configuration, connectionString);
+builder.Services.AddFleetModule(builder.Configuration, connectionString);
+builder.Services.AddTripsModule(builder.Configuration, connectionString);
+builder.Services.AddReportsModule(connectionString);
+builder.Services.AddPaymentsModule(builder.Configuration, connectionString);
 
 // Deny by default: any endpoint that doesn't declare a policy or
 // AllowAnonymous() requires a signed-in user, so a forgotten
 // RequireAuthorization() in a new module never leaves data public.
+// The shared policies (RequireOperations, …) are registered here once for every module.
 builder.Services.AddAuthorizationBuilder()
-    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+    .AddFleetSyncPolicies();
 
 // Errors are returned as RFC 9457 ProblemDetails with a trace id,
 // so clients can show a message and support can find the log entry.
@@ -69,6 +95,18 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod()
             .AllowCredentials()));
 
+// Behind Caddy every request comes from Caddy's address over plain HTTP. Read the client's IP and scheme from
+// X-Forwarded-For / X-Forwarded-Proto so rate limits, the audit trail and Request.IsHttps see the real values.
+// Trusted senders: loopback (the default) plus private networks, which covers the Docker network Caddy uses.
+// Only one hop is read, and Caddy overwrites any X-Forwarded-For a client sends, so it can't be spoofed through Caddy.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/8"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("192.168.0.0/16"));
+});
+
 // Register health checks
 builder.Services
     .AddHealthChecks()
@@ -78,6 +116,17 @@ builder.Services
         tags: new[] { "ready" });
 
 var app = builder.Build();
+
+// First in the pipeline, so everything after it sees the client's IP and scheme.
+app.UseForwardedHeaders();
+
+// One warning per start, so nobody mistakes a demo running on drafts for the finished system.
+if (app.Services.GetRequiredService<IOptions<DraftsOptions>>().Value.Enabled)
+{
+    app.Logger.LogWarning(
+        "Drafts:Enabled is on: sample data (seeded accounts only) and stand-in storage are active. {Drafts}",
+        string.Join(" | ", app.Services.GetServices<ActiveDraft>().Select(d => $"{d.Name} → {d.ReplacedBy}")));
+}
 
 // Unhandled exceptions and bare error status codes become ProblemDetails.
 app.UseExceptionHandler();
@@ -121,6 +170,14 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 
 // Module endpoints
 app.MapAuthEndpoints();
+app.MapNotificationsEndpoints();
+app.MapChatEndpoints();
+app.MapEmailEndpoints();
+app.MapOrdersEndpoints();
+app.MapFleetEndpoints();
+app.MapTripsEndpoints();
+app.MapReportsEndpoints();
+app.MapPaymentsEndpoints();
 
 app.Run();
 

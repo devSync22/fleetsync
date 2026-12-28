@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { TrendingUp, Truck, Users, Wrench } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
@@ -11,11 +12,21 @@ import { PeopleFreeCard } from '../components/PeopleFreeCard'
 import { VehicleScheduleCard } from '../components/VehicleScheduleCard'
 import { useDaySchedule } from '../hooks/useDaySchedule'
 import { DEFAULT_WINDOW, isPersonFree, scheduleDates, timeWindows, vehicleStatus } from '../schedule'
+import type { ScheduledPerson, TimeWindow } from '../types'
+
+/** The window as it reads in a sentence: "08:00 – 14:00", or "all day". */
+const windowPhrase = (window: TimeWindow) => (window.id === 'day' ? 'all day' : window.label)
+
+/** People free in the window first, keeping the API's order (by name) within each group. */
+function freeFirst(people: ScheduledPerson[], window: TimeWindow) {
+  return [...people].sort((a, b) => Number(isPersonFree(b, window)) - Number(isPersonFree(a, window)))
+}
 
 /** "Coordinator — Availability" (141:4873). Day and time window live in the URL (`?date=&window=`). */
 export function AvailabilityPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const date = scheduleDates.find((d) => d.id === searchParams.get('date'))?.id ?? scheduleDates[0].id
+  const dates = useMemo(() => scheduleDates(), [])
+  const date = dates.find((d) => d.id === searchParams.get('date'))?.id ?? dates[0].id
   const window = timeWindows.find((w) => w.id === searchParams.get('window')) ?? DEFAULT_WINDOW
   const { state, retry } = useDaySchedule(date)
 
@@ -30,8 +41,10 @@ export function AvailabilityPage() {
   const data = state.status === 'success' ? state.data : null
   const vehiclesFree = data ? data.vehicles.filter((v) => vehicleStatus(v, window) === 'free').length : 0
   const inService = data ? data.vehicles.filter((v) => v.bookings.some((b) => b.kind === 'service')).length : 0
-  const driversFree = data ? data.drivers.filter((p) => isPersonFree(p, window)).length : 0
-  const mechanicsFree = data ? data.mechanics.filter((p) => isPersonFree(p, window)).length : 0
+  const drivers = data ? freeFirst(data.drivers, window) : []
+  const mechanics = data ? freeFirst(data.mechanics, window) : []
+  const driversFree = drivers.filter((p) => isPersonFree(p, window)).length
+  const mechanicsFree = mechanics.filter((p) => isPersonFree(p, window)).length
 
   return (
     <div className="flex flex-col gap-6">
@@ -40,7 +53,7 @@ export function AvailabilityPage() {
         description="Check which vehicles, drivers and mechanics are free for a day and time window before you create a trip."
         actions={
           <>
-            <FilterSelect label="Day" value={date} onChange={(v) => setParam('date', v)} options={scheduleDates} className="w-[190px]" />
+            <FilterSelect label="Day" value={date} onChange={(v) => setParam('date', v)} options={dates} className="w-[190px]" />
             <FilterSelect
               label="Time window"
               value={window.id}
@@ -79,10 +92,10 @@ export function AvailabilityPage() {
       {data && (
         <>
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <KpiCard icon={Truck} label="Vehicles free" value={vehiclesFree} meta={`of ${data.vehicles.length} for ${window.label}`} />
-            <KpiCard icon={Users} tone="success" label="Drivers free" value={driversFree} meta={`of ${data.drivers.length} on shift that day`} />
+            <KpiCard icon={Truck} label="Vehicles free" value={vehiclesFree} meta={`of ${data.vehicles.length} · ${windowPhrase(window)}`} />
+            <KpiCard icon={Users} tone="success" label="Drivers free" value={driversFree} meta={`of ${data.drivers.length} active drivers`} />
             <KpiCard icon={TrendingUp} tone="accent" label="Mechanics free" value={mechanicsFree} meta={`of ${data.mechanics.length} mechanics`} />
-            <KpiCard icon={Wrench} tone="pending" label="In maintenance" value={inService} meta="vehicles booked for service" />
+            <KpiCard icon={Wrench} tone="pending" label="In maintenance" value={inService} meta="vehicles in the workshop" />
           </div>
 
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -90,17 +103,17 @@ export function AvailabilityPage() {
             <div className="flex flex-col gap-5">
               <PeopleFreeCard
                 title="Drivers free"
-                subtitle={`${driversFree} drivers are free ${window.label}`}
+                subtitle={`${driversFree} of ${drivers.length} are free ${windowPhrase(window)}`}
                 noun="drivers"
-                people={data.drivers}
+                people={drivers}
                 window={window}
                 initialCount={5}
               />
               <PeopleFreeCard
                 title="Mechanics free"
-                subtitle={`${mechanicsFree} of ${data.mechanics.length} are free ${window.label}`}
+                subtitle={`${mechanicsFree} of ${mechanics.length} can cover a trip ${windowPhrase(window)}`}
                 noun="mechanics"
-                people={data.mechanics}
+                people={mechanics}
                 window={window}
                 initialCount={3}
               />

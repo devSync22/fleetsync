@@ -6,6 +6,19 @@
 // Tests never call the real API: the auth service is swapped for its in-memory test double
 // (mock accounts such as Kasun and Ishara, password MOCK_PASSWORD).
 jest.mock('@/features/auth/services/authApi', () => jest.requireActual('@/features/auth/mocks/authApiMock'));
+// Same for chat: the in-memory rooms and threads (Kasun, Ishara, Nimal) instead of the API and SignalR hub.
+jest.mock('@/features/chat/services/chatService', () => ({
+  chatService: jest.requireActual('@/features/chat/services/mockChatService').mockChatService,
+}));
+
+// Driver trips (reads and steps) and profile: the in-memory mocks (Kasun's TRP-2208…) instead of the API.
+jest.mock('@/features/trips/services/tripsApi', () => ({
+  ...jest.requireActual('@/features/trips/services/tripsApi'),
+  ...jest.requireActual('@/features/trips/mocks/tripsApiMock'),
+}));
+jest.mock('@/features/profile/services/profileService', () =>
+  jest.requireActual('@/features/profile/mocks/profileServiceMock'),
+);
 
 // In-memory secure storage, emptied before each test.
 const mockSecureStore = new Map<string, string>();
@@ -32,6 +45,22 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: null })),
 }));
 
+// Photo compression without the native module: the saved JPEG gets a "-compressed.jpg" URI.
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' },
+  ImageManipulator: {
+    manipulate: jest.fn((uri: string) => {
+      const context: { resize: jest.Mock; renderAsync: jest.Mock } = {
+        resize: jest.fn(() => context),
+        renderAsync: jest.fn(async () => ({
+          saveAsync: jest.fn(async () => ({ uri: uri.replace(/\.\w+$/, '-compressed.jpg'), width: 0, height: 0 })),
+        })),
+      };
+      return context;
+    }),
+  },
+}));
+
 // Permission granted by default; tests change `getPermissionsAsync` / `requestPermissionsAsync` per case.
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 4 },
@@ -40,11 +69,11 @@ jest.mock('expo-notifications', () => ({
   setNotificationChannelAsync: jest.fn(async () => null),
   getPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
-  scheduleNotificationAsync: jest.fn(async () => 'notification-id'),
+  getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: 'ExponentPushToken[test]' })),
+  setBadgeCountAsync: jest.fn(async () => true),
   getLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponse: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
-  cancelAllScheduledNotificationsAsync: jest.fn(async () => undefined),
   dismissAllNotificationsAsync: jest.fn(async () => undefined),
 }));
 

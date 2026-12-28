@@ -5,7 +5,8 @@ import { TripCancelledError } from '@/features/trips';
 import { submitProofOfDelivery } from '../services/podApi';
 import type { PodSubmission, PodSubmissionResult } from '../types';
 
-type SubmitState = { kind: 'idle' } | { kind: 'submitting' } | { kind: 'error'; message: string };
+/** `progress` is the share of the upload sent so far (0–1); null while the photos are being prepared. */
+type SubmitState = { kind: 'idle' } | { kind: 'submitting'; progress: number | null } | { kind: 'error'; message: string };
 
 /**
  * Submits the proof of delivery. On failure the draft stays as it is, so the driver can just try again.
@@ -16,8 +17,8 @@ export function useSubmitPod(onSuccess: (result: PodSubmissionResult) => void, o
 
   function submit(submission: PodSubmission) {
     if (state.kind === 'submitting') return;
-    setState({ kind: 'submitting' });
-    submitProofOfDelivery(submission)
+    setState({ kind: 'submitting', progress: null });
+    submitProofOfDelivery(submission, (progress) => setState({ kind: 'submitting', progress }))
       .then((result) => {
         setState({ kind: 'idle' });
         onSuccess(result);

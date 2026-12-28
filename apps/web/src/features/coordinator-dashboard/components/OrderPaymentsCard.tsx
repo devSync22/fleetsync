@@ -8,12 +8,12 @@ import { SectionCard } from '@/components/shared/SectionCard'
 
 export function OrderPaymentsCard({ payments }: { payments: PaymentSummary[] }) {
   return (
-    <SectionCard title="Order payments" subtitle="This week" link={{ label: 'View all', to: '/coordinator/orders' }}>
+    <SectionCard title="Order payments" subtitle="Open orders" link={{ label: 'View all', to: '/coordinator/orders' }}>
       {payments.length === 0 ? (
         <EmptyState
           bare
           icon={CreditCard}
-          title="No payments this week"
+          title="No payments on open orders"
           description="Card payments made through PayHere will be summarised here."
         />
       ) : (

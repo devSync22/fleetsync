@@ -8,6 +8,7 @@ import type { AuthUser, UserRole } from '@/services/sessionApi'
 const roleHomes: Partial<Record<UserRole, string>> = {
   coordinator: '/coordinator',
   customer: '/customer',
+  'fleet-administrator': '/admin',
 }
 
 /** Readable role names, for the top bar and the signed-in page. */

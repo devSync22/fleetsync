@@ -39,6 +39,19 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** Work that needs the session one last time before sign-out (e.g. removing this phone's push registration). */
+const signOutTasks = new Set<() => Promise<void>>();
+/** Longest sign-out waits for those tasks, so a slow network never blocks it. */
+const SIGN_OUT_TASKS_MS = 3_000;
+
+/** Registers a task run, with the session still valid, when the user signs out. Returns an unregister function. */
+export function onBeforeSignOut(task: () => Promise<void>): () => void {
+  signOutTasks.add(task);
+  return () => {
+    signOutTasks.delete(task);
+  };
+}
+
 /** Reads the saved user, rejecting anything that isn't a driver or mechanic. */
 function parseStoredUser(raw: string): AuthUser | null {
   try {
@@ -178,6 +191,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    const tasks = Promise.all([...signOutTasks].map((task) => task().catch(() => undefined)));
+    await Promise.race([tasks, new Promise((resolve) => setTimeout(resolve, SIGN_OUT_TASKS_MS))]);
     const refreshToken = refreshTokenRef.current;
     await clearSession();
     await requestSignOut(refreshToken);

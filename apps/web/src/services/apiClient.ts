@@ -55,6 +55,26 @@ export function runSingleRefresh(refresh: () => Promise<string | null>): Promise
   return refreshInFlight
 }
 
+/** True when the JWT's `exp` is less than 30 s away; a token we can't read counts as valid (the API decides). */
+function isExpiring(token: string): boolean {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const { exp } = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))) as { exp?: unknown }
+    return typeof exp === 'number' && exp * 1000 < Date.now() + 30_000
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The access token for connections axios doesn't make (the chat hub's WebSocket), refreshed first when it
+ * is about to expire, since those connections never see a 401 to refresh on. Null when signed out.
+ */
+export async function getFreshAccessToken(): Promise<string | null> {
+  if (!accessToken || !refreshHandler || !isExpiring(accessToken)) return accessToken
+  return runSingleRefresh(refreshHandler)
+}
+
 /** Endpoints where a 401 is an answer (wrong password, expired session), not a reason to refresh. */
 const NO_RETRY_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout']
 

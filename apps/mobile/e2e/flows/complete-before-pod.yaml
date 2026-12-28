@@ -1,0 +1,25 @@
+# The runner started the trip and confirmed the pickup over the API; no proof of delivery yet.
+# Completing is blocked: "Complete trip" leads to Proof of delivery, and the Complete screen itself refuses to open.
+appId: host.exp.exponent
+name: Complete before proof of delivery
+---
+- runFlow: common/sign-in-driver.yaml
+- extendedWaitUntil:
+    visible: ".*${MAESTRO_TRIP}.*"
+    timeout: 20000
+# A trip in progress opens straight on the active-trip screen.
+- extendedWaitUntil:
+    visible: "Complete trip"
+    timeout: 20000
+- tapOn: "Complete trip"
+- extendedWaitUntil:
+    visible: "Proof of delivery"
+    timeout: 20000
+- assertNotVisible: "Ending odometer reading"
+
+# Straight to the Complete screen by link: it shows the trip's real step instead of the form.
+- openLink: exp://10.0.2.2:8081/--/driver/trip/${MAESTRO_TRIP}/complete
+- extendedWaitUntil:
+    visible: "Continue trip"
+    timeout: 20000
+- assertNotVisible: "Confirm and complete trip"

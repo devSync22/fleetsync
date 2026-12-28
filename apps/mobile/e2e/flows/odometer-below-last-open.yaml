@@ -1,0 +1,37 @@
+# Part 1 of 2: open Start trip while the vehicle's last reading is 100,000 km, and stop there.
+# The runner then raises the reading on the server to 100,500 km (as if another trip had just recorded it),
+# so the screen still shows 100,000 and only the server knows better.
+appId: host.exp.exponent
+name: Odometer below last reading (open)
+---
+- runFlow: common/sign-in-driver.yaml
+- extendedWaitUntil:
+    visible: ".*${MAESTRO_TRIP}.*"
+    timeout: 20000
+- tapOn: "View trip details"
+- tapOn: "Start trip"
+- extendedWaitUntil:
+    visible: "Starting odometer reading"
+    timeout: 20000
+# A reading below the last one is caught on the phone first: the message shows and the button stays off.
+- tapOn:
+    id: "keypad-9"
+- tapOn:
+    id: "keypad-9"
+- tapOn:
+    id: "keypad-9"
+- tapOn:
+    id: "keypad-9"
+- tapOn:
+    id: "keypad-9"
+- assertVisible: "Must be at least 100,000 km.*"
+- tapOn:
+    id: "keypad-Delete last digit"
+- tapOn:
+    id: "keypad-Delete last digit"
+- tapOn:
+    id: "keypad-Delete last digit"
+- tapOn:
+    id: "keypad-Delete last digit"
+- tapOn:
+    id: "keypad-Delete last digit"

@@ -1,59 +1,97 @@
-import { ApiError } from '@/services/apiClient';
+import { apiClient } from '@/services/apiClient';
 
-import { daysUntil, RENEWAL_PHOTO_COUNT } from '../licence';
-import { createMockProfiles } from '../mocks/profileMocks';
-import type { DriverProfile, LicenceRenewalInput } from '../types';
+import type { ChangeRequest, ChangeRequestStatus, DriverProfile, LicenceRenewalInput } from '../types';
 
 /**
- * Profile service. Mock data behind the same async signatures the real API will use
- * (GET /me/profile, POST /me/licence-renewals), so switching to the backend only changes this file.
+ * Profile service on the FleetSync API:
+ * - GET  /trips/driver/profile                      the driver's details (draft fields are null, DI-39)
+ * - GET  /auth/profile-change-requests/mine         "My change requests" and a pending licence renewal
+ * - POST /auth/profile-change-requests              send a renewed licence expiry for approval
+ * Tests swap this file for `mocks/profileServiceMock.ts` (jest.setup.ts).
  */
 
-const MOCK_LATENCY_MS = 600;
+/** DriverProfileResponse. */
+type ApiProfile = {
+  userId: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  isActive: boolean;
+  licenceClass: 'light' | 'light-lorry' | 'heavy' | 'heavy-trailer';
+  licenceExpiry: string | null;
+  licenceNumber: string | null;
+  address: string | null;
+  memberSince: string | null;
+  lastSignInAt: string | null;
+};
 
-/** Testing: set to true to make the next profile load fail once (shows the error + Retry state). */
-export const mockOptions = { failNextLoad: false };
+/** ProfileChangeResponse (Auth module). */
+type ApiChangeRequest = {
+  id: string;
+  field: 'full-name' | 'phone' | 'email' | 'licence-number' | 'licence-class' | 'licence-expiry';
+  newValue: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedAt: string;
+};
 
-// In-memory mock state (resets when the app reloads).
-const profiles = new Map(createMockProfiles().map((profile) => [profile.userId, profile]));
+const LICENCE_CLASSES: Record<ApiProfile['licenceClass'], string> = {
+  light: 'Light vehicle',
+  'light-lorry': 'Light lorry',
+  heavy: 'Heavy vehicle',
+  'heavy-trailer': 'Heavy vehicle with trailer',
+};
 
-function delay(ms = MOCK_LATENCY_MS) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+const CHANGE_TITLES: Record<ApiChangeRequest['field'], string> = {
+  'full-name': 'Name change',
+  phone: 'Mobile number change',
+  email: 'Email change',
+  'licence-number': 'Licence number change',
+  'licence-class': 'Licence class change',
+  'licence-expiry': 'Licence renewal',
+};
+
+const CHANGE_STATUSES: Record<ApiChangeRequest['status'], ChangeRequestStatus> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};
+
+/** Maps the two API responses onto the screen's `DriverProfile`. */
+export function toDriverProfile(api: ApiProfile, requests: ApiChangeRequest[]): DriverProfile {
+  const renewal = requests.find((request) => request.field === 'licence-expiry' && request.status === 'pending');
+  return {
+    userId: api.userId,
+    mobile: api.phone,
+    address: api.address,
+    status: api.isActive ? 'Active' : 'Inactive',
+    memberSince: api.memberSince,
+    licence: { number: api.licenceNumber, className: LICENCE_CLASSES[api.licenceClass], expiresOn: api.licenceExpiry },
+    pendingRenewal: renewal ? { sentAt: renewal.requestedAt, newExpiresOn: renewal.newValue } : null,
+    changeRequests: requests.map(
+      (request): ChangeRequest => ({
+        id: request.id,
+        title: CHANGE_TITLES[request.field],
+        sentAt: request.requestedAt,
+        status: CHANGE_STATUSES[request.status],
+      }),
+    ),
+    lastSignInAt: api.lastSignInAt,
+  };
 }
 
-function findProfile(userId: string): DriverProfile {
-  const profile = profiles.get(userId);
-  if (!profile) throw new ApiError('We couldn’t find your profile. Please try again later.', 404);
-  return profile;
-}
-
-export async function getProfile(userId: string): Promise<DriverProfile> {
-  await delay();
-  if (mockOptions.failNextLoad) {
-    mockOptions.failNextLoad = false;
-    throw new ApiError('Check your connection and try again.', null);
-  }
-  // A copy, so screens never change the mock state directly.
-  return JSON.parse(JSON.stringify(findProfile(userId))) as DriverProfile;
+/** The signed-in driver's profile (`userId` is taken from the token by the API). */
+export async function getProfile(_userId: string): Promise<DriverProfile> {
+  const [profile, requests] = await Promise.all([
+    apiClient.get<ApiProfile>('/trips/driver/profile'),
+    apiClient.get<ApiChangeRequest[]>('/auth/profile-change-requests/mine'),
+  ]);
+  return toDriverProfile(profile.data, requests.data);
 }
 
 /**
- * Sends the renewed licence for a Fleet Administrator to approve (on the web).
+ * Sends the renewed licence expiry for a Fleet Administrator to approve (on the web).
  * shortcut: photos are not uploaded; switch to the team's Document module upload when it exists.
  */
-export async function submitLicenceRenewal(userId: string, input: LicenceRenewalInput): Promise<void> {
-  await delay();
-  const profile = findProfile(userId);
-  if (input.photos.length < RENEWAL_PHOTO_COUNT) {
-    throw new ApiError('Add photos of the front and back of your licence.', 422);
-  }
-  if (daysUntil(input.newExpiresOn) <= 0 || input.newExpiresOn <= profile.licence.expiresOn) {
-    throw new ApiError('The new expiry date must be later than your current one.', 422);
-  }
-  if (profile.pendingRenewal) {
-    throw new ApiError('Your renewed licence is already waiting for review.', 409);
-  }
-  const sentAt = new Date().toISOString();
-  profile.pendingRenewal = { sentAt, newExpiresOn: input.newExpiresOn };
-  profile.changeRequests.unshift({ id: `chg-${Date.now()}`, title: 'Licence renewal', sentAt, status: 'Pending' });
+export async function submitLicenceRenewal(_userId: string, input: LicenceRenewalInput): Promise<void> {
+  await apiClient.post('/auth/profile-change-requests', { field: 'licence-expiry', newValue: input.newExpiresOn });
 }

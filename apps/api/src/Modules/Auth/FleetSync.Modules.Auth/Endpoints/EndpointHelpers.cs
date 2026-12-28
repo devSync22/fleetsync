@@ -11,16 +11,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace FleetSync.Modules.Auth.Endpoints;
 
-/// <summary>Names of the module's authorization and rate-limit policies.</summary>
+/// <summary>
+/// Names of the module's own authorization and rate-limit policies. Account management (DI-01, DI-02: reviewing
+/// applications and profile changes, deactivating accounts) uses the shared
+/// <c>FleetSyncPolicies.RequireFleetAdministrator</c> instead.
+/// </summary>
 internal static class AuthPolicies
 {
-    /// <summary>
-    /// Account management (DI-01, DI-02): reviewing applications and profile
-    /// changes, deactivating accounts. Fleet Administrators only; the EER's
-    /// reviewed_by and approved_by columns reference FLEET_ADMINISTRATOR.
-    /// </summary>
-    public const string FleetAdministrator = "RequireFleetAdministrator";
-
     /// <summary>
     /// Reading the audit trail: Fleet Administrators, plus the Fleet Owner, who
     /// is read-only everywhere. Only ever used on GET endpoints.

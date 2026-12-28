@@ -85,11 +85,11 @@ export function VehicleScheduleCard({ vehicles, window }: VehicleScheduleCardPro
             </div>
             <ul>
               {visible.map(({ vehicle, status }) => (
-                <li key={vehicle.plate} className="flex items-center gap-4 border-b px-5 py-2.5">
+                <li key={vehicle.id} className="flex items-center gap-4 border-b px-5 py-2.5">
                   <div className="flex min-w-0 flex-1 flex-col gap-px">
                     <span className="font-mono text-sm font-medium">{vehicle.plate}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {vehicle.model} · {vehicle.capacityTonnes} t
+                      {vehicle.model} · {vehicle.capacityTonnes} t · {vehicle.homeBase}
                     </span>
                   </div>
                   <Timeline bookings={vehicle.bookings} window={window} />

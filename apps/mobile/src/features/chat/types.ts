@@ -17,6 +17,8 @@ export type MessageStatus = 'sending' | 'sent' | 'seen' | 'failed';
 
 export type Message = {
   id: string;
+  /** The sender's retry key (a UUID); the optimistic copy and the server's copy share it, so they merge into one. */
+  clientMessageId?: string;
   roomId: string;
   threadId: string;
   senderId: string;
@@ -40,6 +42,8 @@ export type ChatRoom = {
   /** "Colombo 10 → Negombo". */
   route: string;
   tripStatus: TripStatus;
+  /** Finished order or trip: history only, sending is refused (`chat.room_closed`). */
+  isReadOnly: boolean;
   /** People the signed-in user may message in this room (filtered with `canMessage`). */
   participants: Participant[];
   /** Unread messages across all of the user's threads in this room. */
@@ -61,7 +65,7 @@ export type ChatThread = {
 
 /**
  * The real-time chat connection. Screens and hooks only use this interface, so the mock can be
- * swapped for SignalR by changing `services/chatService.ts`.
+ * swapped (real API + SignalR, or the test double) by changing `services/chatService.ts`.
  */
 export interface ChatService {
   connect(user: ChatUser): Promise<void>;
@@ -74,4 +78,8 @@ export interface ChatService {
   markSeen(roomId: string, participantId: string): Promise<void>;
   /** New messages and status changes (e.g. sent → seen). Returns an unsubscribe function. */
   onMessage(listener: (message: Message) => void): () => void;
+  /** The live connection came back after a drop; events may have been missed, so reload. Returns an unsubscribe function. */
+  onReconnected(listener: () => void): () => void;
+  /** A room's status or members changed (e.g. it became read-only); gets the room id. Returns an unsubscribe function. */
+  onRoomUpdated(listener: (roomId: string) => void): () => void;
 }

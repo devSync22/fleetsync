@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Public contract of the Payments module (ADR-0002, docs/design/payments-module-plan.md §6.2). Other modules reference
+    only this project: the events Payments publishes (PaymentSucceeded, PaymentFailed) and IInvoiceLookup, which Orders
+    uses for the invoice numbers on the customer dashboard.
+    No dependencies, so any module can use it.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>FleetSync.Modules.Payments.Contracts</RootNamespace>
+  </PropertyGroup>
+
+</Project>

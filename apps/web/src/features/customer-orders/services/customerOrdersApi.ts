@@ -1,116 +1,113 @@
-import { ApiError } from '@/services/apiClient'
-import { MOCK_TODAY, myOrdersMock, type MyOrderRecord } from '../mocks/myOrdersMock'
-import { buildSubmittedOrder } from '../mocks/newOrderMock'
-import { orderDetailsMock } from '../mocks/orderDetailsMock'
-import { myOrdersTabs } from '../myOrdersTabs'
-import type { CreatedOrder, CustomerOrderDetail, CustomerOrderRow, MyOrdersPeriod, MyOrdersQuery, MyOrdersResult, MyOrdersTab, NewOrderDraft } from '../types'
+import { apiClient, ApiError, toApiError } from '@/services/apiClient'
+import type {
+  CreatedOrder,
+  CustomerOrderDetail,
+  CustomerQuotation,
+  MyOrdersQuery,
+  MyOrdersResult,
+  NewOrderDraft,
+  QuotationListQuery,
+  QuotationListResult,
+} from '../types'
+import {
+  toMyOrdersResult,
+  toOrderDetail,
+  toPlaceOrderRequest,
+  type ApiCustomerOrderDetail,
+  type ApiCustomerOrderList,
+  type ApiPlacedOrder,
+} from './customerOrdersMapping'
+import {
+  quotationErrorMessage,
+  toCustomerQuotation,
+  toQuotationListResult,
+  type ApiCustomerQuotation,
+  type ApiCustomerQuotationList,
+} from './quotationMapping'
 
 /*
- * Mocked until the customer order endpoints exist:
- *   getMyOrders    → apiClient.get<MyOrdersResult>('/customer/orders', { params: query })
- *   getOrderDetail → apiClient.get<CustomerOrderDetail>(`/customer/orders/${orderId}`)
- *   createOrder    → apiClient.post<CreatedOrder>('/customer/orders', draft)
- *
- * The mock filters, counts and paginates the way the endpoint will, so the page only reads
- * the result. In dev, add `mock=empty` or `mock=error` to the URL query.
+ * My orders, Order details and New order call the customer orders API (/api/customer/orders,
+ * docs/design/orders-module-plan.md "As built (customer slice 1)"); the Fare quotation page and the Quotations list
+ * call the customer quotation API (/api/customer/orders/{orderNumber}/quotation, /api/customer/quotations,
+ * "As built (customer slice 2)"). customerOrdersMapping.ts and quotationMapping.ts turn their values into the labels
+ * the components show. Everything is scoped to the signed-in customer's company by the API.
  */
 
-const MOCK_LATENCY_MS = 400
+/** Rows per My orders page (the Figma frame shows seven). */
 export const MY_ORDERS_PAGE_SIZE = 7
 
-async function mockRequest() {
-  await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS))
-  const scenario = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('mock') : null
-  if (scenario === 'error') {
-    throw new ApiError('Check your connection and try again. If it keeps happening, contact support.')
-  }
-  return scenario
-}
+/* ───────────── My orders, Order details, New order (API) ───────────── */
 
-/** Earliest `placedOn` (YYYY-MM-DD) included in the period, or null for all time. */
-function periodStart(period: MyOrdersPeriod): string | null {
-  const start = new Date(`${MOCK_TODAY}T00:00:00`)
-  switch (period) {
-    case 'last-30-days':
-      start.setDate(start.getDate() - 30)
-      break
-    case 'last-3-months':
-      start.setMonth(start.getMonth() - 3)
-      break
-    case 'last-12-months':
-      start.setFullYear(start.getFullYear() - 1)
-      break
-    case 'all-time':
-      return null
-  }
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`
-}
-
-/** Matches the order number or either city on the route, ignoring case. */
-function matchesSearch(order: CustomerOrderRow, search: string) {
-  const needle = search.trim().toLowerCase()
-  return !needle || order.orderId.toLowerCase().includes(needle) || order.route.toLowerCase().includes(needle)
-}
-
-/** Drops the mock-only `placedOn` so the page gets exactly what the endpoint will return. */
-const toRow = (order: MyOrderRecord): CustomerOrderRow => ({
-  orderId: order.orderId,
-  placedLabel: order.placedLabel,
-  route: order.route,
-  cargo: order.cargo,
-  pickupLabel: order.pickupLabel,
-  amount: order.amount,
-  status: order.status,
-})
-
+/** One page of the company's orders in a tab, with the tab counts for the same search and period. */
 export async function getMyOrders(query: MyOrdersQuery): Promise<MyOrdersResult> {
-  const scenario = await mockRequest()
-  const source = scenario === 'empty' ? [] : myOrdersMock
-
-  const from = periodStart(query.period)
-  const matching = source.filter((o) => (!from || o.placedOn >= from) && matchesSearch(o, query.search))
-
-  const tabCounts = Object.fromEntries(
-    myOrdersTabs.map((tab) => [tab.id, matching.filter((o) => tab.statuses === 'any' || tab.statuses.includes(o.status)).length]),
-  ) as Record<MyOrdersTab, number>
-
-  const activeTab = myOrdersTabs.find((tab) => tab.id === query.tab) ?? myOrdersTabs[0]
-  const inTab = matching.filter((o) => activeTab.statuses === 'any' || activeTab.statuses.includes(o.status))
-
-  const pageCount = Math.max(1, Math.ceil(inTab.length / MY_ORDERS_PAGE_SIZE))
-  const page = Math.min(Math.max(1, Math.trunc(query.page) || 1), pageCount)
-  const items = inTab.slice((page - 1) * MY_ORDERS_PAGE_SIZE, page * MY_ORDERS_PAGE_SIZE).map(toRow)
-
-  return { items, total: inTab.length, page, pageCount, tabCounts }
+  const { data } = await apiClient.get<ApiCustomerOrderList>('/customer/orders', {
+    params: {
+      tab: query.tab,
+      search: query.search.trim() || undefined,
+      period: query.period,
+      page: query.page,
+      pageSize: MY_ORDERS_PAGE_SIZE,
+    },
+  })
+  return toMyOrdersResult(data)
 }
 
-/** One order of the signed-in customer. Rejects with a 404 ApiError for an unknown id. */
+/** One order of the customer's company. Rejects with a 404 ApiError for an unknown order or another company's. */
 export async function getOrderDetail(orderId: string): Promise<CustomerOrderDetail> {
-  await mockRequest()
-  // Future call: apiClient.get<CustomerOrderDetail>(`/customer/orders/${orderId}`)
-  const detail = orderDetailsMock.find((order) => order.orderId === orderId)
-  if (!detail) throw new ApiError(`We couldn’t find order ${orderId} in your account.`, 404)
-  return detail
-}
-
-/** Next free ORD- number across the list and detail mocks. */
-function nextOrderId() {
-  const ids = [...myOrdersMock, ...orderDetailsMock].map((order) => Number(order.orderId.replace('ORD-', '')))
-  return `ORD-${Math.max(...ids) + 1}`
+  const { data } = await apiClient.get<ApiCustomerOrderDetail>(`/customer/orders/${encodeURIComponent(orderId)}`)
+  return toOrderDetail(data)
 }
 
 /**
- * Submits a new transport order. It starts as "Pending review" until a coordinator quotes it.
- * The mock adds it to the in-memory lists, so it shows at the top of My orders and opens in Order details
- * (until the page is reloaded).
+ * Places a transport order; it starts as "Pending review" until a coordinator quotes it. A 400 carries field
+ * errors (`fieldErrors`) that the wizard shows on its fields (see toWizardErrors).
  */
 export async function createOrder(draft: NewOrderDraft): Promise<CreatedOrder> {
-  await mockRequest()
-  // Future call: apiClient.post<CreatedOrder>('/customer/orders', draft)
-  const orderId = nextOrderId()
-  const { row, detail } = buildSubmittedOrder(orderId, draft, new Date())
-  myOrdersMock.unshift(row)
-  orderDetailsMock.push(detail)
-  return { orderId }
+  const { data } = await apiClient.post<ApiPlacedOrder>('/customer/orders', toPlaceOrderRequest(draft))
+  return { orderId: data.orderNumber }
+}
+
+/* ───────────── Fare quotations and the Quotations list (API) ───────────── */
+
+/** Rows per Quotations page, like My orders. */
+export const QUOTATIONS_PAGE_SIZE = 7
+
+const quotationPath = (orderId: string) => `/customer/orders/${encodeURIComponent(orderId)}/quotation`
+
+/** Accept / decline: rethrows a failure with the wording the page shows (see quotationErrorMessage). */
+async function answer(orderId: string, call: () => Promise<{ data: ApiCustomerQuotation }>): Promise<CustomerQuotation> {
+  try {
+    const { data } = await call()
+    return toCustomerQuotation(data)
+  } catch (caught) {
+    const error = toApiError(caught)
+    throw new ApiError(quotationErrorMessage(error, orderId), error.status, error.extensions)
+  }
+}
+
+/**
+ * The order's current quotation. Opening it counts as a view for the coordinator while it can still be answered.
+ * Rejects with a 404 ApiError when the order has no quotation yet (or isn't the company's).
+ */
+export async function getQuotation(orderId: string): Promise<CustomerQuotation> {
+  const { data } = await apiClient.get<ApiCustomerQuotation>(quotationPath(orderId))
+  return toCustomerQuotation(data)
+}
+
+/** Accepts a still-valid quotation: the order becomes "Accepted" and waits for payment. Accepting again is a no-op. */
+export async function acceptQuotation(orderId: string): Promise<CustomerQuotation> {
+  return answer(orderId, () => apiClient.post<ApiCustomerQuotation>(`${quotationPath(orderId)}/accept`))
+}
+
+/** Declines a still-valid quotation with a reason (required, 1–500 characters; a 400 carries the `reason` field error). */
+export async function declineQuotation(orderId: string, reason: string): Promise<CustomerQuotation> {
+  return answer(orderId, () => apiClient.post<ApiCustomerQuotation>(`${quotationPath(orderId)}/decline`, { reason }))
+}
+
+/** One page of the company's quotations in a tab, with the tab counts and the soonest awaiting one (all pages). */
+export async function getMyQuotations(query: QuotationListQuery): Promise<QuotationListResult> {
+  const { data } = await apiClient.get<ApiCustomerQuotationList>('/customer/quotations', {
+    params: { tab: query.tab, page: query.page, pageSize: QUOTATIONS_PAGE_SIZE },
+  })
+  return toQuotationListResult(data)
 }
