@@ -13,24 +13,25 @@ type PersonalDetailsCardProps = {
   saved: ProfileDetails
   submitting: boolean
   error: ApiError | null
-  onSubmit: (changes: Partial<ProfileDetails>, reason: string) => Promise<boolean>
+  onSubmit: (changes: Partial<ProfileDetails>) => Promise<boolean>
   /** "a Fleet Administrator", or "another Fleet Administrator" on an administrator's own profile. */
   reviewer?: string
 }
 
+// Only the details the Auth module stores and accepts change requests for (full-name, email, phone).
 const layout: { field: ProfileField; mono?: boolean; wide?: boolean; type?: string }[] = [
-  { field: 'fullName' },
+  { field: 'fullName', wide: true },
   { field: 'workEmail', type: 'email' },
   { field: 'mobile', mono: true, type: 'tel' },
-  { field: 'officePhone', mono: true, type: 'tel' },
-  { field: 'address', wide: true },
 ]
 
-/** "Personal details": edits are sent to a Fleet Administrator as change requests, not saved directly. */
+/**
+ * "Personal details": edits are sent to a Fleet Administrator as change requests, not saved directly.
+ * The design's "Reason for change" input is left out: the API's change request has no reason field, so it would be lost.
+ */
 export function PersonalDetailsCard({ saved, submitting, error, onSubmit, reviewer = 'a Fleet Administrator' }: PersonalDetailsCardProps) {
   const Reviewer = reviewer.charAt(0).toUpperCase() + reviewer.slice(1)
   const [draft, setDraft] = useState<ProfileDetails>(saved)
-  const [reason, setReason] = useState('')
   const [sent, setSent] = useState(false)
 
   const changes = Object.fromEntries(
@@ -38,13 +39,10 @@ export function PersonalDetailsCard({ saved, submitting, error, onSubmit, review
   ) as Partial<ProfileDetails>
   const changedCount = Object.keys(changes).length
 
-  const discard = () => {
-    setDraft(saved)
-    setReason('')
-  }
+  const discard = () => setDraft(saved)
 
   const submit = async () => {
-    if (await onSubmit(changes, reason)) {
+    if (await onSubmit(changes)) {
       discard()
       setSent(true)
     }
@@ -103,22 +101,11 @@ export function PersonalDetailsCard({ saved, submitting, error, onSubmit, review
           })}
         </div>
 
-        <FormField id="profile-reason" label="Reason for change">
-          <Input
-            id="profile-reason"
-            value={reason}
-            placeholder={changedCount ? 'Tell the reviewer why this changed' : 'Change a detail above first'}
-            disabled={changedCount === 0}
-            onChange={(event) => setReason(event.target.value)}
-            className="border-line"
-          />
-        </FormField>
-
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={discard} disabled={changedCount === 0 || submitting}>
             Discard
           </Button>
-          <Button type="submit" disabled={changedCount === 0 || !reason.trim() || submitting}>
+          <Button type="submit" disabled={changedCount === 0 || submitting}>
             {submitting ? 'Sending…' : 'Submit for approval'}
           </Button>
         </div>

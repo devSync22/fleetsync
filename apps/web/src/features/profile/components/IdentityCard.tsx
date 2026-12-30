@@ -3,7 +3,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import type { Profile } from '../types'
 
-/** Avatar, name, role and employee number, with Change photo. */
+/** Avatar, name, role and member-since date, with Change photo. (No employee number: DI-49.) */
 export function IdentityCard({ profile }: { profile: Profile }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState<string | null>(null)
@@ -26,7 +26,7 @@ export function IdentityCard({ profile }: { profile: Profile }) {
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone="neutral">{profile.roleLabel}</StatusBadge>
           <span className="text-xs text-muted-foreground">
-            {profile.employeeId} · member since {profile.memberSince}
+            Member since {profile.memberSince}
           </span>
         </div>
       </div>

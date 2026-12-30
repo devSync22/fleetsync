@@ -9,7 +9,6 @@ import { ChangePasswordCard } from '../components/ChangePasswordCard'
 import { ChangeRequestsCard } from '../components/ChangeRequestsCard'
 import { IdentityCard } from '../components/IdentityCard'
 import { PersonalDetailsCard } from '../components/PersonalDetailsCard'
-import { SessionsCard } from '../components/SessionsCard'
 import { SignInActivityCard } from '../components/SignInActivityCard'
 import { SignInSummaryCard } from '../components/SignInSummaryCard'
 import { useProfile } from '../hooks/useProfile'
@@ -46,7 +45,9 @@ function LoadingColumns() {
 /**
  * "Coordinator — Profile & settings" (417:8776), "Password & security" (453:10118) and
  * "Password updated" (456:10519), and the same three Admin frames (417:8471, 453:9730, 456:10251).
- * Both tabs are one route so switching keeps the loaded data. `role` picks the paths and copy.
+ * Both tabs are one route so switching keeps the loaded data. `role` picks the paths and copy; the data is the
+ * signed-in user's own (GET /api/auth/profile). The design's Active sessions card is left out until the API
+ * can list and end sessions (changing the password already signs out every other device).
  */
 export function ProfileSettingsPage({ role = 'coordinator' }: { role?: ProfileRole }) {
   const PROFILE_PATH = `/${role}/profile`
@@ -54,7 +55,7 @@ export function ProfileSettingsPage({ role = 'coordinator' }: { role?: ProfileRo
   const reviewer = reviewerByRole[role]
   const navigate = useNavigate()
   const tab: Tab = useMatch(SECURITY_PATH) ? 'security' : 'profile'
-  const profile = useProfile(role)
+  const profile = useProfile()
   const overview = profile.overview
 
   return (
@@ -109,7 +110,7 @@ export function ProfileSettingsPage({ role = 'coordinator' }: { role?: ProfileRo
           <div className="flex min-w-0 flex-col gap-5">
             <ChangePasswordCard
               security={overview.security}
-              email={overview.profile.details.workEmail}
+              changedAt={profile.passwordChangedAt}
               updating={profile.updatingPassword}
               error={profile.passwordError}
               onUpdate={profile.updatePassword}
@@ -120,13 +121,6 @@ export function ProfileSettingsPage({ role = 'coordinator' }: { role?: ProfileRo
             />
           </div>
           <div className="flex min-w-0 flex-col gap-5">
-            <SessionsCard
-              security={overview.security}
-              busy={profile.signingOut}
-              error={profile.sessionError}
-              onSignOut={profile.signOut}
-              onSignOutOthers={profile.signOutOthers}
-            />
             <InfoNote className="rounded-[10px] bg-secondary px-3.5 py-3">
               Something looks wrong? Change your password and contact {reviewer}.
             </InfoNote>
