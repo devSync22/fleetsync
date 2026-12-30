@@ -52,17 +52,16 @@ internal sealed class PaymentNotification
         Id = Guid.CreateVersion7(now),
         PaymentId = paymentId,
         ReceivedAt = now,
-        PayHereOrderId = Truncate(payHereOrderId, 50),
-        PayHerePaymentId = Truncate(payHerePaymentId, 50),
-        StatusCode = Truncate(statusCode, 10),
-        Amount = Truncate(amount, 30),
-        Currency = Truncate(currency, 10),
+        // Anyone can post to the notify URL: keep what they send from overflowing the columns.
+        PayHereOrderId = Truncate(payHereOrderId, PaymentFieldLengths.NotifiedId),
+        PayHerePaymentId = Truncate(payHerePaymentId, PaymentFieldLengths.NotifiedId),
+        StatusCode = Truncate(statusCode, PaymentFieldLengths.NotifiedCode),
+        Amount = Truncate(amount, PaymentFieldLengths.NotifiedAmount),
+        Currency = Truncate(currency, PaymentFieldLengths.NotifiedCode),
         SignatureValid = signatureValid,
         Outcome = outcome,
-        Reason = Truncate(reason, 200),
+        Reason = Truncate(reason, PaymentFieldLengths.Reason),
     };
 
-    // Anyone can post to the notify URL: keep what they send from overflowing the columns.
-    private static string? Truncate(string? value, int max) =>
-        value is null ? null : value.Length <= max ? value : value[..max];
+    private static string? Truncate(string? value, int max) => PaymentFieldLengths.Truncate(value, max);
 }

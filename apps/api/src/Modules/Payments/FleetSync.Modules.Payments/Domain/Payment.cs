@@ -134,9 +134,11 @@ internal sealed class Payment
 
         Status = status;
         StatusCode = statusCode;
-        PayHerePaymentId = payHerePaymentId ?? PayHerePaymentId;
-        StatusMessage = statusMessage ?? StatusMessage;
-        Method = method ?? Method;
+        // The notify is signed but its text fields are PayHere's: cut them to the columns so a long status_message
+        // can't fail the save and lose a paid result.
+        PayHerePaymentId = PaymentFieldLengths.Truncate(payHerePaymentId, PaymentFieldLengths.PayHerePaymentId) ?? PayHerePaymentId;
+        StatusMessage = PaymentFieldLengths.Truncate(statusMessage, PaymentFieldLengths.StatusMessage) ?? StatusMessage;
+        Method = PaymentFieldLengths.Truncate(method, PaymentFieldLengths.Method) ?? Method;
         CardLast4 = cardLast4 ?? CardLast4;
         if (PaymentRules.IsFinal(status))
         {

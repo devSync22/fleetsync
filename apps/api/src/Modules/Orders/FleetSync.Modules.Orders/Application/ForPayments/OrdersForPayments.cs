@@ -127,6 +127,7 @@ internal sealed class OrdersForPayments(OrdersDbContext db) : IOrdersForPayments
             order.OrderNumber,
             JsonNamingPolicy.KebabCaseLower.ConvertName(order.Status.ToString()),
             JsonNamingPolicy.KebabCaseLower.ConvertName(order.PaymentStatus.ToString()),
+            order.PaymentStatus == OrderPaymentStatus.Paid,
             order.CanRecordPayment && accepted is not null,
             accepted?.Total,
             Currency,

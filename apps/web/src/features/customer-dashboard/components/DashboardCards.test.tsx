@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/services/apiClient'
 import type { ActiveTrip, RecentPayment } from '../types'
 import { ActiveTripCard } from './ActiveTripCard'
 import { RecentPaymentsCard } from './RecentPaymentsCard'
@@ -49,13 +51,35 @@ describe('RecentPaymentsCard', () => {
     inRouter(<RecentPaymentsCard payments={[payment]} />)
 
     expect(screen.getByText('ORD-1040')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Invoice' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /invoice/i })).not.toBeInTheDocument()
   })
 
-  it('links to the invoice once there is one', () => {
-    inRouter(<RecentPaymentsCard payments={[{ ...payment, invoiceId: 'INV-2026-1040' }]} />)
+  it('downloads the invoice once there is one', async () => {
+    const onDownloadInvoice = vi.fn()
+    inRouter(<RecentPaymentsCard payments={[{ ...payment, invoiceId: 'INV-2026-000001' }]} onDownloadInvoice={onDownloadInvoice} />)
 
-    expect(screen.getByRole('link', { name: 'Invoice' })).toHaveAttribute('href', '/customer/payments?invoice=INV-2026-1040')
+    await userEvent.click(screen.getByRole('button', { name: 'Download invoice INV-2026-000001 for ORD-1040' }))
+
+    expect(onDownloadInvoice).toHaveBeenCalledWith('INV-2026-000001')
+  })
+
+  it('disables the button while its invoice downloads', () => {
+    inRouter(
+      <RecentPaymentsCard payments={[{ ...payment, invoiceId: 'INV-2026-000001' }]} downloadingInvoiceId="INV-2026-000001" />,
+    )
+
+    expect(screen.getByRole('button', { name: /INV-2026-000001/ })).toBeDisabled()
+  })
+
+  it('shows a failed download', () => {
+    inRouter(
+      <RecentPaymentsCard
+        payments={[{ ...payment, invoiceId: 'INV-2026-000001' }]}
+        downloadError={new ApiError('We couldn’t find invoice INV-2026-000001 in your account.', 404)}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('We couldn’t find invoice INV-2026-000001 in your account.')
   })
 
   it('says so when there are no payments yet', () => {
