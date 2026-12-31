@@ -58,6 +58,25 @@ services:
     volumes:
       - api_data:/app/data
 
+  # The web app as a static build served by nginx, which also forwards /api (and the chat WebSocket) to the api
+  # service above, so the browser talks to one origin. Started with the API: `docker compose --profile app up -d --build`,
+  # then open http://localhost:5173. Use either this or `npm run dev:web`, not both: they share port 5173.
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: fleetsync-web:latest
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      # Where nginx sends /api requests: the api service on its container port.
+      API_UPSTREAM: http://api:8080
+    ports:
+      # 5173 matches the API's Cors__AllowedOrigins__0 and the dev server's address, so links and settings carry over.
+      - "127.0.0.1:5173:8080"
+
 volumes:
   postgres_data:
   api_data:
