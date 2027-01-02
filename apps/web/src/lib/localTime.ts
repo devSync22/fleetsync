@@ -16,6 +16,7 @@ const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'n
 const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const shortDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: 'numeric', month: 'short' })
 const longDateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, day: 'numeric', month: 'short', year: 'numeric' })
+const weekdayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, weekday: 'short' })
 
 /** The Sri Lankan calendar day, "2026-12-08". */
 export function localDay(value: string | Date): string {
@@ -25,6 +26,11 @@ export function localDay(value: string | Date): string {
 /** Whole days from today to the given day (0 today, -1 yesterday, 1 tomorrow). */
 function daysFromToday(value: string | Date, now = new Date()): number {
   return Math.round((Date.parse(localDay(value)) - Date.parse(localDay(now))) / 86_400_000)
+}
+
+/** "Mon", "Tue"… on the Sri Lankan calendar. */
+export function weekdayShort(value: string | Date): string {
+  return weekdayFormat.format(new Date(value))
 }
 
 /** "10:42". */

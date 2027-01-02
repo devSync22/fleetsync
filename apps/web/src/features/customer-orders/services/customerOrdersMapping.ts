@@ -1,6 +1,8 @@
-import { dayLabel, dayTime, shortDate, shortDateTime, timeOf, localDay } from '@/lib/localTime'
+import { dayTime, shortDate, shortDateTime, timeOf, localDay } from '@/lib/localTime'
+import { placedLabel, weightLabel } from '@/lib/format'
 import { formatLKR } from '@/lib/utils'
 import { fullAddress, handlingText, parseNumber } from '../newOrderFormat'
+import { normalizeSriLankanPhone } from '../newOrderValidation'
 import type {
   CustomerOrderDetail,
   CustomerOrderRow,
@@ -139,21 +141,8 @@ export interface ApiPlacedOrder {
 
 // ---- Shared labels -----------------------------------------------------------
 
-const weightFormat = new Intl.NumberFormat('en-LK', { maximumFractionDigits: 1 })
-
-/** 8000 → "8 t", 6200 → "6.2 t", 800 → "800 kg". */
-export function weightLabel(kg: number) {
-  return kg >= 1000 ? `${weightFormat.format(kg / 1000)} t` : `${weightFormat.format(kg)} kg`
-}
-
 /** The units column of the cargo card, by packing. */
 export const unitsLabels: Record<PackingType, string> = { pallets: 'Pallets', cartons: 'Cartons', bags: 'Bags', 'loose-items': 'Items' }
-
-/** "Today, 09:12" / "Yesterday, 16:40" for recent orders, "17 Oct" for older ones (the My orders column). */
-export function placedLabel(createdAt: string) {
-  const day = dayLabel(createdAt)
-  return day === 'Today' || day === 'Yesterday' ? `${day}, ${timeOf(createdAt)}` : shortDate(createdAt)
-}
 
 // ---- My orders ---------------------------------------------------------------
 
@@ -382,6 +371,17 @@ export function colomboToIso(date: string, time: string): string | null {
 
 const blank = (value: string) => value.trim() || null
 
+/** "+94 77 123 4567" → "0771234567", the form the API saves; anything else as typed (the API answers 400). */
+const phoneForApi = (value: string) => normalizeSriLankanPhone(value) ?? value.trim()
+
+/**
+ * Field names, API ↔ wizard (types.ts), where they differ; nothing is renamed, these maps keep them in step:
+ *   destination.contactName ↔ destination.receiverName   destination.contactPhone ↔ destination.receiverPhone
+ *   cargo.unitsCount        ↔ cargo.quantity             cargo.unitsDetail        ↔ cargo.unitSize
+ *   cargo.note              ↔ cargo.noteForCoordinator
+ * toPlaceOrderRequest writes the API names; wizardFields maps the API's 400 errors back to the wizard's fields.
+ */
+
 /**
  * The wizard's form values as the API request. A deliver-by time without a date means the pickup day; a date
  * without a time means the end of that day (the same rules as the wizard's validation).
@@ -394,14 +394,14 @@ export function toPlaceOrderRequest(draft: NewOrderDraft): ApiPlaceOrderRequest 
       address: pickup.address.trim(),
       city: pickup.city.trim(),
       contactName: pickup.contactName.trim(),
-      contactPhone: pickup.contactPhone.trim(),
+      contactPhone: phoneForApi(pickup.contactPhone),
     },
     pickupAt: colomboToIso(pickup.date, pickup.time),
     destination: {
       address: destination.address.trim(),
       city: destination.city.trim(),
       contactName: destination.receiverName.trim(),
-      contactPhone: destination.receiverPhone.trim(),
+      contactPhone: phoneForApi(destination.receiverPhone),
     },
     deliverBy: hasDeadline
       ? colomboToIso(destination.deliverByDate || pickup.date, destination.deliverByTime || '23:59')

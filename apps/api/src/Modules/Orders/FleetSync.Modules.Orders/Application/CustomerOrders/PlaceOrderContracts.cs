@@ -49,24 +49,39 @@ internal sealed partial class PlaceOrderRequestValidator : AbstractValidator<Pla
     public const int CargoTypeMax = 100;
     public const int UnitsDetailMax = 100;
     public const int TextMax = 500;
-    /// <summary>decimal(10,2) holds up to 99,999,999.99.</summary>
+    /// <summary>
+    /// These limits are used to prevent invalid values from causing database errors.
+    /// The maximum weight is 99,999,999 kg because the database column supports values up to 99,999,999.99.
+    /// The maximum quantity is set to 1,000,000 to prevent unusually large or accidental values.
+    /// The coordinator reviews each order before providing a quotation.
+    /// When assigning a vehicle, the system only allows vehicles
+    /// that can carry the entered cargo weight.
+    /// </summary>
     public const decimal WeightMaxKg = 99_999_999m;
     public const int UnitsMax = 1_000_000;
 
     public const string PickupPassedMessage = "The pickup time has already passed. Choose a later time.";
     public const string DeliverByMessage = "Deliver-by must be after the pickup date and time.";
 
-    private const string PhoneHint = "Enter a 10-digit number starting with 0, e.g. 077 214 5590.";
+    public const string PhoneHint = "Enter a Sri Lankan phone number, like 077 123 4567 or 011 234 5678.";
+
+    /// <summary>The web's "Keep it to N characters (now M)." wording for every text limit.</summary>
+    private static string TooLong(int max, string? value) => $"Keep it to {max} characters (now {value?.Length ?? 0}).";
 
     public PlaceOrderRequestValidator(TimeProvider clock)
     {
         RuleFor(r => r.Pickup).NotNull().WithMessage("Enter the pickup details.");
         When(r => r.Pickup is not null, () =>
         {
-            RuleFor(r => r.Pickup!.Address).NotEmpty().WithMessage("Enter the pickup address.").MaximumLength(AddressMax);
-            RuleFor(r => r.Pickup!.City).NotEmpty().WithMessage("Choose the pickup city.").MaximumLength(CityMax);
+            RuleFor(r => r.Pickup!.Address)
+                .NotEmpty().WithMessage("Enter the pickup address.")
+                .MaximumLength(AddressMax).WithMessage((_, value) => TooLong(AddressMax, value));
+            RuleFor(r => r.Pickup!.City)
+                .NotEmpty().WithMessage("Choose the pickup city.")
+                .MaximumLength(CityMax).WithMessage((_, value) => TooLong(CityMax, value));
             RuleFor(r => r.Pickup!.ContactName)
-                .NotEmpty().WithMessage("Enter the contact person’s name.").MaximumLength(ContactNameMax);
+                .NotEmpty().WithMessage("Enter the contact person’s name.")
+                .MaximumLength(ContactNameMax).WithMessage((_, value) => TooLong(ContactNameMax, value));
             RuleFor(r => r.Pickup!.ContactPhone).Cascade(CascadeMode.Stop)
                 .NotEmpty().WithMessage("Enter a phone number.")
                 .Must(IsSriLankanPhone).WithMessage(PhoneHint);
@@ -76,10 +91,14 @@ internal sealed partial class PlaceOrderRequestValidator : AbstractValidator<Pla
         When(r => r.Destination is not null, () =>
         {
             RuleFor(r => r.Destination!.Address)
-                .NotEmpty().WithMessage("Enter the destination address.").MaximumLength(AddressMax);
-            RuleFor(r => r.Destination!.City).NotEmpty().WithMessage("Choose the destination city.").MaximumLength(CityMax);
+                .NotEmpty().WithMessage("Enter the destination address.")
+                .MaximumLength(AddressMax).WithMessage((_, value) => TooLong(AddressMax, value));
+            RuleFor(r => r.Destination!.City)
+                .NotEmpty().WithMessage("Choose the destination city.")
+                .MaximumLength(CityMax).WithMessage((_, value) => TooLong(CityMax, value));
             RuleFor(r => r.Destination!.ContactName)
-                .NotEmpty().WithMessage("Enter the receiver’s name.").MaximumLength(ContactNameMax);
+                .NotEmpty().WithMessage("Enter the receiver’s name.")
+                .MaximumLength(ContactNameMax).WithMessage((_, value) => TooLong(ContactNameMax, value));
             RuleFor(r => r.Destination!.ContactPhone).Cascade(CascadeMode.Stop)
                 .NotEmpty().WithMessage("Enter a phone number.")
                 .Must(IsSriLankanPhone).WithMessage(PhoneHint);
@@ -97,7 +116,9 @@ internal sealed partial class PlaceOrderRequestValidator : AbstractValidator<Pla
         RuleFor(r => r.Cargo).NotNull().WithMessage("Enter the cargo details.");
         When(r => r.Cargo is not null, () =>
         {
-            RuleFor(r => r.Cargo!.CargoType).NotEmpty().WithMessage("Choose the cargo type.").MaximumLength(CargoTypeMax);
+            RuleFor(r => r.Cargo!.CargoType)
+                .NotEmpty().WithMessage("Choose the cargo type.")
+                .MaximumLength(CargoTypeMax).WithMessage((_, value) => TooLong(CargoTypeMax, value));
             RuleFor(r => r.Cargo!.Packing).Cascade(CascadeMode.Stop)
                 .NotEmpty().WithMessage("Choose how the cargo is packed.")
                 .Must(p => PlaceOrderMapping.Packings.ContainsKey(p!))
@@ -110,9 +131,12 @@ internal sealed partial class PlaceOrderRequestValidator : AbstractValidator<Pla
                 .NotNull().WithMessage("Enter the number of units.")
                 .Must(n => n > 0 && n % 1 == 0).WithMessage("Enter a whole number above 0.")
                 .LessThanOrEqualTo(UnitsMax).WithMessage($"Enter at most {UnitsMax:N0}.");
-            RuleFor(r => r.Cargo!.UnitsDetail).MaximumLength(UnitsDetailMax);
-            RuleFor(r => r.Cargo!.Description).MaximumLength(TextMax);
-            RuleFor(r => r.Cargo!.Note).MaximumLength(TextMax);
+            RuleFor(r => r.Cargo!.UnitsDetail)
+                .MaximumLength(UnitsDetailMax).WithMessage((_, value) => TooLong(UnitsDetailMax, value));
+            RuleFor(r => r.Cargo!.Description)
+                .MaximumLength(TextMax).WithMessage((_, value) => TooLong(TextMax, value));
+            RuleFor(r => r.Cargo!.Note)
+                .MaximumLength(TextMax).WithMessage((_, value) => TooLong(TextMax, value));
             RuleForEach(r => r.Cargo!.Handling)
                 .Must(h => h is not null && PlaceOrderMapping.HandlingIds.ContainsKey(h))
                 .WithMessage($"Use only: {string.Join(", ", PlaceOrderMapping.HandlingIds.Keys)}.");
@@ -122,12 +146,35 @@ internal sealed partial class PlaceOrderRequestValidator : AbstractValidator<Pla
         });
     }
 
-    /// <summary>Sri Lankan phone: 10 digits starting with 0; spaces and dashes are ignored (same as the web).</summary>
-    public static bool IsSriLankanPhone(string? value) =>
-        value is not null && SriLankanPhone().IsMatch(value.Replace(" ", string.Empty).Replace("-", string.Empty));
+    /// <summary>
+    /// A Sri Lankan mobile or landline number (same rule as the web's newOrderValidation.ts), spaces and dashes ignored:
+    /// 0 then a non-zero digit and 8 more digits ("077 123 4567", "011 234 5678"), or +94 then a non-zero digit and 8 more
+    /// ("+94 77 123 4567").
+    /// </summary>
+    public static bool IsSriLankanPhone(string? value) => NormalizeSriLankanPhone(value) is not null;
 
-    [GeneratedRegex(@"^0\d{9}$")]
-    private static partial Regex SriLankanPhone();
+    /// <summary>The number in the one form we save, "0771234567" ("+94 77 123 4567" → "0771234567"); null when invalid.</summary>
+    public static string? NormalizeSriLankanPhone(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var compact = value.Replace(" ", string.Empty).Replace("-", string.Empty);
+        if (LocalPhone().IsMatch(compact))
+        {
+            return compact;
+        }
+
+        return InternationalPhone().IsMatch(compact) ? "0" + compact[3..] : null;
+    }
+
+    [GeneratedRegex(@"^0[1-9]\d{8}$")]
+    private static partial Regex LocalPhone();
+
+    [GeneratedRegex(@"^\+94[1-9]\d{8}$")]
+    private static partial Regex InternationalPhone();
 }
 
 /// <summary>Request values ↔ domain values for customer orders (unit-tested on their own).</summary>
@@ -154,8 +201,13 @@ internal static class PlaceOrderMapping
         (CargoHandling.LoadingHelp, "loading help needed"),
     ];
 
+    /// <summary>The validated stop as the domain stores it; the phone is saved as "0771234567".</summary>
     public static Location ToLocation(OrderStopRequest stop) =>
-        new(stop.Address!.Trim(), stop.City!.Trim(), stop.ContactName!.Trim(), stop.ContactPhone!.Trim());
+        new(
+            stop.Address!.Trim(),
+            stop.City!.Trim(),
+            stop.ContactName!.Trim(),
+            PlaceOrderRequestValidator.NormalizeSriLankanPhone(stop.ContactPhone) ?? stop.ContactPhone!.Trim());
 
     /// <summary>
     /// The validated cargo as the domain stores it. An empty description falls back to the cargo type, so the

@@ -81,6 +81,8 @@ public sealed class CustomerOrdersApiTests(AuthApiFactory factory)
         Assert.Equal(customer.Email, contact.GetProperty("contactEmail").GetString());
         Assert.Equal("077 214 5590", contact.GetProperty("contactPhone").GetString());
         Assert.Equal("Nadeesha Fernando", details.GetProperty("destination").GetProperty("contactName").GetString());
+        // Stop phones are saved in one form: "091 222 4410" → "0912224410".
+        Assert.Equal("0912224410", details.GetProperty("destination").GetProperty("contactPhone").GetString());
         var cargo = details.GetProperty("cargo");
         Assert.Equal("Ceramic tiles", cargo.GetProperty("cargoType").GetString());
         Assert.Equal("Floor tiles in boxes on 16 pallets", cargo.GetProperty("description").GetString());

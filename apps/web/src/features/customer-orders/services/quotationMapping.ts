@@ -1,4 +1,4 @@
-import { dayLabel, dayTime, inSentence, longDateTime, shortDateTime, timeOf } from '@/lib/localTime'
+import { dayLabel, dayTime, inSentence, longDateTime, shortDateTime, timeOf, weekdayShort } from '@/lib/localTime'
 import type { ApiError } from '@/services/apiClient'
 import type {
   CustomerOrderStatus,
@@ -123,11 +123,9 @@ export function sentAtLabel(sentAt: string | null): string {
   return sentAt ? inSentence(`${dayLabel(sentAt)} at ${timeOf(sentAt)}`) : '—'
 }
 
-const weekdayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', weekday: 'short' })
-
 /** "Mon, 20 Oct 2026 at 18:00" (the Fare quotation page's validity line). */
 export function validUntilLabel(validUntil: string): string {
-  return `${weekdayFormat.format(new Date(validUntil))}, ${longDateTime(validUntil).replace(/, (\d\d:\d\d)$/, ' at $1')}`
+  return `${weekdayShort(validUntil)}, ${longDateTime(validUntil).replace(/, (\d\d:\d\d)$/, ' at $1')}`
 }
 
 /** True while an accepted quotation still has to be paid ("Go to payment"). */

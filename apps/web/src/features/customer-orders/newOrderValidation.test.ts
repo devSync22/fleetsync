@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { DESCRIPTION_MAX, emptyDraft } from './newOrderOptions'
-import { isSriLankanPhone, UNIT_SIZE_MAX, validateCargo, validateRoute, validateStep } from './newOrderValidation'
+import {
+  ADDRESS_MAX,
+  CONTACT_NAME_MAX,
+  isSriLankanPhone,
+  normalizeSriLankanPhone,
+  PHONE_HINT,
+  UNIT_SIZE_MAX,
+  validateCargo,
+  validateRoute,
+  validateStep,
+} from './newOrderValidation'
 import type { NewOrderDraft } from './types'
 
 /** "Now" for every rule: 15 Sep 2026, 10:00 local time. */
@@ -34,19 +44,38 @@ const withDestination = (destination: Partial<NewOrderDraft['destination']>): Ne
 })
 const withCargo = (cargo: Partial<NewOrderDraft['cargo']>): NewOrderDraft => ({ ...valid, cargo: { ...valid.cargo, ...cargo } })
 
-describe('isSriLankanPhone', () => {
-  it('takes 10 digits starting with 0, ignoring spaces and dashes', () => {
-    expect(isSriLankanPhone('0772145590')).toBe(true)
-    expect(isSriLankanPhone('077 214 5590')).toBe(true)
-    expect(isSriLankanPhone('071-555-0192')).toBe(true)
+describe('Sri Lankan phone numbers', () => {
+  it.each([
+    ['mobile', '077 123 4567', '0771234567'],
+    ['mobile with dashes', '071-555-0192', '0715550192'],
+    ['landline', '011 234 5678', '0112345678'],
+    ['landline (spaced like the API test)', ' 011 2 345 678 ', '0112345678'],
+    ['+94 mobile', '+94 77 123 4567', '0771234567'],
+    ['+94 landline', '+94-11-234-5678', '0112345678'],
+  ])('accepts a %s and saves it as 0XXXXXXXXX', (_, typed, saved) => {
+    expect(isSriLankanPhone(typed)).toBe(true)
+    expect(normalizeSriLankanPhone(typed)).toBe(saved)
   })
 
-  it('refuses other lengths, a missing leading 0, letters and the +94 form', () => {
-    expect(isSriLankanPhone('077214559')).toBe(false)
-    expect(isSriLankanPhone('07721455901')).toBe(false)
-    expect(isSriLankanPhone('7721455901')).toBe(false)
-    expect(isSriLankanPhone('077 214 559O')).toBe(false)
-    expect(isSriLankanPhone('+94772145590')).toBe(false)
+  it.each([
+    ['too short', '077 123 456'],
+    ['too long', '077 123 45678'],
+    ['+94, too short', '+94 77 123 456'],
+    ['+94, too long', '+94 77 123 45678'],
+    ['starting with 00', '0094 77 123 4567'],
+    ['0 then 0', '0012345678'],
+    ['+94 then 0', '+94 077 123 4567'],
+    ['letters', '077 123 45G7'],
+    ['all letters', 'phone'],
+    ['no leading 0 or +', '94 77 123 4567'],
+  ])('rejects a number %s with the hint', (_, typed) => {
+    expect(isSriLankanPhone(typed)).toBe(false)
+    expect(normalizeSriLankanPhone(typed)).toBeNull()
+    expect(validateRoute(withPickup({ contactPhone: typed }), now)).toEqual({ 'pickup.contactPhone': PHONE_HINT })
+  })
+
+  it('words the hint with a mobile and a landline example', () => {
+    expect(PHONE_HINT).toBe('Enter a Sri Lankan phone number, like 077 123 4567 or 011 234 5678.')
   })
 })
 
@@ -76,8 +105,25 @@ describe('validateRoute', () => {
 
   it('shows the phone hint for a number in the wrong form', () => {
     expect(validateRoute(withPickup({ contactPhone: '77 214 5590' }), now)).toEqual({
-      'pickup.contactPhone': 'Enter a 10-digit number starting with 0, e.g. 077 214 5590.',
+      'pickup.contactPhone': 'Enter a Sri Lankan phone number, like 077 123 4567 or 011 234 5678.',
     })
+  })
+
+  it('keeps addresses within 300 characters and names within 150, like the API', () => {
+    const address = 'a'.repeat(ADDRESS_MAX + 1)
+    const name = 'n'.repeat(CONTACT_NAME_MAX + 1)
+    expect(ADDRESS_MAX).toBe(300)
+    expect(CONTACT_NAME_MAX).toBe(150)
+
+    expect(validateRoute({ ...withPickup({ address, contactName: name }), destination: { ...valid.destination, address, receiverName: name } }, now)).toEqual({
+      'pickup.address': 'Keep it to 300 characters (now 301).',
+      'pickup.contactName': 'Keep it to 150 characters (now 151).',
+      'destination.address': 'Keep it to 300 characters (now 301).',
+      'destination.receiverName': 'Keep it to 150 characters (now 151).',
+    })
+    expect(
+      validateRoute(withPickup({ address: 'a'.repeat(ADDRESS_MAX), contactName: 'n'.repeat(CONTACT_NAME_MAX) }), now),
+    ).toEqual({})
   })
 
   it('refuses a pickup day in the past as a date error', () => {

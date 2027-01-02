@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { greeting } from '../format'
-import { cargoSummary, firstName, placedLabel, toCustomerDashboard, tripWindow, type ApiCustomerDashboard } from './customerDashboardMapping'
+import { cargoSummary, firstName, toCustomerDashboard, tripWindow, type ApiCustomerDashboard } from './customerDashboardMapping'
 
 /** An instant given in Sri Lankan time. */
 const colombo = (day: string, time: string) => new Date(`${day}T${time}:00+05:30`).toISOString()
@@ -161,11 +161,6 @@ describe('labels', () => {
   it('writes cargo like My orders', () => {
     expect(cargoSummary('Tiles', 8000)).toBe('8 t · tiles')
     expect(cargoSummary('Furniture', 800)).toBe('800 kg · furniture')
-  })
-
-  it('dates recent orders with a time and older ones by day', () => {
-    expect(placedLabel(colombo('2026-12-22', '16:40'))).toBe('Yesterday, 16:40')
-    expect(placedLabel(colombo('2026-12-01', '16:40'))).toBe('1 Dec')
   })
 
   it('writes the trip window by day, in Sri Lankan time', () => {

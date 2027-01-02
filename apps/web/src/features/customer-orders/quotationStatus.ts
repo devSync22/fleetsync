@@ -19,3 +19,6 @@ export const quotationBadge: Record<QuotationStatus, DomainStatus> = {
 }
 
 export const DECLINE_REASON_MAX = 500
+
+/** Shown in the browser for an empty or spaces-only reason, without calling the API (the same words as the API's rule). */
+export const DECLINE_REASON_REQUIRED = 'Tell the coordinator why you are declining.'

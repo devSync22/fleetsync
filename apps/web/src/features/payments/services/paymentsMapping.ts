@@ -1,4 +1,4 @@
-import { longDate, longDateTime, shortDate, shortDateTime, timeOf } from '@/lib/localTime'
+import { longDate, longDateTime, shortDate, shortDateTime, timeOf, weekdayShort } from '@/lib/localTime'
 import { ApiError } from '@/services/apiClient'
 import type {
   InvoicePreview,
@@ -124,11 +124,10 @@ export interface ApiOrderForInvoice {
 
 /* ───────────── Payment page ───────────── */
 
-const weekdayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', weekday: 'short' })
 const monthFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', month: 'long' })
 
 /** "Tue, 21 Oct, 08:00" */
-const pickupLabel = (iso: string) => `${weekdayFormat.format(new Date(iso))}, ${shortDateTime(iso)}`
+const pickupLabel = (iso: string) => `${weekdayShort(iso)}, ${shortDateTime(iso)}`
 
 /**
  * What to pay, from the order's quotation. Rejects with a 409 ApiError (the same wording as the checkout's 409s)

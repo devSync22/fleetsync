@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fixMonth, longDateTime, shortDate, shortDateTime } from './localTime'
+import { fixMonth, longDateTime, shortDate, shortDateTime, weekdayShort } from './localTime'
 
 // 14 Sep 2026, 10:00 in Colombo (UTC+5:30). Modern ICU spells en-GB September "Sept"; the designs use "Sep".
 const september = '2026-09-14T04:30:00Z'
@@ -25,5 +25,13 @@ describe('September labels', () => {
 
   it('longDateTime gives "14 Sep 2026, 10:00"', () => {
     expect(longDateTime(september)).toBe('14 Sep 2026, 10:00')
+  })
+})
+
+describe('weekdayShort', () => {
+  it('names the Sri Lankan day, whatever the UTC day is', () => {
+    expect(weekdayShort(september)).toBe('Mon')
+    // 20:00 UTC on Monday 14 Sep is already Tuesday 01:30 in Colombo.
+    expect(weekdayShort('2026-09-14T20:00:00Z')).toBe('Tue')
   })
 })
