@@ -18,18 +18,25 @@ import { ProfileSection } from './ProfileSection'
 type UserProfileSheetProps = {
   userId: string
   onClose: () => void
-  onChangeRole: (user: UserAccount) => void
-  onDeactivate: (user: UserAccount) => void
+  onChangeRole?: (user: UserAccount) => void
+  onDeactivate?: (user: UserAccount) => void
+  /** Fleet Owner view: details only, no change role, reset password or deactivate actions. */
+  readOnly?: boolean
 }
 
 const licenceBadge: Record<LicenceStatus, { tone: 'success' | 'pending' | 'danger'; label: string }> = {
   valid: { tone: 'success', label: 'Valid' },
   expiring: { tone: 'pending', label: 'Expiring soon' },
   expired: { tone: 'danger', label: 'Expired' },
+  missing: { tone: 'pending', label: 'No expiry recorded' },
 }
 
-/** "User accounts / View profile" (83:1486): details, account facts and recent activity of one user. */
-export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }: UserProfileSheetProps) {
+/**
+ * "User accounts / View profile" (83:1486): details, account facts and recent activity (from the audit log) of one
+ * user, with Change role, Reset password and Deactivate for the administrator. The frame's Edit details button is left
+ * out (users ask for changes through Change approvals); employee ID and address aren't stored.
+ */
+export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate, readOnly = false }: UserProfileSheetProps) {
   const { state, retry } = useUserProfile(userId)
   const [tab, setTab] = useState<'overview' | 'activity'>('overview')
   const reset = useAction(sendPasswordReset)
@@ -48,15 +55,9 @@ export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }
       onClose={onClose}
       heading="User profile"
       footer={
-        <>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          {/* TODO: no "Edit details" frame yet; users request changes through Change approvals. */}
-          <Button type="button" disabled title="Editing details is not designed yet">
-            Edit details
-          </Button>
-        </>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
       }
     >
       {state.status === 'loading' && (
@@ -102,22 +103,24 @@ export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => onChangeRole(user)}>
-                Change role
-              </Button>
-              <Button type="button" variant="outline" onClick={resetPassword} disabled={reset.pending || user.status !== 'active'}>
-                {reset.pending ? 'Sending…' : 'Reset password'}
-              </Button>
-              {user.status === 'active' && (
-                <Button type="button" variant="destructive" onClick={() => onDeactivate(user)}>
-                  Deactivate
+            {!readOnly && (
+              <div className="flex flex-wrap gap-2">
+                {onChangeRole && (
+                  <Button type="button" variant="outline" onClick={() => onChangeRole(user)}>
+                    Change role
+                  </Button>
+                )}
+                <Button type="button" variant="outline" onClick={resetPassword} disabled={reset.pending || user.status !== 'active'}>
+                  {reset.pending ? 'Sending…' : 'Reset password'}
                 </Button>
-              )}
-            </div>
-            {resetSentTo && (
-              <Banner tone="success" title="Reset link sent" message={`A password reset link was emailed to ${resetSentTo}.`} />
+                {user.status === 'active' && (
+                  <Button type="button" variant="destructive" onClick={() => onDeactivate?.(user)}>
+                    Deactivate
+                  </Button>
+                )}
+              </div>
             )}
+            {resetSentTo && <Banner tone="success" title="Reset link sent" message={`A password reset link was emailed to ${resetSentTo}.`} />}
             {reset.error && <Banner tone="danger" title="Couldn’t send the reset link" message={reset.error.message} />}
 
             <StatusTabs
@@ -139,9 +142,11 @@ export function UserProfileSheet({ userId, onClose, onChangeRole, onDeactivate }
                   <ProfileField label="Phone" mono>
                     {user.phone}
                   </ProfileField>
-                  <div className="col-span-2">
-                    <ProfileField label="Address">{user.address}</ProfileField>
-                  </div>
+                  {user.address && (
+                    <div className="col-span-2">
+                      <ProfileField label="Address">{user.address}</ProfileField>
+                    </div>
+                  )}
                 </dl>
               </ProfileSection>
 

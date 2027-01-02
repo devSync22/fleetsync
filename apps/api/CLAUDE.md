@@ -130,7 +130,11 @@ their invoice numbers from the Payments module (`IInvoiceLookup`).
 `Fleet` (`Modules/Fleet/FleetSync.Modules.Fleet`, schema `fleet`) is a **minimal** version built by Thamod until a
 Fleet owner is named (`docs/design/trips-availability-plan.md` §2.1): vehicles and odometer readings, a read-only
 `GET /api/fleet/vehicles` for coordinators, and `FleetSync.Modules.Fleet.Contracts` (`IVehicleDirectory`,
-`IOdometerRecorder`) for the Trips module. The Fleet Administrator's Manage Vehicles endpoints extend it later.
+`IOdometerRecorder`) for the Trips module. The Fleet Administrator's Manage Vehicles (KAN-233, `VehicleAdministration`)
+lives under `/api/fleet/admin/vehicles` (`RequireFleetAdministrator`, its own route group because group policies stack):
+list with status counts, get, add, edit (plate fixed; a higher odometer becomes a manual reading) and
+`PUT …/{plate}/status` (`available`, `under-maintenance`, `out-of-service`, `retired`; retiring is final). Vehicles
+gained `ModelYear` and `ChassisNumber` (unique when given). Trip-based states aren't shown there (DI-48).
 
 `Trips` (`Modules/Trips/FleetSync.Modules.Trips`, schema `trips`, routes under `/api/trips`) is being built from
 `docs/design/trips-availability-plan.md` (coordinator side and availability, Thamod) and
@@ -212,6 +216,13 @@ Admin endpoints: list/get the log, send (JSON or multipart), retry, cancel, and 
 `Email:Transport` is `Pickup` in every environment (`.eml` files in `Email:PickupDirectory`) until a server sets
 `Email__Transport=smtp` with `Email__Smtp__*`; SMTP without a host stops the API at startup. The integration tests turn
 the worker off (`Email:WorkerEnabled=false`) and run it themselves.
+
+Fleet Administrator account tools (KAN-233, Auth module, DI-49): `POST /api/auth/users` creates a staff account as an
+application already approved by the admin (the usual activation link; `StaffAccountService`), `PUT /api/auth/users/{id}/role`
+swaps between driver, mechanic, coordinator and owner (subtype row follows, sessions end, `ROLE_CHANGED` audited),
+`POST /api/auth/users/{id}/password-reset`, `GET /api/auth/drivers` (licence status), `GET /api/auth/customer-companies`
+with `PUT …/{id}/status` for every contact, and `GET /api/auth/admin-dashboard` (`AdminDirectoryService`). Service types
+(Reference data) wait for the Maintenance module (DI-15).
 
 Shared policy and role **names** live in the shared kernel (`FleetSync.Application/Security`: `FleetSyncPolicies`,
 `FleetSyncRoles`); the host registers their role lists once (`FleetSync.Api/Security/SharedPolicies.cs`). Add a policy

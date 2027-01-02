@@ -27,6 +27,12 @@ internal sealed partial class Vehicle
 
     public string Model { get; private set; }
 
+    /// <summary>Year of manufacture, from the Add vehicle form (KAN-233). Null for vehicles added before it.</summary>
+    public int? ModelYear { get; private set; }
+
+    /// <summary>Chassis (VIN) number, upper case. Unique when given; null for vehicles added before KAN-233.</summary>
+    public string? ChassisNumber { get; private set; }
+
     public VehicleType VehicleType { get; private set; }
 
     public decimal CapacityTonnes { get; private set; }
@@ -57,7 +63,9 @@ internal sealed partial class Vehicle
         string homeBase,
         int odometerKm,
         Guid? registeredByUserId,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        int? modelYear = null,
+        string? chassisNumber = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentException.ThrowIfNullOrWhiteSpace(homeBase);
@@ -70,6 +78,8 @@ internal sealed partial class Vehicle
             Plate = NormalizePlate(plate),
             Make = string.IsNullOrWhiteSpace(make) ? null : make.Trim(),
             Model = model.Trim(),
+            ModelYear = modelYear,
+            ChassisNumber = NormalizeChassis(chassisNumber),
             VehicleType = vehicleType,
             CapacityTonnes = capacityTonnes,
             HomeBase = homeBase.Trim(),
@@ -104,16 +114,55 @@ internal sealed partial class Vehicle
     /// <summary>Whether <paramref name="valueKm"/> is not lower than the latest reading.</summary>
     public bool CanRecord(int valueKm) => valueKm >= CurrentOdometerKm;
 
+    /// <summary>
+    /// The Fleet Administrator's Edit vehicle form (KAN-233). The plate can't change (trips and links refer to it) and
+    /// the odometer moves only through <see cref="RecordReading"/>. A retired vehicle can't be edited.
+    /// </summary>
+    public void UpdateDetails(
+        string? make,
+        string model,
+        int? modelYear,
+        string? chassisNumber,
+        VehicleType vehicleType,
+        decimal capacityTonnes,
+        string homeBase)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        ArgumentException.ThrowIfNullOrWhiteSpace(homeBase);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacityTonnes);
+        EnsureNotRetired();
+
+        Make = string.IsNullOrWhiteSpace(make) ? null : make.Trim();
+        Model = model.Trim();
+        ModelYear = modelYear;
+        ChassisNumber = NormalizeChassis(chassisNumber);
+        VehicleType = vehicleType;
+        CapacityTonnes = capacityTonnes;
+        HomeBase = homeBase.Trim();
+    }
+
     /// <summary>Available, under maintenance, out of service or retired. A retired vehicle stays retired.</summary>
     public void ChangeStatus(VehicleStatus status)
     {
         if (Status == VehicleStatus.Retired && status != VehicleStatus.Retired)
         {
-            throw new FleetRuleException("fleet.vehicle_retired", $"{Plate} is retired and can't be brought back.");
+            EnsureNotRetired();
         }
 
         Status = status;
     }
+
+    private void EnsureNotRetired()
+    {
+        if (Status == VehicleStatus.Retired)
+        {
+            throw new FleetRuleException(FleetErrorCodes.VehicleRetired, $"{Plate} is retired and can't be changed or brought back.");
+        }
+    }
+
+    /// <summary>Chassis numbers are compared upper case without spaces; blank means "not given".</summary>
+    public static string? NormalizeChassis(string? chassisNumber) =>
+        string.IsNullOrWhiteSpace(chassisNumber) ? null : Spaces().Replace(chassisNumber.Trim(), string.Empty).ToUpperInvariant();
 
     /// <summary>"wp  lb-4521 " → "WP LB-4521", so the same plate typed twice is the same plate.</summary>
     public static string NormalizePlate(string plate)

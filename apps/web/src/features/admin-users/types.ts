@@ -1,3 +1,4 @@
+import type { LicenceClass } from '@/lib/licenceClasses'
 import type { Paged } from '@/lib/paging'
 
 export type { Paged }
@@ -7,7 +8,8 @@ export type UserRole = 'customer' | 'driver' | 'mechanic' | 'coordinator' | 'fle
 
 export type AccountStatus = 'active' | 'deactivated'
 
-export type LicenceStatus = 'valid' | 'expiring' | 'expired'
+/** "missing": no expiry date recorded, so the driver can't be assigned until it is added. */
+export type LicenceStatus = 'valid' | 'expiring' | 'expired' | 'missing'
 
 export type DriverDetails = {
   licenceNumber: string
@@ -69,15 +71,24 @@ export type DriverRow = {
   /** Days left, for "Expires in 14 days". */
   expiresInDays: number | null
   availability: DriverAvailability
-  tripsThisMonth: number
+  /** Trip figures live in the Trips module and aren't in the driver list yet: null shows "–". */
+  tripsThisMonth: number | null
   kmThisMonth: number | null
 }
 
-export type DriversQuery = { search: string; licenceClass: string; status: DriverAvailability | 'all'; page: number }
+/** Drivers tab filters, as the API can apply them (trip-based states like "on trip" live in the Trips module). */
+export type DriversQuery = {
+  search: string
+  licenceClass: LicenceClass | 'all'
+  licence: LicenceStatus | 'all'
+  account: AccountStatus | 'all'
+  page: number
+}
 
 // ---- Customer companies tab -------------------------------------------------
 
-export type CompanyStatus = 'active' | 'pending-review' | 'inactive' | 'suspended'
+/** "active" while at least one contact can sign in; "inactive" when every contact is deactivated. */
+export type CompanyStatus = 'active' | 'inactive'
 
 export type CustomerCompany = {
   companyId: string
@@ -86,7 +97,8 @@ export type CustomerCompany = {
   brNumber: string
   contactName: string
   contactEmail: string
-  ordersThisMonth: number
+  /** Order and payment figures live in the Orders and Payments modules and aren't in this list yet: null shows "–". */
+  ordersThisMonth: number | null
   /** Second line under the order count: "LKR 1.28M total", "New applicant". */
   ordersNote: string
   /** null = not applicable yet (new applicant). */
@@ -100,7 +112,7 @@ export type CustomerCompany = {
   phone: string
 }
 
-export type CompaniesQuery = { search: string; status: CompanyStatus | 'all'; balance: 'any' | 'outstanding' | 'overdue'; page: number }
+export type CompaniesQuery = { search: string; status: CompanyStatus | 'all'; page: number }
 
 // ---- Roles & permissions tab ------------------------------------------------
 
@@ -117,15 +129,21 @@ export type ModulePermissions = {
 /** Staff roles an administrator can create directly (customers register themselves). */
 export type StaffRole = Exclude<UserRole, 'customer'>
 
+/** Roles an administrator can create; Fleet Administrators are set up by an operator (DI-02). */
+export type CreatableRole = Exclude<StaffRole, 'fleet-administrator'>
+
+/**
+ * What the Create user form sends (POST /auth/users). The person is emailed a setup link and chooses their own
+ * password, so the administrator never sets or sees one.
+ */
 export type CreateUserInput = {
   fullName: string
   nic: string
   email: string
   mobile: string
-  depot: string
-  role: StaffRole
-  signIn: 'setup-link' | 'temporary-password'
-  driver: { licenceNumber: string; licenceClass: string; licenceExpiry: string; licenceFileName: string | null } | null
+  role: CreatableRole
+  driver: { licenceNumber: string; licenceClass: LicenceClass; licenceExpiry: string } | null
 }
 
-export type CreateUserOptions = { nextEmployeeId: string; depots: string[]; licenceClasses: string[] }
+/** The approved application that holds the setup link; the account appears once the person activates it. */
+export type CreatedUser = { applicationId: string; reference: string; email: string; activationLinkExpiresAt: string }

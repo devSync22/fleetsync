@@ -64,6 +64,10 @@ namespace FleetSync.Modules.Fleet.Infrastructure.Persistence.Migrations
                         .HasPrecision(6, 2)
                         .HasColumnType("numeric(6,2)");
 
+                    b.Property<string>("ChassisNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -83,6 +87,9 @@ namespace FleetSync.Modules.Fleet.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<int?>("ModelYear")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Plate")
                         .IsRequired()
@@ -106,6 +113,10 @@ namespace FleetSync.Modules.Fleet.Infrastructure.Persistence.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ChassisNumber")
+                        .IsUnique()
+                        .HasFilter("\"ChassisNumber\" IS NOT NULL");
 
                     b.HasIndex("Plate")
                         .IsUnique();

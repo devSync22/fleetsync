@@ -51,8 +51,8 @@ import { CustomerLayout } from './layouts/CustomerLayout'
 import { RequireAuth } from './layouts/RequireAuth'
 
 /**
- * All routes, grouped per role area (/auth/*, /coordinator/*, /customer/*; /admin/* and /owner/*
- * get their own group and layout as their screens are built).
+ * All routes, grouped per role area (/auth/*, /coordinator/*, /customer/*, /admin/*; /owner/*
+ * gets its own group and layout when its screens are built).
  * Every role area sits behind RequireAuth with its allowed roles, so a signed-out
  * visitor is sent to sign in and a signed-in user with another role is sent to
  * their own area. (The screens inside still run on mock data until their APIs exist.)
@@ -131,7 +131,6 @@ export const router = createBrowserRouter([
   },
   {
     path: '/admin',
-    // Only Fleet Administrators reach /admin/*; other signed-in roles are sent to their own area.
     element: <RequireAuth roles={['fleet-administrator']} />,
     children: [
       {
@@ -140,7 +139,10 @@ export const router = createBrowserRouter([
           { index: true, element: <AdminDashboardPage /> },
           // Tabs (?tab=drivers) and the open profile (?user=USR-0142) are query values on one route.
           { path: 'users', element: <UserAccountsPage /> },
+          // Create user (KAN-233): the person is emailed a setup link.
           { path: 'users/new', element: <CreateUserPage /> },
+          // Email delivery log (KAN-356).
+          { path: 'emails', element: <EmailManagementPage /> },
           { path: 'applications', element: <ApplicationsPage /> },
           { path: 'applications/:applicationId', element: <ApplicationReviewPage /> },
           { path: 'vehicles', element: <VehiclesPage /> },
@@ -150,8 +152,6 @@ export const router = createBrowserRouter([
           { path: 'change-approvals', element: <ChangeApprovalsPage /> },
           { path: 'audit-log', element: <AuditLogPage /> },
           { path: 'mail', element: <MailPage role="admin" /> },
-          // Outgoing email log from the Email module (KAN-356), connected to the API.
-          { path: 'emails', element: <EmailManagementPage /> },
           // One route for both tabs so switching between them keeps the loaded profile.
           { path: 'profile/security?', element: <ProfileSettingsPage role="admin" /> },
           { path: '*', element: <NotFoundPage /> },

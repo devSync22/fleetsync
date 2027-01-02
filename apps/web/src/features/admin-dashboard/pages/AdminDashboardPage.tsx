@@ -1,4 +1,4 @@
-import { Activity, Plus, TrendingUp, Truck, Wrench } from 'lucide-react'
+import { Activity, TrendingUp, Truck, Wrench } from 'lucide-react'
 import { Link } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { KpiCard } from '@/components/shared/KpiCard'
@@ -6,6 +6,7 @@ import { KpiCardSkeleton } from '@/components/shared/KpiCardSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { TableSkeleton } from '@/components/shared/TableSkeleton'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/contexts/AuthContext'
 import { ChangeRequestsCard } from '../components/ChangeRequestsCard'
 import { PendingApplicationsCard } from '../components/PendingApplicationsCard'
 import { QuickActionsCard } from '../components/QuickActionsCard'
@@ -30,20 +31,23 @@ function plural(count: number, one: string, many: string) {
 export function AdminDashboardPage() {
   const { state, retry } = useAdminDashboard()
   const data = state.status === 'success' ? state.data : null
+  // The greeting uses the signed-in administrator's first name.
+  const { user } = useAuth()
+  const firstName = user?.fullName.split(' ')[0] ?? ''
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         className="items-start"
-        title={data ? `${greeting()}, ${data.adminFirstName}` : 'Dashboard'}
+        title={data && firstName ? `${greeting()}, ${firstName}` : 'Dashboard'}
         description={
           data && (
             <div className="flex flex-col gap-2">
               <span>
-                {data.pendingApplications.length + data.changeRequests.length === 0
+                {data.pendingApplicationCount + data.changeRequestCount === 0
                   ? 'Nothing is waiting for your review.'
-                  : `${plural(data.pendingApplications.length, 'account application', 'account applications')} and ${plural(
-                      data.changeRequests.length,
+                  : `${plural(data.pendingApplicationCount, 'account application', 'account applications')} and ${plural(
+                      data.changeRequestCount,
                       'profile change',
                       'profile changes',
                     )} are waiting for your review.`}
@@ -57,11 +61,9 @@ export function AdminDashboardPage() {
             <Button asChild variant="outline">
               <Link to="/admin/audit-log?export=1">Export audit log</Link>
             </Button>
+            {/* "Create user" is hidden until the API can create accounts; approvals create them for now. */}
             <Button asChild>
-              <Link to="/admin/users/new">
-                <Plus aria-hidden />
-                Create user
-              </Link>
+              <Link to="/admin/applications">Review applications</Link>
             </Button>
           </>
         }
@@ -104,14 +106,14 @@ export function AdminDashboardPage() {
               icon={Wrench}
               tone="pending"
               label="Pending applications"
-              value={data.pendingApplications.length}
-              meta={data.pendingApplications.length ? `Oldest waiting ${data.oldestApplicationWait}` : 'All reviewed'}
+              value={data.pendingApplicationCount}
+              meta={data.pendingApplicationCount ? `Oldest waiting ${data.oldestApplicationWait}` : 'All reviewed'}
             />
             <KpiCard
               icon={Activity}
               tone="info"
               label="Profile change requests"
-              value={data.changeRequests.length}
+              value={data.changeRequestCount}
               meta="Awaiting your approval"
             />
             <KpiCard

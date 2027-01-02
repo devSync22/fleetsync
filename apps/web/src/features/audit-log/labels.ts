@@ -1,4 +1,4 @@
-import type { AuditModule, AuditPeriod } from './types'
+import type { AuditCategory, AuditPeriod } from './types'
 
 /** "Today, 19 Oct" style label for the period filter. */
 export function periodOptions(now = new Date()): { id: AuditPeriod; label: string }[] {
@@ -11,11 +11,23 @@ export function periodOptions(now = new Date()): { id: AuditPeriod; label: strin
   ]
 }
 
-export const auditModules: AuditModule[] = ['Applications', 'Auth', 'Maintenance', 'Orders', 'Payments', 'Reference data', 'Roles', 'Trips', 'Users', 'Vehicles']
+/** Short names for the Module filter and the row chips. */
+export const categoryLabels: Record<AuditCategory, string> = {
+  'sign-in': 'Sign-in',
+  applications: 'Applications',
+  accounts: 'Accounts',
+  'profile-changes': 'Profile changes',
+  other: 'Other',
+}
 
-/** Module names as the details panel writes them ("Users" → "User accounts"). */
-export const moduleLongNames: Partial<Record<AuditModule, string>> = {
-  Users: 'User accounts',
-  Auth: 'Sign-in and security',
-  Roles: 'Roles & permissions',
+/** The categories the API can filter by ("other" can't be filtered). */
+export const filterableCategories: Exclude<AuditCategory, 'other'>[] = ['sign-in', 'applications', 'accounts', 'profile-changes']
+
+/** Longer names for the details panel. */
+export const categoryLongNames: Record<AuditCategory, string> = {
+  'sign-in': 'Sign-in and security',
+  applications: 'Account applications',
+  accounts: 'User accounts',
+  'profile-changes': 'Profile change requests',
+  other: 'Other',
 }

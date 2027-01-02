@@ -13,20 +13,17 @@ import { StatusFilterCards } from '../components/StatusFilterCards'
 import { VehiclesTable } from '../components/VehiclesTable'
 import { useVehicles } from '../hooks/useVehicles'
 import { getAllVehicles, setVehicleStatus } from '../services/vehiclesApi'
-import type { ManualVehicleStatus, Vehicle, VehicleStatus } from '../types'
-import { manualStatuses, vehicleTypeLabel, vehicleTypes } from '../vehicleLabels'
+import type { Vehicle, VehicleStatus } from '../types'
+import { manualStatuses, statusFilters, vehicleTypeLabel, vehicleTypes } from '../vehicleLabels'
 
 const typeOptions = [{ id: 'all', label: 'All types' }, ...vehicleTypes.map((t) => ({ id: t.id, label: t.label }))]
-const statusOptions = [
-  { id: 'all', label: 'All statuses' },
-  { id: 'available', label: 'Available' },
-  { id: 'on-trip', label: 'On trip' },
-  { id: 'trip-scheduled', label: 'Trip scheduled' },
-  { id: 'in-maintenance', label: 'In maintenance' },
-  { id: 'out-of-service', label: 'Out of service' },
-]
+// "All" hides retired vehicles; pick "Retired" to see them.
+const statusOptions = statusFilters.map((f) => ({ id: f.id, label: f.id === 'all' ? 'All statuses' : f.label }))
 
-/** "Admin — Vehicles" (110:3108): every vehicle in the fleet, filterable by status, type and search. */
+/**
+ * "Admin — Vehicles" (110:3108): every vehicle in the fleet, filterable by status, type and search. The frame's
+ * "Next service" column needs service types from the Maintenance module and is left out until it exists.
+ */
 export function VehiclesPage() {
   const { state, retry, query, setQuery } = useVehicles()
   const statusChange = useAction(setVehicleStatus)
@@ -34,7 +31,7 @@ export function VehiclesPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const counts = state.status === 'success' ? state.data.statusCounts : null
 
-  async function changeStatus(vehicle: Vehicle, status: ManualVehicleStatus) {
+  async function changeStatus(vehicle: Vehicle, status: VehicleStatus) {
     const updated = await statusChange.run(vehicle.plate, status)
     if (updated) {
       setNotice(`${updated.plate} is now marked ${manualStatuses.find((m) => m.id === status)?.label ?? status}.`)
@@ -47,8 +44,8 @@ export function VehiclesPage() {
     if (!rows) return
     downloadCsv(
       `vehicles-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Registration', 'Model', 'Year', 'Type', 'Capacity', 'Odometer (km)', 'Status'],
-      rows.map((v) => [v.plate, v.model, v.year, vehicleTypeLabel(v.type), `${v.capacity} ${v.capacityUnit}`, v.odometerKm, v.status]),
+      ['Registration', 'Make', 'Model', 'Year', 'Chassis no.', 'Type', 'Capacity (t)', 'Home base', 'Odometer (km)', 'Status'],
+      rows.map((v) => [v.plate, v.make, v.model, v.year, v.chassisNo, vehicleTypeLabel(v.type), v.capacityTonnes, v.homeBase, v.odometerKm, v.status]),
     )
   }
 

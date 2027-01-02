@@ -66,6 +66,20 @@ internal sealed class AuthEmails(IOptions<AuthOptions> options)
         This link expires in {Lifetimes.StaffActivationDays} days.
         """);
 
+    /// <summary>Sent when a Fleet Administrator creates a staff account directly (KAN-233).</summary>
+    public EmailMessage StaffAccountCreated(string to, string firstName, string token) => new(
+        to,
+        "Your FleetSync account is ready",
+        $"""
+        Hi {firstName},
+
+        A Fleet Administrator created a FleetSync staff account for you. Create your password to start using it:
+
+        {AppendToken(Links.ActivationUrl, token)}
+
+        This link expires in {Lifetimes.StaffActivationDays} days.
+        """);
+
     public EmailMessage CustomerApproved(string to, string firstName) => new(
         to,
         "Your FleetSync account was approved",

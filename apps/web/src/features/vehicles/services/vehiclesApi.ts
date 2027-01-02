@@ -1,102 +1,132 @@
-import { paginate, textMatches } from '@/lib/paging'
-import { ApiError } from '@/services/apiClient'
-import { mockRequest } from '@/services/mockRequest'
-import { vehiclesMock } from '../mocks/vehiclesMock'
-import type { ManualVehicleStatus, Vehicle, VehicleInput, VehiclesPage, VehiclesQuery, VehicleStatus } from '../types'
+import { PAGE_SIZE } from '@/lib/paging'
+import { apiClient } from '@/services/apiClient'
+import type { Vehicle, VehicleInput, VehiclesPage, VehiclesQuery, VehicleStatus, VehicleType } from '../types'
 
 /*
- * Mocked until the Fleet module endpoints exist. Planned calls:
- *   getVehicles      → apiClient.get<VehiclesPage>('/vehicles', { params: query })
- *   getVehicle       → apiClient.get<Vehicle>(`/vehicles/${encodeURIComponent(plate)}`)
- *   createVehicle    → apiClient.post<Vehicle>('/vehicles', input)
- *   updateVehicle    → apiClient.put<Vehicle>(`/vehicles/${encodeURIComponent(plate)}`, input)
- *   setVehicleStatus → apiClient.put(`/vehicles/${encodeURIComponent(plate)}/status`, { status })
- * Changes are kept in memory for the session. In dev, `?mock=error` / `?mock=empty` preview those states.
+ * The Fleet Administrator's Manage Vehicles, from the Fleet module (KAN-233), addressed by plate:
+ *   GET  /fleet/admin/vehicles?search&type&status&page&pageSize   list + counts per status (retired only when asked)
+ *   GET  /fleet/admin/vehicles/{plate}                            one vehicle
+ *   POST /fleet/admin/vehicles                                    add (status Available, first odometer reading)
+ *   PUT  /fleet/admin/vehicles/{plate}                            edit (plate fixed; a higher odometer = new reading)
+ *   PUT  /fleet/admin/vehicles/{plate}/status   { status }        available / under-maintenance / out-of-service / retired
  */
 
-const vehicles: Vehicle[] = vehiclesMock.map((v) => ({ ...v }))
+// ---- API shapes -----------------------------------------------------------------
 
-/** Shortest service interval in Reference data (Oil & filter, every 5,000 km), used for new vehicles. */
-const FIRST_SERVICE_INTERVAL_KM = 5000
-
-/** "wp cab 4521" → "WP CAB-4521"-ish comparison key, so spacing and dashes don't create duplicates. */
-const plateKey = (plate: string) => plate.toUpperCase().replace(/[\s-]/g, '')
-
-function findVehicle(plate: string) {
-  const vehicle = vehicles.find((v) => plateKey(v.plate) === plateKey(plate))
-  if (!vehicle) throw new ApiError(`Vehicle ${plate} was not found.`, 404)
-  return vehicle
+type ApiVehicle = {
+  id: string
+  plate: string
+  make: string | null
+  model: string
+  modelYear: number | null
+  chassisNumber: string | null
+  vehicleType: VehicleType
+  capacityTonnes: number
+  homeBase: string
+  status: VehicleStatus
+  currentOdometerKm: number
 }
 
-export async function getVehicles(query: VehiclesQuery): Promise<VehiclesPage> {
-  const scenario = await mockRequest()
-  const source = scenario === 'empty' ? [] : vehicles
-  const statusCounts = { all: source.length } as VehiclesPage['statusCounts']
-  for (const status of ['available', 'on-trip', 'trip-scheduled', 'in-maintenance', 'out-of-service'] as VehicleStatus[]) {
-    statusCounts[status] = source.filter((v) => v.status === status).length
+type ApiVehicleList = {
+  items: ApiVehicle[]
+  page: number
+  pageSize: number
+  totalCount: number
+  statusCounts: { all: number; available: number; underMaintenance: number; outOfService: number; retired: number }
+}
+
+// ---- Mapping --------------------------------------------------------------------
+
+function toVehicle(v: ApiVehicle): Vehicle {
+  return {
+    plate: v.plate,
+    make: v.make,
+    model: v.model,
+    year: v.modelYear,
+    chassisNo: v.chassisNumber,
+    type: v.vehicleType,
+    capacityTonnes: v.capacityTonnes,
+    homeBase: v.homeBase,
+    odometerKm: v.currentOdometerKm,
+    status: v.status,
   }
-  const rows = source.filter(
-    (v) =>
-      (query.type === 'all' || v.type === query.type) &&
-      (query.status === 'all' || v.status === query.status) &&
-      (textMatches(v.plate, query.search) || textMatches(v.model, query.search) || textMatches(v.chassisNo, query.search)),
-  )
-  return { ...paginate(rows, query.page), statusCounts }
+}
+
+/** The form's values as the API's save body (blank optional fields become null). */
+function toBody(input: VehicleInput) {
+  return {
+    plate: input.plate.trim(),
+    make: input.make.trim() || null,
+    model: input.model.trim(),
+    modelYear: input.year,
+    chassisNumber: input.chassisNo.trim() || null,
+    vehicleType: input.type,
+    capacityTonnes: input.capacityTonnes,
+    homeBase: input.homeBase.trim(),
+    odometerKm: input.odometerKm,
+  }
+}
+
+const vehicleUrl = (plate: string) => `/fleet/admin/vehicles/${encodeURIComponent(plate)}`
+
+// ---- Calls ----------------------------------------------------------------------
+
+export async function getVehicles(query: VehiclesQuery): Promise<VehiclesPage> {
+  const { data } = await apiClient.get<ApiVehicleList>('/fleet/admin/vehicles', {
+    params: {
+      search: query.search.trim() || undefined,
+      type: query.type === 'all' ? undefined : query.type,
+      status: query.status === 'all' ? undefined : query.status,
+      page: query.page,
+      pageSize: PAGE_SIZE,
+    },
+  })
+  const c = data.statusCounts
+  return {
+    items: data.items.map(toVehicle),
+    total: data.totalCount,
+    page: data.page,
+    pageSize: data.pageSize,
+    pageCount: Math.max(1, Math.ceil(data.totalCount / data.pageSize)),
+    statusCounts: {
+      all: c.all,
+      available: c.available,
+      'under-maintenance': c.underMaintenance,
+      'out-of-service': c.outOfService,
+      retired: c.retired,
+    },
+  }
 }
 
 export async function getVehicle(plate: string): Promise<Vehicle> {
-  await mockRequest()
-  return { ...findVehicle(plate) }
+  const { data } = await apiClient.get<ApiVehicle>(vehicleUrl(plate))
+  return toVehicle(data)
 }
 
-function normalisePlate(plate: string) {
-  return plate.trim().toUpperCase().replace(/\s+/g, ' ')
+export async function setVehicleStatus(plate: string, status: VehicleStatus): Promise<Vehicle> {
+  const { data } = await apiClient.put<ApiVehicle>(`${vehicleUrl(plate)}/status`, { status })
+  return toVehicle(data)
 }
 
+/** Adds the vehicle; a status other than Available is set straight after (new vehicles start Available). */
 export async function createVehicle(input: VehicleInput): Promise<Vehicle> {
-  await mockRequest()
-  if (vehicles.some((v) => plateKey(v.plate) === plateKey(input.plate))) {
-    throw new ApiError(`A vehicle with registration ${normalisePlate(input.plate)} already exists.`, 409)
-  }
-  const vehicle: Vehicle = {
-    ...input,
-    plate: normalisePlate(input.plate),
-    chassisNo: '—',
-    nextService: { kind: 'due-in', km: FIRST_SERVICE_INTERVAL_KM - (input.odometerKm % FIRST_SERVICE_INTERVAL_KM) },
-  }
-  vehicles.unshift(vehicle)
-  return vehicle
+  const { data } = await apiClient.post<ApiVehicle>('/fleet/admin/vehicles', toBody(input))
+  return input.status === 'available' ? toVehicle(data) : setVehicleStatus(data.plate, input.status)
 }
 
-export async function updateVehicle(plate: string, input: VehicleInput): Promise<Vehicle> {
-  await mockRequest()
-  const vehicle = findVehicle(plate)
-  if (input.odometerKm < vehicle.odometerKm) {
-    throw new ApiError(`The odometer can’t go down (it was ${vehicle.odometerKm.toLocaleString('en-LK')} km).`, 422)
-  }
-  const automatic = vehicle.status === 'on-trip' || vehicle.status === 'trip-scheduled'
-  // The registration number is the key and can't change; trip-driven statuses are kept.
-  Object.assign(vehicle, { ...input, plate: vehicle.plate, status: automatic ? vehicle.status : input.status })
-  if (vehicle.nextService.kind === 'due-in') {
-    vehicle.nextService = { kind: 'due-in', km: Math.max(0, vehicle.nextService.km - (input.odometerKm - vehicle.odometerKm)) }
-  }
-  return { ...vehicle }
+/** Saves the details, then the status if it changed (two calls: the status has its own endpoint). */
+export async function updateVehicle(plate: string, input: VehicleInput, currentStatus: VehicleStatus): Promise<Vehicle> {
+  const { data } = await apiClient.put<ApiVehicle>(vehicleUrl(plate), toBody(input))
+  return input.status === currentStatus ? toVehicle(data) : setVehicleStatus(data.plate, input.status)
 }
 
-export async function setVehicleStatus(plate: string, status: ManualVehicleStatus): Promise<Vehicle> {
-  await mockRequest()
-  const vehicle = findVehicle(plate)
-  if (vehicle.status === 'on-trip' || vehicle.status === 'trip-scheduled') {
-    throw new ApiError(`${vehicle.plate} has a trip. Wait for it to finish, or ask a coordinator to reassign it.`, 409)
-  }
-  vehicle.status = status
-  if (status === 'in-maintenance') vehicle.nextService = { kind: 'in-workshop' }
-  else if (vehicle.nextService.kind === 'in-workshop') vehicle.nextService = { kind: 'due-in', km: FIRST_SERVICE_INTERVAL_KM }
-  return { ...vehicle }
-}
-
-/** Every vehicle (all pages) for the Export button. */
+/** Every vehicle that isn't retired (100 per request), for the Export button. */
 export async function getAllVehicles(): Promise<Vehicle[]> {
-  await mockRequest()
-  return vehicles.map((v) => ({ ...v }))
+  const vehicles: Vehicle[] = []
+  for (let page = 1; ; page += 1) {
+    const { data } = await apiClient.get<ApiVehicleList>('/fleet/admin/vehicles', { params: { page, pageSize: 100 } })
+    vehicles.push(...data.items.map(toVehicle))
+    if (data.items.length === 0 || page * 100 >= data.totalCount) break
+  }
+  return vehicles
 }

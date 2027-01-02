@@ -45,14 +45,19 @@ public static class FleetModule
         services.AddScoped<IVehicleDirectory, VehicleDirectory>();
         services.AddScoped<IOdometerRecorder, OdometerRecorder>();
 
+        // The Fleet Administrator's Manage Vehicles (KAN-233).
+        services.AddScoped<VehicleAdministration>();
+
         services.AddHostedService<DevVehiclesSeeder>();
 
         return services;
     }
 
     /// <summary>
-    /// Maps the Fleet endpoints under <see cref="RoutePrefix"/>. For now only the coordinator's read-only vehicle list
-    /// (<see cref="FleetSyncPolicies.RequireOperations"/>).
+    /// Maps the Fleet endpoints under <see cref="RoutePrefix"/>: the coordinator's read-only vehicle list
+    /// (<see cref="FleetSyncPolicies.RequireOperations"/>) and, under <c>/admin</c>, the Fleet Administrator's Manage
+    /// Vehicles (<see cref="FleetSyncPolicies.RequireFleetAdministrator"/>). Separate groups, because policies on a
+    /// group and a nested group would both have to pass.
     /// </summary>
     public static IEndpointRouteBuilder MapFleetEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -61,6 +66,12 @@ public static class FleetModule
             .RequireAuthorization(FleetSyncPolicies.RequireOperations);
 
         group.MapVehicleEndpoints();
+
+        var admin = endpoints.MapGroup($"{RoutePrefix}/admin")
+            .WithTags("Fleet")
+            .RequireAuthorization(FleetSyncPolicies.RequireFleetAdministrator);
+
+        admin.MapAdminVehicleEndpoints();
 
         return endpoints;
     }

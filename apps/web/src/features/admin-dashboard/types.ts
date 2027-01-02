@@ -33,12 +33,15 @@ export type AuditEvent = {
 }
 
 export type AdminDashboard = {
-  adminFirstName: string
   activeUsers: number
   deactivatedUsers: number
+  /** The oldest few pending applications (the API sends at most 5); the full count is below. */
   pendingApplications: PendingApplication[]
+  pendingApplicationCount: number
   oldestApplicationWait: string
+  /** The oldest few pending profile changes (at most 5); the full count is below. */
   changeRequests: PendingChangeRequest[]
+  changeRequestCount: number
   auditEventsToday: number
   lastAuditEventAt: string
   usersByRole: RoleCount[]

@@ -19,7 +19,8 @@ const statusOptions = [
 
 type AllUsersTabProps = {
   onView: (userId: string) => void
-  onChangeRole: (user: UserAccount) => void
+  /** Left out where roles can't be changed (e.g. the read-only owner view). */
+  onChangeRole?: (user: UserAccount) => void
   onDeactivate: (user: UserAccount) => void
 }
 

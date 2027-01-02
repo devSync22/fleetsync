@@ -13,8 +13,8 @@ export const isReferenceTab = (value: string | null): value is ReferenceTab => r
 
 /** Column headings and help text for the simple lookup lists. */
 export const lookupCopy: Record<LookupListId, { nameHeader: string; detailHeader: string; note: string }> = {
-  'vehicle-types': { nameHeader: 'Vehicle type', detailHeader: 'Description', note: 'Used on Add vehicle and to match vehicles to orders.' },
+  'vehicle-types': { nameHeader: 'Vehicle type', detailHeader: 'Description', note: 'Used on Add vehicle, for fare prices and to match vehicles to orders.' },
   'cargo-types': { nameHeader: 'Cargo type', detailHeader: 'Handling', note: 'Customers pick one when they place an order.' },
-  depots: { nameHeader: 'Depot', detailHeader: 'Address', note: 'Staff are assigned to a depot when their account is created.' },
-  'licence-classes': { nameHeader: 'Licence class', detailHeader: 'Allows', note: 'Checked against the vehicle type when a driver is assigned.' },
+  depots: { nameHeader: 'Depot', detailHeader: 'Vehicles kept there', note: 'The home bases entered on Vehicles; a new one appears here once a vehicle uses it.' },
+  'licence-classes': { nameHeader: 'Licence class', detailHeader: 'Allows', note: 'Recorded for each driver on their account and licence changes.' },
 }

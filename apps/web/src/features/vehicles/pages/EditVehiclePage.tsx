@@ -20,7 +20,9 @@ export function EditVehiclePage() {
   const save = useAction(updateVehicle)
 
   async function submit(input: VehicleInput) {
-    const vehicle = await save.run(plate, input)
+    if (state.status !== 'success') return
+    // The current status decides whether a separate status change is needed after saving the details.
+    const vehicle = await save.run(plate, input, state.data.status)
     if (vehicle) navigate(`/admin/vehicles?search=${encodeURIComponent(vehicle.plate)}`)
   }
 

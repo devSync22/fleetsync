@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
-import { ArrowDown, Lock } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { Link } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useAuditEvent } from '../hooks/useAuditEvent'
-import { moduleLongNames } from '../labels'
+import { categoryLongNames } from '../labels'
 
 function Row({ label, children, mono = false }: { label: string; children: ReactNode; mono?: boolean }) {
   return (
@@ -21,10 +21,16 @@ type EventDetailsPanelProps = {
   eventId: string
   /** "All events for this record": searches the log for the record. */
   onShowRecordEvents: (record: string) => void
+  /** Where "View user" goes: the admin's User accounts or the owner's User profiles. */
+  userPagePath: string
 }
 
-/** "Event details" side panel: the full, read-only record of one audit event. */
-export function EventDetailsPanel({ eventId, onShowRecordEvents }: EventDetailsPanelProps) {
+/**
+ * "Event details" side panel: the full, read-only record of one audit event.
+ * The frame's before/after "Changes", device and session rows are left out: the API records a
+ * free-text "Details" line and the IP address instead.
+ */
+export function EventDetailsPanel({ eventId, onShowRecordEvents, userPagePath }: EventDetailsPanelProps) {
   const { state } = useAuditEvent(eventId)
   const e = state.status === 'success' ? state.data : null
 
@@ -61,47 +67,24 @@ export function EventDetailsPanel({ eventId, onShowRecordEvents }: EventDetailsP
           </div>
           <dl className="flex flex-col gap-3">
             <Row label="When">{new Date(e.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Row>
-            <Row label="Done by">{e.userName === 'System' ? `System (${e.userRole})` : `${e.userName} (${e.userRole})`}</Row>
+            <Row label="Done by">{`${e.userName} (${e.userRole})`}</Row>
+            {e.recordLabel && <Row label="Account">{e.recordLabel}</Row>}
             <Row label="Record" mono>
-              {e.recordLabel ? `${e.record} · ${e.recordLabel}` : e.record}
+              {e.record}
             </Row>
-            <Row label="Module">{moduleLongNames[e.module] ?? e.module}</Row>
+            <Row label="Module">{categoryLongNames[e.category]}</Row>
           </dl>
 
-          {e.changes.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <h4 className="text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Changes</h4>
-              {e.changes.map((c) => (
-                // Before in grey, after on accent-soft; the old value is never struck through.
-                <div key={c.field} className="flex flex-col gap-1">
-                  <div className="rounded-lg bg-secondary px-2.5 py-1.5">
-                    <span className="text-[11px] text-muted-foreground">{c.field} · before</span>
-                    <p className="text-[13px] text-muted-foreground">{c.before}</p>
-                  </div>
-                  <ArrowDown className="ml-2 size-3.5 text-muted-foreground" aria-label="changed to" />
-                  <div className="rounded-lg bg-brand-soft px-2.5 py-1.5">
-                    <span className="text-[11px] text-brand">{c.field} · after</span>
-                    <p className="text-[13px] font-medium">{c.after}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
           <dl className="flex flex-col gap-3">
-            {e.reason && <Row label="Reason">{e.reason}</Row>}
+            {e.details && <Row label="Details">{e.details}</Row>}
             <Row label="IP address" mono>
-              {e.ipAddress}
-            </Row>
-            <Row label="Device">{e.device}</Row>
-            <Row label="Session" mono>
-              {e.sessionId}
+              {e.ipAddress ?? '—'}
             </Row>
           </dl>
 
           <div className="flex flex-wrap gap-4 text-[13px] font-semibold text-brand">
             {(e.recordUserId ?? e.userId) && (
-              <Link to={`/admin/users?user=${e.recordUserId ?? e.userId}`} className="hover:underline">
+              <Link to={`${userPagePath}?user=${e.recordUserId ?? e.userId}`} className="hover:underline">
                 View user
               </Link>
             )}

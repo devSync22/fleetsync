@@ -6,7 +6,11 @@ export const requestedRoleLabels: Record<RequestedRole, string> = {
   driver: 'Driver',
   mechanic: 'Mechanic',
   coordinator: 'Operational Coordinator',
+  owner: 'Fleet Owner',
 }
+
+/** Sri Lankan licence groups, named as the API sends them (shared with User accounts). */
+export { licenceClassLabels } from '@/lib/licenceClasses'
 
 export const applicantTypeLabels: Record<ApplicantType, string> = { staff: 'Staff', company: 'Company' }
 

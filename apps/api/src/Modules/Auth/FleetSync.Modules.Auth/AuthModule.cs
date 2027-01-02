@@ -67,6 +67,8 @@ public static class AuthModule
         // (FleetSync.Api/Security/SharedPolicies.cs). Only the module's own policy is registered here.
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthPolicies.AuditTrailReader, policy =>
+                policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator, AuthRoles.Owner))
+            .AddPolicy(AuthPolicies.UserDirectoryReader, policy =>
                 policy.RequireAuthenticatedUser().RequireRole(AuthRoles.FleetAdministrator, AuthRoles.Owner));
 
         // Readiness probe: /health/ready reports unhealthy if the auth tables can't be reached.
@@ -100,6 +102,9 @@ public static class AuthModule
         services.AddScoped<PasswordResetService>();
         services.AddScoped<ProfileChangeService>();
         services.AddScoped<UserAdministrationService>();
+        // KAN-233: Fleet Administrator account tools and read models.
+        services.AddScoped<StaffAccountService>();
+        services.AddScoped<AdminDirectoryService>();
 
         // Public contracts for other modules: read-only staff lookups (Trips) and customer lookups (Orders).
         services.AddScoped<IStaffDirectory, StaffDirectory>();
@@ -124,6 +129,7 @@ public static class AuthModule
         group.MapApplicationEndpoints(options);
         group.MapAccountEndpoints();
         group.MapProfileAndUserEndpoints();
+        group.MapAdminEndpoints();
 
         return endpoints;
     }

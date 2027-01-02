@@ -8,29 +8,44 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { TablePagination } from '@/components/shared/TablePagination'
 import { TableSkeleton } from '@/components/shared/TableSkeleton'
 import { Button } from '@/components/ui/button'
-import { SearchX } from 'lucide-react'
+import { Lock, SearchX } from 'lucide-react'
 import { AuditTable } from '../components/AuditTable'
 import { EventDetailsPanel } from '../components/EventDetailsPanel'
 import { ExportAuditDialog } from '../components/ExportAuditDialog'
 import { NoEventSelected } from '../components/NoEventSelected'
 import { useAuditLog } from '../hooks/useAuditLog'
-import { auditModules, periodOptions } from '../labels'
+import { categoryLabels, filterableCategories, periodOptions } from '../labels'
 
 const resultOptions = [
   { id: 'all', label: 'All results' },
   { id: 'success', label: 'Success' },
   { id: 'failed', label: 'Failed' },
 ]
-const moduleOptions = [{ id: 'all', label: 'All modules' }, ...auditModules.map((m) => ({ id: m, label: m }))]
+const moduleOptions = [{ id: 'all', label: 'All modules' }, ...filterableCategories.map((c) => ({ id: c, label: categoryLabels[c] }))]
+
+/** Admins manage and export the log; the Fleet Owner sees the same records as a read-only "Audit trail". */
+type AuditRole = 'admin' | 'owner'
+
+const copy: Record<AuditRole, { title: string; description: string }> = {
+  admin: {
+    title: 'Audit log',
+    description: 'Sign-ins, account applications, account changes and profile change decisions. Records are read-only and kept for 7 years.',
+  },
+  owner: {
+    title: 'Audit trail',
+    description: 'Who changed what, and when. Read only — the Fleet Administrator manages and exports the full audit log.',
+  },
+}
 
 /**
- * "Admin — Audit log" (95:1894) and its Export dialog (106:2706). Read-only.
- * `?export=1` (from the dashboard's "Export audit log") opens the export dialog straight away.
+ * "Admin — Audit log" (95:1894) with its Export dialog (106:2706), and "Owner — Audit trail" (117:3402).
+ * `?export=1` (from the admin dashboard's "Export audit log") opens the export dialog straight away.
  */
-export function AuditLogPage() {
+export function AuditLogPage({ role = 'admin' }: { role?: AuditRole }) {
+  const canExport = role === 'admin'
   const { state, retry, query, setQuery } = useAuditLog()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [exporting, setExporting] = useState(searchParams.get('export') === '1')
+  const [exporting, setExporting] = useState(canExport && searchParams.get('export') === '1')
   const [notice, setNotice] = useState<string | null>(null)
   const data = state.status === 'success' ? state.data : null
   // With nothing picked, show the first event of the page.
@@ -42,7 +57,7 @@ export function AuditLogPage() {
   const summary = data
     ? `Showing ${first}–${last} of ${data.total.toLocaleString('en-LK')} events ${query.period === 'today' ? 'today' : `in the ${periodLabel}`}`
     : ''
-  const userOptions = [{ id: 'all', label: 'All users' }, ...(data?.users ?? []).map((u) => ({ id: u, label: u }))]
+  const userOptions = [{ id: 'all', label: 'All users' }, ...(data?.users ?? []).map((u) => ({ id: u.id, label: u.name }))]
 
   function closeExport() {
     setExporting(false)
@@ -58,12 +73,19 @@ export function AuditLogPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Audit log"
-        description="Every sign-in, create, update and delete across the system. Records are read-only and kept for 7 years."
+        title={copy[role].title}
+        description={copy[role].description}
         actions={
-          <Button type="button" variant="outline" onClick={() => setExporting(true)}>
-            Export report
-          </Button>
+          canExport ? (
+            <Button type="button" variant="outline" onClick={() => setExporting(true)}>
+              Export report
+            </Button>
+          ) : (
+            <span className="flex items-center gap-1.5 rounded-md px-3 py-2 text-[13px] text-muted-foreground">
+              <Lock className="size-3.5" aria-hidden />
+              Read only
+            </span>
+          )
         }
       />
 
@@ -71,7 +93,7 @@ export function AuditLogPage() {
         <ListSearchBox
           value={query.search}
           onChange={(v) => setQuery('search', v, { replace: true })}
-          placeholder="Search user, action or record ID"
+          placeholder="Search name, email, action code or record ID"
           className="w-auto min-w-[260px] flex-1"
         />
         <div className="flex flex-wrap justify-end gap-3">
@@ -123,7 +145,12 @@ export function AuditLogPage() {
         </section>
 
         {selectedId ? (
-          <EventDetailsPanel key={selectedId} eventId={selectedId} onShowRecordEvents={(record) => setQuery('search', record)} />
+          <EventDetailsPanel
+            key={selectedId}
+            eventId={selectedId}
+            userPagePath={role === 'owner' ? '/owner/users' : '/admin/users'}
+            onShowRecordEvents={(record) => setQuery('search', record)}
+          />
         ) : (
           <NoEventSelected />
         )}
@@ -132,10 +159,11 @@ export function AuditLogPage() {
       {exporting && (
         <ExportAuditDialog
           filters={{ user: query.user, module: query.module, result: query.result }}
+          userName={data?.users.find((u) => u.id === query.user)?.name ?? null}
           onClose={closeExport}
           onExported={(count) => {
             closeExport()
-            setNotice(`${count.toLocaleString('en-LK')} events were exported. The export was recorded in the audit log.`)
+            setNotice(`${count.toLocaleString('en-LK')} events were exported.`)
           }}
         />
       )}

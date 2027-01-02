@@ -13,42 +13,28 @@ import { ApproveDialog } from '../components/ApproveDialog'
 import { ChecksCard } from '../components/ChecksCard'
 import { DocumentsCard } from '../components/DocumentsCard'
 import { DrivingLicenceCard } from '../components/DrivingLicenceCard'
-import { InternalNoteCard } from '../components/InternalNoteCard'
 import { RejectDialog } from '../components/RejectDialog'
 import { TimelineCard } from '../components/TimelineCard'
 import { useApplication } from '../hooks/useApplication'
-import { useApprovalOptions } from '../hooks/useApprovalOptions'
 import { applicantTypeLabels, requestedRoleLabels } from '../labels'
-import { expiryProblem } from '../licenceRules'
-import type { ApplicationDetail, ApprovalOptions, LicenceDetails } from '../types'
+import type { ApplicationDetail } from '../types'
 
 type ReviewProps = {
   application: ApplicationDetail
-  options: ApprovalOptions | null
   onUpdated: (application: ApplicationDetail) => void
 }
 
-/** The loaded Review page. Kept separate so the licence form starts from the application's saved values. */
-function Review({ application: a, options, onUpdated }: ReviewProps) {
-  const isDriver = a.requestedRole === 'driver'
+/** What the Approved banner says about the account. */
+function accountState(a: ApplicationDetail) {
+  if (a.requestedRole === 'customer') return 'The customer account is active.'
+  return a.activated ? 'The applicant has set their password and the account is active.' : 'Waiting for the applicant to set their password.'
+}
+
+/** The loaded Review page. */
+function Review({ application: a, onUpdated }: ReviewProps) {
   const open = a.status === 'pending-review'
-  const [licence, setLicence] = useState<LicenceDetails>(
-    () => a.licence ?? { licenceClass: options?.licenceClasses[1] ?? 'Heavy vehicle (C)', licenceNumber: '', licenceExpiry: '' },
-  )
-  const [showLicenceErrors, setShowLicenceErrors] = useState(false)
   const [dialog, setDialog] = useState<'approve' | 'reject' | null>(null)
   const [outcome, setOutcome] = useState<string | null>(null)
-
-  const licenceReady = !isDriver || (licence.licenceNumber.trim() !== '' && expiryProblem(licence.licenceExpiry) === null)
-
-  function startApprove() {
-    // Drivers can't be approved until the licence details are entered and valid.
-    if (!licenceReady) {
-      setShowLicenceErrors(true)
-      return
-    }
-    setDialog('approve')
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -79,7 +65,7 @@ function Review({ application: a, options, onUpdated }: ReviewProps) {
               <Button type="button" variant="destructive" onClick={() => setDialog('reject')}>
                 Reject
               </Button>
-              <Button type="button" onClick={startApprove} disabled={!options}>
+              <Button type="button" onClick={() => setDialog('approve')}>
                 Approve
               </Button>
             </div>
@@ -87,48 +73,37 @@ function Review({ application: a, options, onUpdated }: ReviewProps) {
         </div>
       </div>
 
-      {outcome && <Banner tone={a.status === 'approved' ? 'success' : 'info'} title={a.status === 'approved' ? 'Account created' : 'Application rejected'} message={outcome} action={<Button asChild variant="outline" size="sm"><Link to="/admin/applications">Back to applications</Link></Button>} />}
+      {outcome && <Banner tone={a.status === 'approved' ? 'success' : 'info'} title={a.status === 'approved' ? 'Application approved' : 'Application rejected'} message={outcome} action={<Button asChild variant="outline" size="sm"><Link to="/admin/applications">Back to applications</Link></Button>} />}
       {!outcome && a.status === 'approved' && (
-        <Banner tone="success" title="Approved" message={`Approved by ${a.decidedBy} on ${a.decidedAt}. Account ${a.accountId}.`} />
+        <Banner tone="success" title="Approved" message={`Approved by ${a.decidedBy ?? 'a Fleet Administrator'} on ${a.decidedAt}. ${accountState(a)}`} />
       )}
       {!outcome && a.status === 'rejected' && (
-        <Banner tone="info" title="Rejected" message={`Rejected by ${a.decidedBy} on ${a.decidedAt}: ${a.rejectReason}.`} />
-      )}
-      {showLicenceErrors && !licenceReady && (
-        <Banner tone="danger" title="Licence details needed" message="Enter a licence number and an expiry date more than 6 months away before approving." />
+        <Banner tone="info" title="Rejected" message={`Rejected by ${a.decidedBy ?? 'a Fleet Administrator'} on ${a.decidedAt}: ${a.rejectReason}`} />
       )}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-6">
           <ApplicantDetailsCard application={a} />
-          {isDriver && (
-            <DrivingLicenceCard
-              application={a}
-              licence={licence}
-              onChange={setLicence}
-              licenceClasses={options?.licenceClasses ?? [licence.licenceClass]}
-              showErrors={showLicenceErrors}
-              readOnly={!open}
-            />
-          )}
-          <DocumentsCard application={a} onUpdated={onUpdated} />
+          {a.licence && <DrivingLicenceCard licence={a.licence} />}
+          <DocumentsCard application={a} />
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <ChecksCard checks={a.checks} />
           <TimelineCard entries={a.timeline} />
-          <InternalNoteCard application={a} onUpdated={onUpdated} />
         </div>
       </div>
 
-      {dialog === 'approve' && options && (
+      {dialog === 'approve' && (
         <ApproveDialog
           application={a}
-          options={options}
-          licence={isDriver ? licence : null}
           onClose={() => setDialog(null)}
           onApproved={(updated) => {
             setDialog(null)
-            setOutcome(`Account ${updated.accountId} was created for ${updated.name}. The sign-in details were emailed.`)
+            setOutcome(
+              updated.requestedRole === 'customer'
+                ? `${updated.name}’s customer account was created. They can sign in now.`
+                : `${updated.name} was emailed a link to set their password. Their account is created when they do.`,
+            )
             onUpdated(updated)
           }}
         />
@@ -148,11 +123,13 @@ function Review({ application: a, options, onUpdated }: ReviewProps) {
   )
 }
 
-/** "Admin — Applications / Review" (89:1770) with Approve (90:1892) and Reject (90:2149). */
+/**
+ * "Admin — Applications / Review" (89:1770) with Approve (90:1892) and Reject (90:2149).
+ * The frame's internal note and "mark document as checked" have no API yet, so they are not shown.
+ */
 export function ApplicationReviewPage() {
   const { applicationId = '' } = useParams()
   const { state, retry, application, replace } = useApplication(applicationId)
-  const options = useApprovalOptions(applicationId)
 
   if (state.status === 'loading') {
     return (
@@ -173,7 +150,7 @@ export function ApplicationReviewPage() {
           <EmptyState
             icon={FileQuestion}
             title="Application not found"
-            description={`There is no application ${applicationId}. It may have been removed.`}
+            description="This application doesn’t exist. It may have been removed."
             action={
               <Button asChild variant="outline">
                 <Link to="/admin/applications">Back to applications</Link>
@@ -199,11 +176,6 @@ export function ApplicationReviewPage() {
 
   if (!application) return null
   return (
-    <Review
-      key={application.applicationId}
-      application={application}
-      options={options.state.status === 'success' ? options.state.data : null}
-      onUpdated={replace}
-    />
+<Review key={application.id} application={application} onUpdated={replace} />
   )
 }

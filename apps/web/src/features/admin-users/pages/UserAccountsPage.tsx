@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { Banner } from '@/components/shared/Banner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusTabs } from '@/components/shared/StatusTabs'
@@ -52,10 +52,13 @@ function PrimaryAction({ tab }: { tab: Tab }) {
 /**
  * "Admin — User accounts" with its four tabs (56:646, 65:1185, 69:1216, 57:791), the row menu (82:1345),
  * View profile sheet (83:1486), Change role (59:986) and Deactivate account (106:3155).
- * The tab and the open profile live in the URL (`?tab=drivers&user=USR-0142`).
+ * The tab and the open profile live in the URL (`?tab=drivers&user=<id>`). Create user hands back a message
+ * through the navigation state, shown here once.
  */
 export function UserAccountsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const createdNotice = (location.state as { notice?: string } | null)?.notice ?? null
   const tabParam = searchParams.get('tab')
   const tab: Tab = isTab(tabParam) ? tabParam : 'all'
   const profileId = searchParams.get('user')
@@ -63,7 +66,7 @@ export function UserAccountsPage() {
   const counts = useUserTabCounts()
   const [roleTarget, setRoleTarget] = useState<UserAccount | null>(null)
   const [deactivateTarget, setDeactivateTarget] = useState<UserAccount | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(createdNotice)
   // Bumped after a change so the tab remounts and reloads its list.
   const [listVersion, setListVersion] = useState(0)
   const lookup = useAction(getUser)
@@ -155,7 +158,7 @@ export function UserAccountsPage() {
           onClose={() => setRoleTarget(null)}
           onChanged={(user) => {
             setRoleTarget(null)
-            afterChange(`${user.name} now has the ${roleInfo[user.role].label} role and was emailed about the change.`)
+            afterChange(`${user.name} now has the ${roleInfo[user.role].label} role. They were signed out and get it at their next sign-in.`)
           }}
         />
       )}

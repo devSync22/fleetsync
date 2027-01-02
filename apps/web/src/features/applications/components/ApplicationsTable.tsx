@@ -1,4 +1,4 @@
-import { Copy, Eye, FileText } from 'lucide-react'
+import { CircleCheck, Copy, Eye, TriangleAlert } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { InitialsAvatar } from '@/components/shared/InitialsAvatar'
 import { RowActionsMenu } from '@/components/shared/RowActionsMenu'
@@ -19,14 +19,21 @@ function TwoLine({ primary, secondary, mono = false }: { primary: string; second
   )
 }
 
+/** Approved tab: whether the account exists yet (staff activate it by setting a password). */
+function accountLabel(app: ApplicationSummary) {
+  return app.requestedRole === 'customer' || app.activated ? 'Active' : 'Awaiting activation'
+}
+
 /**
- * Applications table. Columns follow the tab: Open / All show submitted + documents, Approved shows
- * the new account, Rejected shows the reason. An open application with every document gets a dark
- * "Review" button; one still missing documents only gets "View".
+ * Applications table. The Approved tab shows whether the account is active yet; the other tabs show
+ * whether the applicant verified their email. An open application that can be decided now gets a dark
+ * "Review" button; a customer who hasn't verified their email yet only gets "View" (the API won't
+ * approve them until they do).
+ *
+ * The list endpoint has no decision date, reviewer or reason, so those show on the Review page only.
  */
 export function ApplicationsTable({ applications, tab }: { applications: ApplicationSummary[]; tab: ApplicationTab }) {
   const navigate = useNavigate()
-  const decided = tab === 'approved' || tab === 'rejected'
 
   return (
     <div className="overflow-x-auto">
@@ -36,19 +43,18 @@ export function ApplicationsTable({ applications, tab }: { applications: Applica
             <th scope="col" className={t.th}>Applicant</th>
             <th scope="col" className={t.th}>Type</th>
             <th scope="col" className={t.th}>Requested role</th>
-            <th scope="col" className={t.th}>{tab === 'approved' ? 'Approved' : tab === 'rejected' ? 'Rejected' : 'Submitted'}</th>
-            <th scope="col" className={t.th}>{tab === 'approved' ? 'Account' : tab === 'rejected' ? 'Reason' : 'Documents'}</th>
+            <th scope="col" className={t.th}>Submitted</th>
+            <th scope="col" className={t.th}>{tab === 'approved' ? 'Account' : 'Email'}</th>
             <th scope="col" className={t.th}>Status</th>
             <th scope="col" className={`${t.th} text-right`}>Actions</th>
           </tr>
         </thead>
         <tbody>
           {applications.map((app) => {
-            const reviewPath = `/admin/applications/${app.applicationId}`
-            const complete = app.documentsUploaded >= app.documentsRequired
-            const canReview = app.status === 'pending-review' && complete
+            const reviewPath = `/admin/applications/${app.id}`
+            const canReview = app.status === 'pending-review' && (app.requestedRole !== 'customer' || app.emailVerified)
             return (
-              <tr key={app.applicationId} className={t.row}>
+              <tr key={app.id} className={t.row}>
                 <td className={t.td}>
                   <div className="flex items-center gap-3">
                     <InitialsAvatar initials={initialsOf(app.name)} tone={app.type === 'company' ? 'neutral' : 'accent'} />
@@ -63,22 +69,19 @@ export function ApplicationsTable({ applications, tab }: { applications: Applica
                 <td className={t.td}>{applicantTypeLabels[app.type]}</td>
                 <td className={`${t.td} whitespace-nowrap`}>{requestedRoleLabels[app.requestedRole]}</td>
                 <td className={t.td}>
-                  {decided ? (
-                    <TwoLine primary={app.decidedAt ?? '—'} secondary={`by ${app.decidedBy ?? '—'}`} />
-                  ) : (
-                    <TwoLine primary={app.submittedLabel} secondary={app.submittedAt} />
-                  )}
+                  <TwoLine primary={app.submittedLabel} secondary={app.submittedAt} />
                 </td>
                 <td className={t.td}>
                   {tab === 'approved' ? (
-                    <span className="font-mono">{app.accountId}</span>
-                  ) : tab === 'rejected' ? (
-                    <span className="whitespace-nowrap">{app.rejectReason}</span>
+                    <span className="whitespace-nowrap">{accountLabel(app)}</span>
                   ) : (
-                    <span className={cn('flex items-center gap-1.5 whitespace-nowrap', !complete && 'text-pending')}>
-                      <FileText className="size-4" aria-hidden />
-                      {app.documentsUploaded} of {app.documentsRequired}
-                      <span className="sr-only">documents{complete ? '' : ', some missing'}</span>
+                    <span className={cn('flex items-center gap-1.5 whitespace-nowrap', !app.emailVerified && 'text-pending')}>
+                      {app.emailVerified ? (
+                        <CircleCheck className="size-4 text-success" aria-hidden />
+                      ) : (
+                        <TriangleAlert className="size-4" aria-hidden />
+                      )}
+                      {app.emailVerified ? 'Verified' : 'Not verified'}
                     </span>
                   )}
                 </td>

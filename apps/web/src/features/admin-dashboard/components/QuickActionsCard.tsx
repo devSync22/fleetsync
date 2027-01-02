@@ -1,14 +1,15 @@
-import { Building2, SlidersHorizontal, Truck, UserPlus, type LucideIcon } from 'lucide-react'
+import { SlidersHorizontal, Truck, UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 
 type QuickAction = { label: string; hint: string; to: string; icon: LucideIcon }
 
 /** Shortcuts from the "Quick actions" card of the Admin dashboard. */
 const actions: QuickAction[] = [
-  { label: 'Create user account', hint: 'Add staff with a role', to: '/admin/users/new', icon: UserPlus },
+  // Create user and the Customer companies tab are hidden until the API supports them, so these two
+  // shortcuts open the screens that are live: new accounts come from approved applications.
+  { label: 'Review applications', hint: 'Approve new staff and customers', to: '/admin/applications', icon: UserCheck },
   { label: 'Add vehicle', hint: 'Register plate, type and odometer', to: '/admin/vehicles/new', icon: Truck },
-  // No "Add company" frame exists yet, so this opens the Customer companies tab where companies are managed.
-  { label: 'Add customer company', hint: 'Billing and contact details', to: '/admin/users?tab=companies', icon: Building2 },
+  { label: 'User accounts', hint: 'Find, view and deactivate accounts', to: '/admin/users', icon: Users },
   { label: 'Manage service types', hint: 'Intervals used for alerts', to: '/admin/reference-data', icon: SlidersHorizontal },
 ]
 

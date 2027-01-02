@@ -123,7 +123,7 @@ internal static class ApplicationEndpoints
 
         if (errors.Count > 0)
         {
-            return TypedResults.ValidationProblem(errors);
+            return EndpointHelpers.ToValidationProblem(errors);
         }
 
         return TypedResults.Ok(await applications.ListAsync(statusFilter, roleFilter, page, pageSize, cancellationToken));

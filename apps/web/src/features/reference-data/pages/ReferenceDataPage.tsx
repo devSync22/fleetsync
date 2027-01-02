@@ -8,17 +8,16 @@ import { StatusTabs } from '@/components/shared/StatusTabs'
 import { TableSkeleton } from '@/components/shared/TableSkeleton'
 import { Button } from '@/components/ui/button'
 import { useAction } from '@/hooks/useAction'
-import { LookupItemDialog } from '../components/LookupItemDialog'
 import { LookupTable } from '../components/LookupTable'
 import { ServiceTypeDialog } from '../components/ServiceTypeDialog'
 import { ServiceTypesTable } from '../components/ServiceTypesTable'
 import { useReferenceData } from '../hooks/useReferenceData'
-import { setLookupItemActive, setServiceTypeActive } from '../services/referenceDataApi'
+import { setServiceTypeActive } from '../services/referenceDataApi'
 import { isReferenceTab, lookupCopy, referenceTabs } from '../tabs'
-import type { LookupItem, ReferenceData, ServiceType } from '../types'
+import type { ReferenceData, ServiceType } from '../types'
 
-/** Which add / edit dialog is open: `item` is undefined when adding. */
-type Editing = { kind: 'service'; item?: ServiceType } | { kind: 'lookup'; item?: LookupItem } | null
+/** Whether the service type dialog is open: `item` is undefined when adding. */
+type Editing = { kind: 'service'; item?: ServiceType } | null
 
 /**
  * "Admin — Reference data / Service types" (113:3243) and the other lookup lists every screen uses.
@@ -37,7 +36,6 @@ export function ReferenceDataPage() {
   const [editing, setEditing] = useState<Editing>(null)
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const toggleService = useAction(setServiceTypeActive)
-  const toggleLookup = useAction(setLookupItemActive)
 
   function update(change: (draft: ReferenceData) => void) {
     if (!data) return
@@ -69,18 +67,12 @@ export function ReferenceDataPage() {
     if (saved) update((d) => upsert(d.serviceTypes, saved))
   }
 
-  async function onToggleLookup(item: LookupItem, active: boolean) {
-    if (tab === 'service-types') return
-    const saved = await withSaving(item.id, () => toggleLookup.run(tab, item.id, active))
-    if (saved) update((d) => upsert(d.lists[tab], saved))
-  }
-
   const tabs = referenceTabs.map((t) => ({
     id: t.id,
     label: t.label,
     count: data ? (t.id === 'service-types' ? data.serviceTypes.length : data.lists[t.id].length) : undefined,
   }))
-  const toggleError = toggleService.error ?? toggleLookup.error
+  const toggleError = toggleService.error
 
   return (
     <div className="flex flex-col gap-6">
@@ -88,19 +80,22 @@ export function ReferenceDataPage() {
         title="Reference data"
         description="The lists every other screen uses — service types, vehicle types, cargo types, depots and licence classes."
         actions={
-          <Button type="button" onClick={() => setEditing(tab === 'service-types' ? { kind: 'service' } : { kind: 'lookup' })} disabled={!data}>
-            <Plus aria-hidden />
-            Add {tabInfo.singular}
-          </Button>
+          // Only service types can be added; the other lists are fixed values in the API.
+          tab === 'service-types' && (
+            <Button type="button" onClick={() => setEditing({ kind: 'service' })} disabled={!data}>
+              <Plus aria-hidden />
+              Add {tabInfo.singular}
+            </Button>
+          )
         }
       />
       <StatusTabs label="Reference lists" tabs={tabs} activeId={tab} onChange={(id) => setSearchParams(id === 'service-types' ? {} : { tab: id })} />
 
       {tab === 'service-types' && (
         <Banner
-          tone="info"
-          title="Service intervals drive maintenance alerts"
-          message="Upcoming and overdue services are worked out from each vehicle’s odometer readings and these intervals — whichever limit comes first."
+          tone="pending"
+          title="Service types aren’t saved yet"
+          message="They belong to the Maintenance module, which isn’t built yet (DI-15). Changes here last only until the page is reloaded."
         />
       )}
       {toggleError && <Banner tone="danger" title="Couldn’t save the change" message={toggleError.message} />}
@@ -132,15 +127,8 @@ export function ReferenceDataPage() {
       )}
       {data && tab !== 'service-types' && (
         <>
-          <LookupTable
-            items={data.lists[tab]}
-            nameHeader={lookupCopy[tab].nameHeader}
-            detailHeader={lookupCopy[tab].detailHeader}
-            onEdit={(item) => setEditing({ kind: 'lookup', item })}
-            onToggle={onToggleLookup}
-            savingIds={savingIds}
-          />
-          <InfoNote>{lookupCopy[tab].note} Turned-off entries stay on past records. Every change is recorded in the audit log.</InfoNote>
+          <LookupTable items={data.lists[tab]} nameHeader={lookupCopy[tab].nameHeader} detailHeader={lookupCopy[tab].detailHeader} />
+          <InfoNote>{lookupCopy[tab].note} This list is fixed in the system; changing it is a code change, not a setting.</InfoNote>
         </>
       )}
 
@@ -150,20 +138,6 @@ export function ReferenceDataPage() {
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
             update((d) => upsert(d.serviceTypes, saved))
-            setEditing(null)
-          }}
-        />
-      )}
-      {editing?.kind === 'lookup' && tab !== 'service-types' && (
-        <LookupItemDialog
-          list={tab}
-          singular={tabInfo.singular}
-          nameLabel={lookupCopy[tab].nameHeader}
-          detailLabel={lookupCopy[tab].detailHeader}
-          item={editing.item}
-          onClose={() => setEditing(null)}
-          onSaved={(saved) => {
-            update((d) => upsert(d.lists[tab], saved))
             setEditing(null)
           }}
         />

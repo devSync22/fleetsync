@@ -31,7 +31,7 @@ export function RejectChangeDialog({ request, onClose, onRejected }: RejectChang
         <div className="flex flex-col gap-1 px-6 pt-6">
           <DialogTitle>Reject this change?</DialogTitle>
           <DialogDescription>
-            {request.userName} · <span className="font-mono">{request.requestId}</span>. Their profile stays as it is.
+            {request.userName} · {request.changes.map((c) => c.field).join(', ')}. Their profile stays as it is.
           </DialogDescription>
         </div>
         <div className="flex flex-col gap-2 px-6 py-5">
@@ -42,7 +42,8 @@ export function RejectChangeDialog({ request, onClose, onRejected }: RejectChang
             id="reject-change-reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. The document doesn’t show the new expiry date. Please upload a clear copy."
+            maxLength={500}
+            placeholder="e.g. This doesn’t match the licence we have on file. Please check the number and ask again."
             className="h-24"
             autoFocus
           />

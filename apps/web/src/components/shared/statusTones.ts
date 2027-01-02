@@ -17,10 +17,10 @@ export const statusMeta = {
   'quote-declined': { label: 'Quote declined', tone: 'neutral' },
   busy: { label: 'Busy', tone: 'neutral' },
   refunded: { label: 'Refunded', tone: 'neutral' },
+  'not-suitable': { label: 'Not suitable', tone: 'neutral' },
   deactivated: { label: 'Deactivated', tone: 'neutral' },
   applied: { label: 'Applied', tone: 'neutral' },
   retired: { label: 'Retired', tone: 'neutral' },
-  'not-suitable': { label: 'Not suitable', tone: 'neutral' },
   // pending — pending / due soon
   pending: { label: 'Pending', tone: 'pending' },
   'pending-review': { label: 'Pending review', tone: 'pending' },
@@ -31,13 +31,15 @@ export const statusMeta = {
   maintenance: { label: 'Maintenance', tone: 'pending' },
   // Admin → Vehicles draws a vehicle in the workshop amber.
   'in-maintenance': { label: 'In maintenance', tone: 'pending' },
+  // Fleet module's stored vehicle status (KAN-233).
+  'under-maintenance': { label: 'Under maintenance', tone: 'pending' },
   // accent — assigned / quoted / scheduled
   quoted: { label: 'Quoted', tone: 'accent' },
   assigned: { label: 'Assigned', tone: 'accent' },
   scheduled: { label: 'Scheduled', tone: 'accent' },
   'trip-scheduled': { label: 'Trip scheduled', tone: 'accent' },
-  changed: { label: 'Changed', tone: 'accent' },
   sent: { label: 'Sent', tone: 'accent' },
+  changed: { label: 'Changed', tone: 'accent' },
   // info — on trip / in progress / accepted
   'in-progress': { label: 'In progress', tone: 'info' },
   'on-trip': { label: 'On trip', tone: 'info' },

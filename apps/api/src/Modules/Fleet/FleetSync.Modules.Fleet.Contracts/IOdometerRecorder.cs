@@ -48,4 +48,13 @@ public static class FleetErrorCodes
 
     /// <summary>Another reading for the same vehicle was saved at the same moment; read the odometer again.</summary>
     public const string ConcurrentChange = "fleet.concurrent_change";
+
+    /// <summary>A retired vehicle can't be edited or brought back into service.</summary>
+    public const string VehicleRetired = "fleet.vehicle_retired";
+
+    /// <summary>Another vehicle already has this plate.</summary>
+    public const string PlateTaken = "fleet.plate_taken";
+
+    /// <summary>Another vehicle already has this chassis number.</summary>
+    public const string ChassisTaken = "fleet.chassis_taken";
 }

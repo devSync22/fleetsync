@@ -9,7 +9,6 @@ import { TableSkeleton } from '@/components/shared/TableSkeleton'
 import { Button } from '@/components/ui/button'
 import { useAction } from '@/hooks/useAction'
 import { ChangeRequestCard } from '../components/ChangeRequestCard'
-import { ProofDialog } from '../components/ProofDialog'
 import { RejectChangeDialog } from '../components/RejectChangeDialog'
 import { useChangeRequests } from '../hooks/useChangeRequests'
 import { approveChangeRequest } from '../services/changeApprovalsApi'
@@ -30,7 +29,7 @@ const emptyCopy: Record<ChangeRequestStatus, { title: string; description: strin
 
 /**
  * "Admin — Change approvals" (91:2138). Users ask to change their own details; the administrator
- * approves or rejects. `?request=CR-2026-0309` (from the dashboard) scrolls to and outlines one request.
+ * approves or rejects. `?request=<id>` (from the dashboard) scrolls to and outlines one request.
  */
 export function ChangeApprovalsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -42,7 +41,6 @@ export function ChangeApprovalsPage() {
   const approve = useAction(approveChangeRequest)
   const [approvingId, setApprovingId] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<ChangeRequest | null>(null)
-  const [viewingProof, setViewingProof] = useState<ChangeRequest | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const data = state.status === 'success' ? state.data : null
 
@@ -52,11 +50,6 @@ export function ChangeApprovalsPage() {
   }, [data, highlightId])
 
   async function onApprove(request: ChangeRequest) {
-    // A change with unchecked proof (e.g. a renewed licence) shows the document first.
-    if (request.proof && !request.proof.checked) {
-      setViewingProof(request)
-      return
-    }
     setApprovingId(request.requestId)
     const updated = await approve.run(request.requestId)
     setApprovingId(null)
@@ -107,7 +100,6 @@ export function ChangeApprovalsPage() {
               approving={approvingId === request.requestId}
               onApprove={() => onApprove(request)}
               onReject={() => setRejecting(request)}
-              onViewProof={() => setViewingProof(request)}
             />
           ))}
         </div>
@@ -120,16 +112,6 @@ export function ChangeApprovalsPage() {
           onRejected={(updated) => {
             setRejecting(null)
             setNotice(`${updated.userName}’s change was rejected. They were told the reason.`)
-            retry()
-          }}
-        />
-      )}
-      {viewingProof && (
-        <ProofDialog
-          request={viewingProof}
-          onClose={() => setViewingProof(null)}
-          onChecked={() => {
-            setViewingProof(null)
             retry()
           }}
         />
