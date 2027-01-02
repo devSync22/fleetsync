@@ -2,6 +2,7 @@ using System.Security.Claims;
 using FleetSync.Application.Security;
 using FleetSync.Modules.Auth.Application.Applications;
 using FleetSync.Modules.Auth.Application.Common;
+using FleetSync.Modules.Auth.Application.Profile;
 using FleetSync.Modules.Auth.Application.ProfileChanges;
 using FleetSync.Modules.Auth.Application.Users;
 using FleetSync.Modules.Auth.Domain.Auditing;
@@ -14,13 +15,19 @@ using Microsoft.AspNetCore.Routing;
 namespace FleetSync.Modules.Auth.Endpoints;
 
 /// <summary>
-/// PROFILE_CHANGE_REQUEST (signed-in users ask, Fleet Administrators review),
+/// The signed-in user's own profile (read-only), PROFILE_CHANGE_REQUEST (signed-in users ask, Fleet Administrators review),
 /// the user directory, account activation status (is_active) and the audit log.
 /// </summary>
 internal static class ProfileAndUserEndpoints
 {
     public static void MapProfileAndUserEndpoints(this RouteGroupBuilder group)
     {
+        // Any signed-in user reads their own account; the id comes from the token, so nobody can read someone else's.
+        group.MapGet("/profile", GetMyProfileAsync)
+            .WithName("GetMyProfile")
+            .WithSummary("The signed-in user's own profile: details, member since, last sign-in and recent security events")
+            .RequireAuthorization();
+
         var changes = group.MapGroup("/profile-change-requests");
 
         changes.MapPost("/", RequestChangeAsync)
@@ -76,6 +83,16 @@ internal static class ProfileAndUserEndpoints
             .WithName("GetAuditEntry")
             .WithSummary("One audit event with the names of the people involved")
             .RequireAuthorization(AuthPolicies.AuditTrailReader);
+    }
+
+    private static async Task<Results<Ok<MyProfileResponse>, UnauthorizedHttpResult>> GetMyProfileAsync(
+        ClaimsPrincipal user,
+        MyProfileService profiles,
+        CancellationToken cancellationToken)
+    {
+        // A valid token for an account that was since removed gets 401, like GET /api/auth/me.
+        var profile = await profiles.GetAsync(user.GetUserId(), cancellationToken);
+        return profile is null ? TypedResults.Unauthorized() : TypedResults.Ok(profile);
     }
 
     private static async Task<Results<Created<ProfileChangeResponse>, ProblemHttpResult>> RequestChangeAsync(

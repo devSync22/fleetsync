@@ -5,6 +5,7 @@ using FleetSync.Modules.Auth.Application.Applications;
 using FleetSync.Modules.Auth.Application.Common;
 using FleetSync.Modules.Auth.Application.Customers;
 using FleetSync.Modules.Auth.Application.Passwords;
+using FleetSync.Modules.Auth.Application.Profile;
 using FleetSync.Modules.Auth.Application.Registration;
 using FleetSync.Modules.Auth.Application.ProfileChanges;
 using FleetSync.Modules.Auth.Application.Sessions;
@@ -101,6 +102,8 @@ public static class AuthModule
         services.AddScoped<AccountActivationService>();
         services.AddScoped<PasswordResetService>();
         services.AddScoped<ProfileChangeService>();
+        // Read-only view of the signed-in user's own account (GET /api/auth/profile).
+        services.AddScoped<MyProfileService>();
         services.AddScoped<UserAdministrationService>();
         // KAN-233: Fleet Administrator account tools and read models.
         services.AddScoped<StaffAccountService>();
