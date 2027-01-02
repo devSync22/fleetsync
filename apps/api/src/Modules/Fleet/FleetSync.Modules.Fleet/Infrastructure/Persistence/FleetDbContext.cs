@@ -57,6 +57,8 @@ internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
         builder.HasIndex(v => v.Plate).IsUnique();
         builder.Property(v => v.Make).HasMaxLength(60);
         builder.Property(v => v.Model).HasMaxLength(80).IsRequired();
+        builder.Property(v => v.ChassisNumber).HasMaxLength(40);
+        builder.HasIndex(v => v.ChassisNumber).IsUnique().HasFilter("\"ChassisNumber\" IS NOT NULL");
         builder.Property(v => v.HomeBase).HasMaxLength(120).IsRequired();
         builder.Property(v => v.CapacityTonnes).HasPrecision(6, 2);
         builder.Property(v => v.Version).IsRowVersion();

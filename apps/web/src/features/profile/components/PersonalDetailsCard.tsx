@@ -13,21 +13,25 @@ type PersonalDetailsCardProps = {
   saved: ProfileDetails
   submitting: boolean
   error: ApiError | null
-  onSubmit: (changes: Partial<ProfileDetails>, reason: string) => Promise<boolean>
+  onSubmit: (changes: Partial<ProfileDetails>) => Promise<boolean>
+  /** "a Fleet Administrator", or "another Fleet Administrator" on an administrator's own profile. */
+  reviewer?: string
 }
 
+// Only the details the Auth module stores and accepts change requests for (full-name, email, phone).
 const layout: { field: ProfileField; mono?: boolean; wide?: boolean; type?: string }[] = [
-  { field: 'fullName' },
+  { field: 'fullName', wide: true },
   { field: 'workEmail', type: 'email' },
   { field: 'mobile', mono: true, type: 'tel' },
-  { field: 'officePhone', mono: true, type: 'tel' },
-  { field: 'address', wide: true },
 ]
 
-/** "Personal details": edits are sent to a Fleet Administrator as change requests, not saved directly. */
-export function PersonalDetailsCard({ saved, submitting, error, onSubmit }: PersonalDetailsCardProps) {
+/**
+ * "Personal details": edits are sent to a Fleet Administrator as change requests, not saved directly.
+ * The design's "Reason for change" input is left out: the API's change request has no reason field, so it would be lost.
+ */
+export function PersonalDetailsCard({ saved, submitting, error, onSubmit, reviewer = 'a Fleet Administrator' }: PersonalDetailsCardProps) {
+  const Reviewer = reviewer.charAt(0).toUpperCase() + reviewer.slice(1)
   const [draft, setDraft] = useState<ProfileDetails>(saved)
-  const [reason, setReason] = useState('')
   const [sent, setSent] = useState(false)
 
   const changes = Object.fromEntries(
@@ -35,20 +39,24 @@ export function PersonalDetailsCard({ saved, submitting, error, onSubmit }: Pers
   ) as Partial<ProfileDetails>
   const changedCount = Object.keys(changes).length
 
-  const discard = () => {
-    setDraft(saved)
-    setReason('')
-  }
+  const discard = () => setDraft(saved)
 
   const submit = async () => {
-    if (await onSubmit(changes, reason)) {
+    if (await onSubmit(changes)) {
       discard()
       setSent(true)
     }
   }
 
   return (
-    <SectionCard title="Personal details" subtitle="Changes to these details are sent to a Fleet Administrator for approval">
+    <SectionCard
+      title="Personal details"
+      subtitle={
+        reviewer.startsWith('another')
+          ? `Sent to ${reviewer} for approval. You can’t approve your own changes.`
+          : `Changes to these details are sent to ${reviewer} for approval`
+      }
+    >
       <form
         className="flex flex-col gap-4 px-6 py-5"
         onSubmit={(event) => {
@@ -60,7 +68,7 @@ export function PersonalDetailsCard({ saved, submitting, error, onSubmit }: Pers
           <Banner
             tone="success"
             title="Sent for approval"
-            message="A Fleet Administrator will review your change. Your details update once it is approved."
+            message={`${Reviewer} will review your change. Your details update once it is approved.`}
           />
         )}
         {error && <Banner tone="danger" title="Couldn’t send your change" message={error.message} />}
@@ -93,22 +101,11 @@ export function PersonalDetailsCard({ saved, submitting, error, onSubmit }: Pers
           })}
         </div>
 
-        <FormField id="profile-reason" label="Reason for change">
-          <Input
-            id="profile-reason"
-            value={reason}
-            placeholder={changedCount ? 'Tell the Fleet Administrator why this changed' : 'Change a detail above first'}
-            disabled={changedCount === 0}
-            onChange={(event) => setReason(event.target.value)}
-            className="border-line"
-          />
-        </FormField>
-
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={discard} disabled={changedCount === 0 || submitting}>
             Discard
           </Button>
-          <Button type="submit" disabled={changedCount === 0 || !reason.trim() || submitting}>
+          <Button type="submit" disabled={changedCount === 0 || submitting}>
             {submitting ? 'Sending…' : 'Submit for approval'}
           </Button>
         </div>

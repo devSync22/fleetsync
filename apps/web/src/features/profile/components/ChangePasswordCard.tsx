@@ -12,19 +12,15 @@ import { FormField } from './FormField'
 
 type ChangePasswordCardProps = {
   security: Security
-  email: string
+  /** When the password was changed on this page (ISO), for the "Password updated" banner; null before that. */
+  changedAt: string | null
   updating: boolean
   error: ApiError | null
   onUpdate: (current: string, next: string) => Promise<boolean>
 }
 
-function signedOutSummary(count: number) {
-  if (count === 0) return ''
-  return ` ${count} other ${count === 1 ? 'device was' : 'devices were'} signed out, and`
-}
-
 /** "Change password", plus the "Password updated" state (456:10519) once it succeeds. */
-export function ChangePasswordCard({ security, email, updating, error, onUpdate }: ChangePasswordCardProps) {
+export function ChangePasswordCard({ security, changedAt, updating, error, onUpdate }: ChangePasswordCardProps) {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -34,7 +30,7 @@ export function ChangePasswordCard({ security, email, updating, error, onUpdate 
   const matches = confirm.length > 0 && confirm === next
   const canSubmit = current.length > 0 && strong && matches && !updating
   const touched = current || next || confirm
-  const updated = security.passwordChange
+  const updated = changedAt !== null
 
   const clear = () => {
     setCurrent('')
@@ -55,7 +51,8 @@ export function ChangePasswordCard({ security, email, updating, error, onUpdate 
           <Banner
             tone="success"
             title="Password updated"
-            message={`You are still signed in on this device.${signedOutSummary(updated.signedOut.length)} a confirmation email was sent to ${email}.`}
+            // The API ends every other session but sends no email about the change, so don't promise one.
+            message="You are still signed in on this device and were signed out everywhere else."
           />
         )}
         {error && <Banner tone="danger" title="Couldn’t update your password" message={error.message} />}
@@ -135,7 +132,7 @@ export function ChangePasswordCard({ security, email, updating, error, onUpdate 
               </li>
             </ul>
             <p className="text-xs text-muted-foreground">
-              You stay signed in on this device. You are signed out everywhere else and get an email about the change.
+              You stay signed in on this device and are signed out everywhere else.
             </p>
           </>
         )}

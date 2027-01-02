@@ -39,3 +39,6 @@ apps/mobile/ios/
 
 # Config files
 database.txt
+
+# Generated files
+Command for fleetsync.txt

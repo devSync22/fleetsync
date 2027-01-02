@@ -5,6 +5,17 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { SetNewPasswordPage } from '@/features/auth/pages/SetNewPasswordPage'
 import { StaffApplicationPage } from '@/features/auth/pages/StaffApplicationPage'
 import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
+import { AdminDashboardPage } from '@/features/admin-dashboard/pages/AdminDashboardPage'
+import { CreateUserPage } from '@/features/admin-users/pages/CreateUserPage'
+import { UserAccountsPage } from '@/features/admin-users/pages/UserAccountsPage'
+import { ApplicationReviewPage } from '@/features/applications/pages/ApplicationReviewPage'
+import { ApplicationsPage } from '@/features/applications/pages/ApplicationsPage'
+import { AddVehiclePage } from '@/features/vehicles/pages/AddVehiclePage'
+import { EditVehiclePage } from '@/features/vehicles/pages/EditVehiclePage'
+import { VehiclesPage } from '@/features/vehicles/pages/VehiclesPage'
+import { ReferenceDataPage } from '@/features/reference-data/pages/ReferenceDataPage'
+import { ChangeApprovalsPage } from '@/features/change-approvals/pages/ChangeApprovalsPage'
+import { AuditLogPage } from '@/features/audit-log/pages/AuditLogPage'
 import { AvailabilityPage } from '@/features/availability/pages/AvailabilityPage'
 import { ChatPage } from '@/features/chat/pages/ChatPage'
 import { CoordinatorDashboardPage } from '@/features/coordinator-dashboard/pages/CoordinatorDashboardPage'
@@ -40,8 +51,8 @@ import { CustomerLayout } from './layouts/CustomerLayout'
 import { RequireAuth } from './layouts/RequireAuth'
 
 /**
- * All routes, grouped per role area (/auth/*, /coordinator/*, /customer/*; /admin/* and /owner/*
- * get their own group and layout as their screens are built).
+ * All routes, grouped per role area (/auth/*, /coordinator/*, /customer/*, /admin/*; /owner/*
+ * gets its own group and layout when its screens are built).
  * Every role area sits behind RequireAuth with its allowed roles, so a signed-out
  * visitor is sent to sign in and a signed-in user with another role is sent to
  * their own area. (The screens inside still run on mock data until their APIs exist.)
@@ -125,8 +136,24 @@ export const router = createBrowserRouter([
       {
         element: <AdminLayout />,
         children: [
-          { index: true, element: <Navigate to="/admin/emails" replace /> },
+          { index: true, element: <AdminDashboardPage /> },
+          // Tabs (?tab=drivers) and the open profile (?user=USR-0142) are query values on one route.
+          { path: 'users', element: <UserAccountsPage /> },
+          // Create user (KAN-233): the person is emailed a setup link.
+          { path: 'users/new', element: <CreateUserPage /> },
+          // Email delivery log (KAN-356).
           { path: 'emails', element: <EmailManagementPage /> },
+          { path: 'applications', element: <ApplicationsPage /> },
+          { path: 'applications/:applicationId', element: <ApplicationReviewPage /> },
+          { path: 'vehicles', element: <VehiclesPage /> },
+          { path: 'vehicles/new', element: <AddVehiclePage /> },
+          { path: 'vehicles/:plate/edit', element: <EditVehiclePage /> },
+          { path: 'reference-data', element: <ReferenceDataPage /> },
+          { path: 'change-approvals', element: <ChangeApprovalsPage /> },
+          { path: 'audit-log', element: <AuditLogPage /> },
+          { path: 'mail', element: <MailPage role="admin" /> },
+          // One route for both tabs so switching between them keeps the loaded profile.
+          { path: 'profile/security?', element: <ProfileSettingsPage role="admin" /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

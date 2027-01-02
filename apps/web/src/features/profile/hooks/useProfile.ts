@@ -1,66 +1,48 @@
 import { useCallback, useState } from 'react'
+import { useAuth } from '@/contexts/AuthContext'
 import { useAction } from '@/hooks/useAction'
 import { useAsyncData } from '@/hooks/useAsyncData'
-import {
-  changePassword,
-  getProfileOverview,
-  signOutOtherSessions,
-  signOutSession,
-  submitChangeRequest,
-} from '../services/profileApi'
-import type { ChangeRequest, ProfileDetails, Security } from '../types'
+import { changePassword, getProfileOverview, submitChangeRequests } from '../services/profileApi'
+import type { ProfileDetails } from '../types'
 
-/** Profile, change requests and security, plus every action on the Profile & settings page. */
+/**
+ * The signed-in user's profile, change requests and security summary, plus the actions on the Profile & settings
+ * page. The API reads the user from the session, so the same hook serves every role.
+ */
 export function useProfile() {
-  const { state, retry } = useAsyncData(getProfileOverview)
-  const [newRequests, setNewRequests] = useState<ChangeRequest[]>([])
-  const [security, setSecurity] = useState<Security | null>(null)
+  const { signIn } = useAuth()
+  const { state, retry, reload } = useAsyncData(getProfileOverview)
+  /** Set after a successful password change, for the "Password updated" banner (cleared on the next page load). */
+  const [passwordChangedAt, setPasswordChangedAt] = useState<string | null>(null)
 
-  const submitting = useAction(submitChangeRequest)
+  const submitting = useAction(submitChangeRequests)
   const updatingPassword = useAction(changePassword)
-  const signingOut = useAction(signOutSession)
-  const signingOutOthers = useAction(signOutOtherSessions)
 
-  const overview =
-    state.status === 'success'
-      ? {
-          ...state.data,
-          // A retry refetches requests made this session too, so drop the duplicates.
-          changeRequests: [...newRequests, ...state.data.changeRequests.filter((r) => !newRequests.some((n) => n.id === r.id))],
-          security: security ?? state.data.security,
-        }
-      : null
+  const overview = state.status === 'success' ? state.data : null
 
   const submitChanges = useCallback(
-    async (changes: Partial<ProfileDetails>, reason: string) => {
-      const created = await submitting.run(changes, reason)
-      if (created) setNewRequests((previous) => [...created, ...previous])
-      return Boolean(created)
+    async (changes: Partial<ProfileDetails>) => {
+      const done = (await submitting.run(changes)) !== undefined
+      // Reload quietly either way: a partly sent batch still added requests to the list.
+      reload()
+      return done
     },
-    [submitting],
+    [submitting, reload],
   )
 
   const updatePassword = useCallback(
     async (current: string, next: string) => {
-      const result = await updatingPassword.run(current, next)
-      if (result) setSecurity(result)
-      return Boolean(result)
+      const session = await updatingPassword.run(current, next)
+      if (!session) return false
+      // The old session was revoked: switch to the new one, or the next call would sign the user out.
+      signIn(session)
+      setPasswordChangedAt(new Date().toISOString())
+      // Picks up "password last changed" and the new event in the activity list.
+      reload()
+      return true
     },
-    [updatingPassword],
+    [updatingPassword, signIn, reload],
   )
-
-  const signOut = useCallback(
-    async (id: string) => {
-      const result = await signingOut.run(id)
-      if (result) setSecurity(result)
-    },
-    [signingOut],
-  )
-
-  const signOutOthers = useCallback(async () => {
-    const result = await signingOutOthers.run()
-    if (result) setSecurity(result)
-  }, [signingOutOthers])
 
   return {
     state,
@@ -72,9 +54,6 @@ export function useProfile() {
     updatePassword,
     updatingPassword: updatingPassword.pending,
     passwordError: updatingPassword.error,
-    signOut,
-    signOutOthers,
-    signingOut: signingOut.pending || signingOutOthers.pending,
-    sessionError: signingOut.error ?? signingOutOthers.error,
+    passwordChangedAt,
   }
 }

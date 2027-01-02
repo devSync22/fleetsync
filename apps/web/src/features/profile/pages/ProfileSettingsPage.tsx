@@ -9,15 +9,18 @@ import { ChangePasswordCard } from '../components/ChangePasswordCard'
 import { ChangeRequestsCard } from '../components/ChangeRequestsCard'
 import { IdentityCard } from '../components/IdentityCard'
 import { PersonalDetailsCard } from '../components/PersonalDetailsCard'
-import { SessionsCard } from '../components/SessionsCard'
 import { SignInActivityCard } from '../components/SignInActivityCard'
 import { SignInSummaryCard } from '../components/SignInSummaryCard'
 import { useProfile } from '../hooks/useProfile'
+import type { ProfileRole } from '../types'
 
 type Tab = 'profile' | 'security'
 
-const PROFILE_PATH = '/coordinator/profile'
-const SECURITY_PATH = `${PROFILE_PATH}/security`
+/** Who approves changes to this role's own details: administrators can't approve their own. */
+const reviewerByRole: Record<ProfileRole, string> = {
+  coordinator: 'a Fleet Administrator',
+  admin: 'another Fleet Administrator',
+}
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Profile' },
@@ -41,9 +44,15 @@ function LoadingColumns() {
 
 /**
  * "Coordinator — Profile & settings" (417:8776), "Password & security" (453:10118) and
- * "Password updated" (456:10519). Both tabs are one route so switching keeps the loaded data.
+ * "Password updated" (456:10519), and the same three Admin frames (417:8471, 453:9730, 456:10251).
+ * Both tabs are one route so switching keeps the loaded data. `role` picks the paths and copy; the data is the
+ * signed-in user's own (GET /api/auth/profile). The design's Active sessions card is left out until the API
+ * can list and end sessions (changing the password already signs out every other device).
  */
-export function ProfileSettingsPage() {
+export function ProfileSettingsPage({ role = 'coordinator' }: { role?: ProfileRole }) {
+  const PROFILE_PATH = `/${role}/profile`
+  const SECURITY_PATH = `${PROFILE_PATH}/security`
+  const reviewer = reviewerByRole[role]
   const navigate = useNavigate()
   const tab: Tab = useMatch(SECURITY_PATH) ? 'security' : 'profile'
   const profile = useProfile()
@@ -53,7 +62,7 @@ export function ProfileSettingsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Profile & settings"
-        description="Your own account. Changes to your details are approved by a Fleet Administrator."
+        description={`Your own account. Changes to your details are approved by ${reviewer}.`}
       />
       <StatusTabs
         label="Profile sections"
@@ -86,6 +95,7 @@ export function ProfileSettingsPage() {
               submitting={profile.submitting}
               error={profile.submitError}
               onSubmit={profile.submitChanges}
+              reviewer={reviewer}
             />
           </div>
           <div className="flex min-w-0 flex-col gap-5">
@@ -100,7 +110,7 @@ export function ProfileSettingsPage() {
           <div className="flex min-w-0 flex-col gap-5">
             <ChangePasswordCard
               security={overview.security}
-              email={overview.profile.details.workEmail}
+              changedAt={profile.passwordChangedAt}
               updating={profile.updatingPassword}
               error={profile.passwordError}
               onUpdate={profile.updatePassword}
@@ -111,15 +121,8 @@ export function ProfileSettingsPage() {
             />
           </div>
           <div className="flex min-w-0 flex-col gap-5">
-            <SessionsCard
-              security={overview.security}
-              busy={profile.signingOut}
-              error={profile.sessionError}
-              onSignOut={profile.signOut}
-              onSignOutOthers={profile.signOutOthers}
-            />
             <InfoNote className="rounded-[10px] bg-secondary px-3.5 py-3">
-              Something looks wrong? Change your password and contact a Fleet Administrator.
+              Something looks wrong? Change your password and contact {reviewer}.
             </InfoNote>
           </div>
         </div>
