@@ -1,0 +1,48 @@
+# nginx site for the FleetSync web app container (apps/web/Dockerfile).
+# ${API_UPSTREAM} is filled in from the container's environment when it starts (nginx image template feature).
+
+# Only upgrade the connection when the browser asks for a WebSocket (the SignalR chat hub); plain requests keep "close".
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # Proof-of-delivery photos and staff documents go through /api, so allow uploads larger than nginx's 1 MB default.
+    client_max_body_size 25m;
+
+    # Don't advertise the nginx version in headers and error pages.
+    server_tokens off;
+
+    # API calls (and the chat hub WebSocket) go to the API container, so the browser only ever sees this origin.
+    location /api/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # SignalR keeps the socket open; don't cut it off after nginx's default 60 s of silence.
+        proxy_read_timeout 1h;
+    }
+
+    # Vite puts a content hash in every file name under /assets, so these can be cached for good.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Client-side routes (/admin/users, /customer/orders/…) have no file on disk: serve index.html and let
+    # React Router pick the page. index.html itself is never cached, so a new deploy is picked up on reload.
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+    }
+}
