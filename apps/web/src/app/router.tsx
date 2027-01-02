@@ -5,6 +5,17 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { SetNewPasswordPage } from '@/features/auth/pages/SetNewPasswordPage'
 import { StaffApplicationPage } from '@/features/auth/pages/StaffApplicationPage'
 import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
+import { AdminDashboardPage } from '@/features/admin-dashboard/pages/AdminDashboardPage'
+import { CreateUserPage } from '@/features/admin-users/pages/CreateUserPage'
+import { UserAccountsPage } from '@/features/admin-users/pages/UserAccountsPage'
+import { ApplicationReviewPage } from '@/features/applications/pages/ApplicationReviewPage'
+import { ApplicationsPage } from '@/features/applications/pages/ApplicationsPage'
+import { AddVehiclePage } from '@/features/vehicles/pages/AddVehiclePage'
+import { EditVehiclePage } from '@/features/vehicles/pages/EditVehiclePage'
+import { VehiclesPage } from '@/features/vehicles/pages/VehiclesPage'
+import { ReferenceDataPage } from '@/features/reference-data/pages/ReferenceDataPage'
+import { ChangeApprovalsPage } from '@/features/change-approvals/pages/ChangeApprovalsPage'
+import { AuditLogPage } from '@/features/audit-log/pages/AuditLogPage'
 import { AvailabilityPage } from '@/features/availability/pages/AvailabilityPage'
 import { ChatPage } from '@/features/chat/pages/ChatPage'
 import { CoordinatorDashboardPage } from '@/features/coordinator-dashboard/pages/CoordinatorDashboardPage'
@@ -120,13 +131,29 @@ export const router = createBrowserRouter([
   },
   {
     path: '/admin',
+    // Only Fleet Administrators reach /admin/*; other signed-in roles are sent to their own area.
     element: <RequireAuth roles={['fleet-administrator']} />,
     children: [
       {
         element: <AdminLayout />,
         children: [
-          { index: true, element: <Navigate to="/admin/emails" replace /> },
+          { index: true, element: <AdminDashboardPage /> },
+          // Tabs (?tab=drivers) and the open profile (?user=USR-0142) are query values on one route.
+          { path: 'users', element: <UserAccountsPage /> },
+          { path: 'users/new', element: <CreateUserPage /> },
+          { path: 'applications', element: <ApplicationsPage /> },
+          { path: 'applications/:applicationId', element: <ApplicationReviewPage /> },
+          { path: 'vehicles', element: <VehiclesPage /> },
+          { path: 'vehicles/new', element: <AddVehiclePage /> },
+          { path: 'vehicles/:plate/edit', element: <EditVehiclePage /> },
+          { path: 'reference-data', element: <ReferenceDataPage /> },
+          { path: 'change-approvals', element: <ChangeApprovalsPage /> },
+          { path: 'audit-log', element: <AuditLogPage /> },
+          { path: 'mail', element: <MailPage role="admin" /> },
+          // Outgoing email log from the Email module (KAN-356), connected to the API.
           { path: 'emails', element: <EmailManagementPage /> },
+          // One route for both tabs so switching between them keeps the loaded profile.
+          { path: 'profile/security?', element: <ProfileSettingsPage role="admin" /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
